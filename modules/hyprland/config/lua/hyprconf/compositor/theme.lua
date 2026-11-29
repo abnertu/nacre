@@ -1,4 +1,9 @@
--- Fallback palette for the managed Hyprland configuration.
+-- Load Noctalia's runtime palette or use the checked-in defaults.
+local ctx = require("hyprconf.context")
+
+---@class Hyprconf.Theme
+---@field colors table<string, string>
+---@field apply_theme fun()
 
 local primary = "rgb(7aa2f7)"
 local surface = "rgb(1a1b26)"
@@ -40,7 +45,8 @@ local function apply_theme()
   })
 end
 
-return {
+---@type Hyprconf.Theme
+local fallback = {
   colors = {
     primary = primary,
     surface = surface,
@@ -52,3 +58,40 @@ return {
   },
   apply_theme = apply_theme,
 }
+
+---@type Hyprconf.Theme?
+local selected
+local M = {}
+
+function M.reload()
+  selected = fallback
+  package.loaded.noctalia = nil
+  local pattern = ctx.runtime_config_dir .. "/?.lua"
+  if not package.searchpath("noctalia", pattern) then
+    return
+  end
+
+  local original_path = package.path
+  package.path = pattern .. ";" .. original_path
+  -- Use require so Hyprland watches the generated file for changes.
+  local ok, generated = pcall(require, "noctalia")
+  package.path = original_path
+  if
+    ok
+    and type(generated) == "table"
+    and type(generated.colors) == "table"
+    and type(generated.apply_theme) == "function"
+  then
+    selected = generated
+  end
+end
+
+---@return Hyprconf.Theme
+function M.current()
+  if not selected then
+    M.reload()
+  end
+  return assert(selected)
+end
+
+return M

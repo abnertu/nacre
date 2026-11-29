@@ -28,9 +28,6 @@ class HelperTests(unittest.TestCase):
     def copy_configuration(self):
         shutil.copytree(REPOSITORY / "config/lua", self.config / "lua")
         shutil.copytree(REPOSITORY / "config/profiles", self.config / "profiles")
-        shutil.copyfile(
-            REPOSITORY / "tests/fixtures/noctalia.lua", self.config / "noctalia.lua"
-        )
 
     def install_native_fakes(self):
         self.bin = self.root / "bin"

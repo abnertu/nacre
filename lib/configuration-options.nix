@@ -134,7 +134,7 @@ let
             hyprlandPath = mkOption {
               type = types.nullOr absolute;
               default = null;
-              description = "Absolute path to a local Hyprland configuration worktree, linked instead of a source.";
+              description = "Absolute path to a writable Hyprland checkout with Nacre's bundled configuration layout.";
             };
           };
         };

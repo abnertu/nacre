@@ -182,7 +182,6 @@
         inherit pkgs inputs;
         inherit (d) adapterPython;
         home = d.homes.${d.homeConfigurationName};
-        user = d.deploymentUser;
       });
 
       formatter.${system} = pkgs.nixfmt;

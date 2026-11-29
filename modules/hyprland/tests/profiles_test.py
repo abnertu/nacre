@@ -19,6 +19,7 @@ def verify(sandbox, config, runtime, state, entry):
         env={
             "HOME": str(sandbox),
             "PATH": os.environ["PATH"],
+            "XDG_CONFIG_HOME": str(sandbox),
             "XDG_RUNTIME_DIR": str(runtime),
             "HYPR_CONFIG_DIR": str(config),
             "HYPR_STATE_DIR": str(state),
@@ -51,13 +52,16 @@ def main():
         sandbox = Path(directory)
         config = sandbox / "config"
         shutil.copytree(ROOT / "config", config)
-        shutil.copyfile(ROOT / "tests/fixtures/noctalia.lua", config / "noctalia.lua")
         runtime = sandbox / "runtime"
         runtime.mkdir(mode=0o700)
         if sys.argv[1:] == ["default"]:
             verify(sandbox, config, runtime, sandbox / "state", config / "hyprland.lua")
             print("The default configuration passed native verification")
             return
+        (sandbox / "hypr").mkdir()
+        shutil.copyfile(
+            ROOT / "tests/fixtures/noctalia.lua", sandbox / "hypr/noctalia.lua"
+        )
         for category in ("animation", "monitor"):
             for profile in sorted((config / "profiles" / category).glob("*.lua")):
                 verify_profile(sandbox, config, runtime, category, profile)

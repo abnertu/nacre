@@ -4,6 +4,7 @@ local shell = require("hyprconf.util.shell")
 ---@class Hyprconf.Context
 ---@field home string User home directory.
 ---@field config_dir string Hyprland configuration root, read-only when deployed from the Nix store.
+---@field runtime_config_dir string XDG directory with Noctalia's generated palette.
 ---@field state_dir string Writable runtime state: selected profiles and effects.
 ---@field hypr_lua string Shell command that runs the Hypr Lua CLI.
 ---@field main_mod string Primary Hyprland modifier.
@@ -29,6 +30,11 @@ end
 
 M.home = os.getenv("HOME") or ""
 M.config_dir = os.getenv("HYPR_CONFIG_DIR") or source_root()
+local config_home = os.getenv("XDG_CONFIG_HOME")
+if not config_home or config_home == "" then
+  config_home = M.home .. "/.config"
+end
+M.runtime_config_dir = config_home .. "/hypr"
 M.state_dir = os.getenv("HYPR_STATE_DIR")
   or ((os.getenv("XDG_STATE_HOME") or (M.home .. "/.local/state")) .. "/hypr")
 M.hypr_lua = "lua " .. shell.quote(M.config_dir .. "/lua/bin/hypr.lua")

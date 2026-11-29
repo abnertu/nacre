@@ -51,6 +51,7 @@ config:
     set -euo pipefail
     state=$(mktemp -d)
     trap 'rm -rf "$state"' EXIT
+    mkdir -p "$state/hypr" "$state/.config/hypr"
     {{ quote(lua) }} tests/config.lua "$state"
 
 # Parse the default configuration without a live session.

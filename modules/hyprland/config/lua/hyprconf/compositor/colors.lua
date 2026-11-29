@@ -1,5 +1,6 @@
 -- Derives a terminal-style palette from the Noctalia theme for shadows and
 -- rainbow borders. Noctalia's own apply_theme sets the border and group colors.
+local theme = require("hyprconf.compositor.theme")
 
 ---@alias Hyprconf.HexColor string Hex color in "#rrggbb" form.
 ---@alias Hyprconf.RgbColor string Hyprland rgb color in "rgb(rrggbb)" form.
@@ -65,15 +66,14 @@ local function contrast_text(color)
   return luminance > 0.45 and "#000000" or "#ffffff"
 end
 
----@param theme table? Noctalia's `colors` table.
+---@param colors table<string, string> Noctalia's `colors` table.
 ---@return table<string, Hyprconf.HexColor>
-local function derive(theme)
-  theme = theme or {}
+local function derive(colors)
   ---@param name string
   ---@param fallback Hyprconf.HexColor
   ---@return Hyprconf.HexColor
   local function pick(name, fallback)
-    local c = channels(theme[name])
+    local c = channels(colors[name])
     return c and format(c) or fallback
   end
 
@@ -110,14 +110,17 @@ end
 
 ---@type table<string, Hyprconf.HexColor>?
 local palette
+---@type Hyprconf.Theme?
+local source
 
 ---@return table<string, Hyprconf.HexColor>
 local function colors()
-  if not palette then
-    local ok, noctalia = pcall(require, "noctalia")
-    palette = derive(ok and type(noctalia) == "table" and noctalia.colors or nil)
+  local current = theme.current()
+  if source ~= current then
+    palette = derive(current.colors)
+    source = current
   end
-  return palette
+  return assert(palette)
 end
 
 ---@param name string Palette key: background, foreground or color0 to color15.

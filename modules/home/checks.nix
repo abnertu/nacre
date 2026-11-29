@@ -4,7 +4,6 @@
   pkgs,
   home,
   inputs,
-  user,
   adapterPython,
 }:
 let
@@ -108,10 +107,6 @@ in
       '';
   home-projection-interface =
     assert !(home.config.xdg.configFile ? nvim) || !home.config.xdg.configFile.nvim.recursive;
-    assert
-      !(home.config.xdg.configFile ? hypr)
-      || home.config.xdg.configFile.hypr.recursive
-      || ((user.development.hyprlandPath or null) != null);
     assert builtins.all (
       name: !pkgs.lib.hasPrefix ".agents/skills/" name || !home.config.home.file.${name}.recursive
     ) (builtins.attrNames home.config.home.file);
@@ -133,10 +128,14 @@ in
         }
       ] "tester";
     in
-    assert !devHome.config.xdg.configFile.hypr.recursive;
-    assert devHome.config.xdg.configFile.hypr.source != ../hyprland/config;
     assert devHome.config.xdg.configFile.nvim.source != inputs.nvim-config;
-    pkgs.writeText "home-development-mode" "passed";
+    pkgs.runCommand "home-development-mode" { generation = devHome.activationPackage; } ''
+      config="$generation/home-files/.config/hypr"
+        test -d "$config"
+        test ! -L "$config"
+        test "$(readlink "$config/hyprland-source.lua")" = /home/tester/src/hyprland/hyprland.lua
+      touch "$out"
+    '';
   home-config-sources =
     let
       hypr = pkgs.writeTextDir "hyprland.lua" "-- replacement fixture";
@@ -155,9 +154,11 @@ in
         }
       ] "tester";
     in
-    assert sourcedHome.config.xdg.configFile.hypr.source == "${hypr}";
     assert sourcedHome.config.xdg.configFile.nvim.source == "${nvim}";
-    pkgs.writeText "home-config-sources" "passed";
+    pkgs.runCommand "home-config-sources" { generation = sourcedHome.activationPackage; } ''
+      cmp "$generation/home-files/.config/hypr/hyprland.lua" "${hypr}/hyprland.lua"
+      touch "$out"
+    '';
   arch-graphical-session =
     let
       policy = pkgs.writeText "native-graphical-ownership.json" (

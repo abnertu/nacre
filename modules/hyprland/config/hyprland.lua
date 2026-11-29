@@ -9,7 +9,9 @@ package.path = table.concat({
   package.path,
 }, ";")
 
+local theme = require("hyprconf.compositor.theme")
+theme.reload()
 require("hyprconf").setup()
 
--- Noctalia's generated theme sets the border and group colors last.
-require("noctalia").apply_theme()
+-- Noctalia looks for require("noctalia") in this file before adding its own include.
+theme.current().apply_theme()
