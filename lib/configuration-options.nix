@@ -116,12 +116,12 @@ let
               type = types.nullOr types.path;
               default = null;
               apply = source: if source == null then null else "${source}";
-              description = "Hyprland configuration source projected into ~/.config; null uses Nacre's pinned input.";
+              description = "Hyprland configuration source projected into ~/.config. Null uses Nacre's bundled configuration.";
             };
           };
         };
         default = { };
-        description = "Configuration sources that replace Nacre's pinned inputs for this account.";
+        description = "Configuration sources that replace Nacre's defaults for this account.";
       };
       development = mkOption {
         type = types.submodule {

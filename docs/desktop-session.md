@@ -17,7 +17,7 @@ Application configuration selects theme files that Noctalia rewrites at runtime:
 | Vesktop | `vesktop/themes/noctalia*.css`, `discord-system24.css` |
 | Hyprland | `hypr/noctalia.lua`, writable only with a local worktree |
 
-Select templates in reviewed Noctalia preferences. The files appear after the first Noctalia run and follow the wallpaper. The pinned Hyprland input keeps its committed theme. The default Ghostty, btop and cava configuration already selects these files. A replacement configuration must also select them. Hooks can then reload programs without changes to read-only declarations.
+Select templates in reviewed Noctalia preferences. The files appear after the first Noctalia run and follow the wallpaper. The bundled Hyprland configuration uses its committed palette. The default Ghostty, btop and cava configuration already selects these files. A replacement configuration must also select them. Hooks can then reload programs without changes to read-only declarations.
 
 ## Application settings
 
@@ -42,9 +42,9 @@ The watcher PID must belong to Noctalia. A shell restart must recover the tray w
 
 ## Live development
 
-Home Manager projects pinned `nvim-config` and `hypr-config` inputs into `~/.config/nvim` and `~/.config/hypr`. Projection does not overwrite a Git worktree or a backup directory.
+Home Manager projects Nacre’s bundled Hyprland configuration into `~/.config/hypr`. It projects the pinned `nvim-config` input into `~/.config/nvim`. Projection does not overwrite a Git worktree or a backup directory.
 
-To use another published source, add it as a machine flake input. Then select it:
+To use another published source, add it as a machine flake input. Then select it. Replace any `nacre/hypr-config` input override with this setting:
 
 ```nix
 outputs = { nacre, ... }@inputs: nacre.lib.mkFlake {
@@ -64,6 +64,18 @@ users.users.alice.development = {
 };
 ```
 
-Home Manager links directly to each worktree and skips the projection check of that target. To apply edits, reload the editor or compositor. To restore the pinned source and projection checks, set the path to `null`.
+Home Manager links directly to each worktree and skips the projection check of that target. To apply edits, reload the editor or compositor. Set the path to `null` to restore source selection and projection checks.
 
-Bindings and compositor appearance belong in the Hyprland repo. Wallpaper, bar and widgets belong in [Noctalia configuration](noctalia-config.md).
+## Hyprland configuration
+
+Nacre validates the bundled configuration with Arch Hyprland 0.57. Find its entry point at [hyprland.lua](../modules/hyprland/config/hyprland.lua).
+
+| Change | Directory under `modules/hyprland/config` |
+| --- | --- |
+| Bindings and gestures | `lua/hyprconf/input/` |
+| Compositor appearance and rules | `lua/hyprconf/compositor/` |
+| Startup, environment and monitors | `lua/hyprconf/session/` |
+| Desktop helper commands | `lua/hyprconf/commands/` |
+| Animation and monitor presets | `profiles/` |
+
+Set wallpaper, bars and widgets in [Noctalia preferences](noctalia-config.md).

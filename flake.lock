@@ -61,22 +61,6 @@
         "type": "github"
       }
     },
-    "hypr-config": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1794318118,
-        "narHash": "sha256-/ITDR8uyWSSaYOeqP0a7cxUAbeCPNo6wLQyGdAschEA=",
-        "owner": "abnertu",
-        "repo": "hypr",
-        "rev": "faa401d6df54dfb240d7019f395d3994cbf6afdf",
-        "type": "github"
-      },
-      "original": {
-        "owner": "abnertu",
-        "repo": "hypr",
-        "type": "github"
-      }
-    },
     "matt-pocock-skills": {
       "flake": false,
       "locked": {
@@ -167,7 +151,6 @@
         "abnertu-skills": "abnertu-skills",
         "gitlab-runner": "gitlab-runner",
         "home-manager": "home-manager",
-        "hypr-config": "hypr-config",
         "matt-pocock-skills": "matt-pocock-skills",
         "nix-adapter": "nix-adapter",
         "nixpkgs": "nixpkgs",

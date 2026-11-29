@@ -26,9 +26,9 @@ Its configured controller owns native instance state. Operator outputs remain av
 
 Home Manager projects static files into the home. Arch adapters copy or merge native files with native ownership. `environment.etc` declares files and symlinks under `/etc`. Its symlinks point to native paths, never into the store. The core adapter records each one in its receipt and withdraws it when the declaration goes away. Prepared llama.cpp binaries and GGUF models stay outside the store.
 
-Hyprland and Neovim use one of these sources:
+Hyprland and Neovim use these sources in order of increasing priority:
 
-- Pinned inputs.
+- Nacre bundles Hyprland and pins Neovim.
 - Machine-provided `sources.hyprland` / `sources.neovim`.
 - Local worktrees that `development.hyprlandPath` / `development.neovimPath` select.
 

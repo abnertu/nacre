@@ -14,11 +14,6 @@
       flake = false;
     };
 
-    hypr-config = {
-      url = "github:abnertu/hypr";
-      flake = false;
-    };
-
     matt-pocock-skills = {
       url = "github:mattpocock/skills";
       flake = false;

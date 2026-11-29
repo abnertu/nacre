@@ -51,3 +51,23 @@ jobs:
           report=${report:-$(tail -n 40 "$RUNNER_TEMP/check.log")}
           report=${report//'%'/'%25'}
           echo "::error title=nix flake check::${report//$'\n'/'%0A'}"
+
+  validate_hyprland:
+    name: Validate Hyprland Configuration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    container: archlinux:latest
+    steps:
+      - name: Install Hyprland and Lua Validation Tools
+        run: pacman -Syu --noconfirm --needed diffutils git just lua stylua luacheck lua-language-server hyprland python
+
+      - name: Check Out Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate Hyprland as an Unprivileged User
+        run: |
+          useradd --create-home ci
+          chown -R ci "$GITHUB_WORKSPACE"
+          runuser -u ci -- just --justfile modules/hyprland/justfile check

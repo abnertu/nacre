@@ -124,6 +124,7 @@ in
             homeDirectory = "/home/tester";
             profiles = [ "dev" ];
             modules = [ "hyprland" ];
+            sources.hyprland = pkgs.writeTextDir "hyprland.lua" "-- replacement fixture";
             development = {
               neovimPath = "/home/tester/src/neovim";
               hyprlandPath = "/home/tester/src/hyprland";
@@ -133,12 +134,12 @@ in
       ] "tester";
     in
     assert !devHome.config.xdg.configFile.hypr.recursive;
-    assert devHome.config.xdg.configFile.hypr.source != inputs.hypr-config;
+    assert devHome.config.xdg.configFile.hypr.source != ../hyprland/config;
     assert devHome.config.xdg.configFile.nvim.source != inputs.nvim-config;
     pkgs.writeText "home-development-mode" "passed";
   home-config-sources =
     let
-      hypr = pkgs.writeTextDir "hyprland.lua" "";
+      hypr = pkgs.writeTextDir "hyprland.lua" "-- replacement fixture";
       nvim = pkgs.writeTextDir "init.lua" "";
       sourcedHome = fixtures.home [
         {

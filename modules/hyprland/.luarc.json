@@ -1,0 +1,8 @@
+{
+  "workspace": {
+    "library": [
+      "${workspaceFolder}/config/lua",
+      "/usr/share/hypr/stubs"
+    ]
+  }
+}

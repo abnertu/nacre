@@ -1,7 +1,6 @@
 # Hyprland configuration projection and its UWSM entry point.
 {
   config,
-  inputs,
   lib,
   user ? { },
   ...
@@ -27,8 +26,7 @@ in
       }
     else
       {
-        source =
-          if user.sources.hyprland or null != null then user.sources.hyprland else inputs.hypr-config;
+        source = if user.sources.hyprland or null != null then user.sources.hyprland else ./config;
         recursive = true;
       }
   );
