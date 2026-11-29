@@ -3,7 +3,7 @@ local colors = require("hyprconf.compositor.colors")
 local ctx = require("hyprconf.context")
 local fs = require("hyprconf.util.fs")
 local hyprctl = require("hyprconf.runtime.hyprctl")
-local declarations = require("hyprconf.config")
+local declarations = require("hyprconf.settings")
 local vicinae = require("hyprconf.runtime.vicinae")
 local state = require("hyprconf.runtime.state")
 
@@ -12,7 +12,7 @@ local state = require("hyprconf.runtime.state")
 ---@class Hyprconf.Commands.Effects
 local M = {}
 
--- Written by the rainbow menu; effects.toml sets the mode without it.
+-- Written by the rainbow menu. The settings supply the default mode.
 local mode_file = ctx.state_dir .. "/effects/rainbow-border-mode"
 
 ---@type [Hyprconf.RainbowBorderMode, string][]

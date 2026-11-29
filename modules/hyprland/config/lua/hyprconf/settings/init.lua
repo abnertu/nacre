@@ -1,7 +1,5 @@
 -- Validate helper declarations before commands consume their settings.
-local ctx = require("hyprconf.context")
-local toml = require("hyprconf.util.toml")
----@class Hyprconf.Config
+---@class Hyprconf.Settings
 local M = {}
 
 ---@type Hyprconf.ProfileCategory[]
@@ -48,14 +46,25 @@ function M.border_mode(value)
   return false
 end
 
+---@param items table
+---@param location string
+local function check_array(items, location)
+  local length, count = #items, 0
+  for index in pairs(items) do
+    assert(
+      type(index) == "number" and index % 1 == 0 and index >= 1 and index <= length,
+      location .. ": expected an array"
+    )
+    count = count + 1
+  end
+  assert(count == length, location .. ": expected an array")
+end
+
 ---@param modes table
 local function validate_border_modes(modes)
+  check_array(modes, "effects.rainbow.modes")
   local seen = {}
-  for index, mode in pairs(modes) do
-    assert(
-      type(index) == "number" and index % 1 == 0 and index >= 1 and index <= #modes,
-      "border modes must be an array"
-    )
+  for _, mode in ipairs(modes) do
     assert(M.border_mode(mode), "invalid border mode")
     assert(not seen[mode], "duplicate border mode")
     seen[mode] = true
@@ -94,10 +103,7 @@ local function validate_quick_setting(row, seen)
   nonempty(row.label, "quick setting label")
   assert(not seen[row.label], "duplicate quick setting label")
   seen[row.label] = true
-  assert(
-    ({ header = true, edit = true, exec = true, action = true })[row.kind],
-    "invalid quick setting kind"
-  )
+  assert(({ edit = true, exec = true, action = true })[row.kind], "invalid quick setting kind")
   if row.kind == "edit" then
     nonempty(row.path, "quick setting path")
     assert(
@@ -113,17 +119,17 @@ end
 local schemas = {
   autostart = { command = "table" },
   effects = { rainbow = "table", sounds = "table" },
-  ["key-hints"] = { row = "table" },
-  ["quick-settings"] = { item = "table" },
+  key_hints = { row = "table" },
+  quick_settings = { item = "table" },
   profiles = { default = "table" },
 }
 local row_declarations = {
   autostart = { key = "command", fields = { run = "string", enabled = "boolean" } },
-  ["key-hints"] = {
+  key_hints = {
     key = "row",
     fields = { key = "string", description = "string", command = "string" },
   },
-  ["quick-settings"] = {
+  quick_settings = {
     key = "item",
     fields = {
       label = "string",
@@ -140,16 +146,13 @@ local row_declarations = {
 local function validate_rows(name, data)
   local declaration = row_declarations[name]
   local rows = data[declaration.key] or {}
+  check_array(rows, name .. "." .. declaration.key)
   local seen = {}
-  for index, row in pairs(rows) do
-    assert(
-      type(index) == "number" and index >= 1 and index <= #rows and index % 1 == 0,
-      name .. ": expected an array"
-    )
+  for _, row in ipairs(rows) do
     fields(row, declaration.fields, name .. "." .. declaration.key)
     if name == "autostart" then
       nonempty(row.run, "autostart command")
-    elseif name == "quick-settings" then
+    elseif name == "quick_settings" then
       validate_quick_setting(row, seen)
     end
   end
@@ -159,7 +162,7 @@ end
 ---@return table
 function M.read(name)
   assert(schemas[name], "unknown configuration declaration")
-  local data = toml.read(ctx.config_file(name))
+  local data = require("hyprconf.settings." .. name)
   fields(data, schemas[name], name)
   if name == "effects" then
     validate_effects(data)

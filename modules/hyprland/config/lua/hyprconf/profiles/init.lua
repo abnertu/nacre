@@ -1,7 +1,7 @@
 -- Resolve selected profile names and load their deployed definitions.
 local ctx = require("hyprconf.context")
 local fs = require("hyprconf.util.fs")
-local declarations = require("hyprconf.config")
+local declarations = require("hyprconf.settings")
 
 -- A profile is a Lua file under profiles/<category>/ whose first line may be
 -- `-- profile: <label>`. The state directory records only the selected name,

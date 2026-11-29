@@ -41,10 +41,4 @@ M.search_engine = "https://www.google.com/search?q="
 M.touchpad_device = "asue1209:00-04f3:319f-touchpad"
 M.touchpad_state = (os.getenv("XDG_RUNTIME_DIR") or "/tmp") .. "/touchpad.status"
 
----@param name string File name under lua/config without the .toml suffix.
----@return string
-function M.config_file(name)
-  return M.config_dir .. "/lua/config/" .. name .. ".toml"
-end
-
 return M

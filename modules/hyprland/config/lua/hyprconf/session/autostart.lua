@@ -1,6 +1,6 @@
 -- Own compositor startup hooks and coalesce monitor-triggered reloads.
 local ctx = require("hyprconf.context")
-local declarations = require("hyprconf.config")
+local declarations = require("hyprconf.settings")
 local util = require("hyprconf.input.binding")
 
 ---@class Hyprconf.AutostartCommand

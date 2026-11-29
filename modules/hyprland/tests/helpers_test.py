@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -44,6 +45,7 @@ class HelperTests(unittest.TestCase):
             "xdg-user-dir",
             "systemctl",
             "pkill",
+            "ghostty",
             "swappy",
             "kill",
             "qs",
@@ -84,6 +86,19 @@ class HelperTests(unittest.TestCase):
             else []
         )
         return [row["args"] for row in rows if row["program"] == program]
+
+    def test_quick_settings_opens_the_keybinding_source(self):
+        self.scenario["vicinae"] = {"stdout": "Edit Keybinds\n"}
+        result = self.run_helper("quick-settings")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for _ in range(50):
+            if self.calls("ghostty"):
+                break
+            time.sleep(0.02)
+        self.assertEqual(
+            self.calls("ghostty"),
+            [["-e", "nvim", str(self.config / "lua/hyprconf/input/binds.lua")]],
+        )
 
     def test_layout_uses_compositor_state_and_reports_the_applied_layout(self):
         self.scenario["hyprctl"] = {"stdout": '{"str":"dwindle"}'}
@@ -396,13 +411,27 @@ assert(result.stdout=='partial' and result.stderr=='diagnostic')
     def test_invalid_declarations_and_profile_categories_fail_before_native_actions(
         self,
     ):
-        (self.config / "lua/config/effects.toml").write_text('[sounds]\nmute="yes"\n')
+        (self.config / "lua/hyprconf/settings/effects.lua").write_text(
+            'return { sounds = { mute = "yes" } }\n'
+        )
         result = self.run_helper("sound", "screenshot")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("expected boolean", result.stderr)
         result = self.run_helper("profile-selector", "../../outside")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("invalid profile category", result.stderr)
+        (self.config / "lua/hyprconf/settings/quick_settings.lua").write_text(
+            "local rows = {}\n"
+            "for i = 1, 5 do\n"
+            '  rows[i] = { label = "Row " .. i, kind = "exec", command = "true" }\n'
+            "end\n"
+            "rows[2] = nil\n"
+            "return { item = rows }\n"
+        )
+        result = self.run_helper("quick-settings")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("expected an array", result.stderr)
+        self.assertEqual(self.calls("vicinae"), [])
         self.assertEqual(self.calls("hyprctl"), [])
 
     def test_portal_failure_stops_before_the_broker_and_keeps_unrelated_processes(self):

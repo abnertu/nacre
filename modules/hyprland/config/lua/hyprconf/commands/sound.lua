@@ -1,7 +1,7 @@
 -- Select an available sound and play it as optional desktop feedback.
 local ctx = require("hyprconf.context")
 local shell = require("hyprconf.util.shell")
-local declarations = require("hyprconf.config")
+local declarations = require("hyprconf.settings")
 
 ---@alias Hyprconf.SoundKind "screenshot"|"volume"|"error"|string
 

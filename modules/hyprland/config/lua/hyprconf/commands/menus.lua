@@ -3,7 +3,7 @@ local ctx = require("hyprconf.context")
 local keymap = require("hyprconf.input.keymap")
 local notify = require("hyprconf.runtime.notify")
 local shell = require("hyprconf.util.shell")
-local declarations = require("hyprconf.config")
+local declarations = require("hyprconf.settings")
 local process = require("hyprconf.runtime.process")
 local vicinae = require("hyprconf.runtime.vicinae")
 
@@ -15,7 +15,7 @@ local vicinae = require("hyprconf.runtime.vicinae")
 ---@class Hyprconf.KeyHintsConfig
 ---@field row? Hyprconf.KeyHintRow[]
 
----@alias Hyprconf.QuickSettingKind "header"|"edit"|"exec"|"action"
+---@alias Hyprconf.QuickSettingKind "edit"|"exec"|"action"
 
 ---@class Hyprconf.QuickSettingItem
 ---@field label string
@@ -47,7 +47,7 @@ end
 ---@return nil
 function M.key_hints()
   ---@type Hyprconf.KeyHintsConfig
-  local config = declarations.read("key-hints")
+  local config = declarations.read("key_hints")
   close_key_hints()
 
   local args = {
@@ -138,7 +138,7 @@ end
 ---@return nil
 function M.quick_settings()
   ---@type Hyprconf.QuickSettingsConfig
-  local config = declarations.read("quick-settings")
+  local config = declarations.read("quick_settings")
   ---@type Hyprconf.MenuChoice[]
   local labels = {}
   ---@type table<string, Hyprconf.QuickSettingItem>
