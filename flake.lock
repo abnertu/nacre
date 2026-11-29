@@ -117,11 +117,11 @@
     "nvim-config": {
       "flake": false,
       "locked": {
-        "lastModified": 1795808039,
-        "narHash": "sha256-QMFsHpmlv/ewg7AxDLsfkAUIWSQZ8MO/8tx+NaUI7M0=",
+        "lastModified": 1795969187,
+        "narHash": "sha256-7FlN0WZD1smBLRQDyIaEaq00u491rDxQWexDIxeFAsk=",
         "owner": "abnertu",
         "repo": "orbit.nvim",
-        "rev": "de4082a5cabe70623908f4b35679395ae54f01a8",
+        "rev": "4caf7cab413cb395cec8e163119473436f509109",
         "type": "github"
       },
       "original": {
