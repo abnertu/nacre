@@ -158,6 +158,13 @@ deploy missing.log || status=$?
   fail "expected exit 3, got $status"
 }
 
+# Existing Vesktop settings belong to the application before the first switch.
+vesktop_settings='{"minimizeToTray":false}'
+as_user_in bash -eus -- "$vesktop_settings" <<'EOF'
+mkdir -p .config/vesktop
+printf '%s\n' "$1" >.config/vesktop/settings.json
+EOF
+
 step 'Update installs packages and converges'
 deploy update.log --update || {
   show update.log
@@ -179,6 +186,20 @@ svc=$(podman exec "$name" getent passwd nacre-svc) || fail 'systemd-sysusers did
 [[ $(podman exec "$name" stat -c %G /etc/nacre-container-svc.conf) == nacre-svc ]] ||
   fail 'the /etc file of the system group has another group'
 
+[[ $(as_user cat .config/vesktop/settings.json) == "$vesktop_settings" ]] ||
+  fail 'the first deployment replaced existing Vesktop preferences'
+if ! as_user test -f .config/vesktop/settings/settings.json ||
+  ! as_user test -w .config/vesktop/settings/settings.json ||
+  as_user test -L .config/vesktop/settings/settings.json; then
+  fail 'the first deployment did not seed writable Vencord preferences'
+fi
+# Vesktop publishes saves by renaming a temporary file over its settings.
+vencord_settings='{"enabledThemes":[]}'
+as_user_in bash -eus -- "$vencord_settings" <<'EOF'
+printf '%s\n' "$1" >.config/vesktop/settings/settings.json.tmp
+mv -T .config/vesktop/settings/settings.json.tmp .config/vesktop/settings/settings.json
+EOF
+
 step 'Repeat deployment changes nothing'
 deploy repeat.log || {
   show repeat.log
@@ -188,6 +209,11 @@ if grep -E 'converged: ' "$work/repeat.log" | grep -Ev 'converged: 0 files updat
   grep -E '^updated /' "$work/repeat.log"; then
   fail 'repeat deployment was not quiet'
 fi
+
+[[ $(as_user cat .config/vesktop/settings.json) == "$vesktop_settings" ]] ||
+  fail 'the repeat deployment replaced Vesktop preferences'
+[[ $(as_user cat .config/vesktop/settings/settings.json) == "$vencord_settings" ]] ||
+  fail 'the repeat deployment replaced Vencord preferences'
 
 step 'Plan agrees that nothing is left to change'
 deploy plan.log --plan || {

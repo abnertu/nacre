@@ -25,6 +25,8 @@ fcitx5 uses read-only declarations under `workstation.fcitx5`. Change input meth
 
 Nacre supplies public Noctalia preferences. A reviewed snapshot in the machine flake overrides them. `nacre checkhealth` reports drift. [Capture](noctalia-config.md#capture) records GUI changes for review.
 
+Vesktop writes its own settings. Nacre seeds a writable default for each missing JSON file. Existing settings stay intact during activation. Use Vesktop to change its preferences.
+
 ## Noctalia encrypted storage
 
 The Noctalia file storage key lives outside Git and the store, at `~/.local/share/noctalia/file-key-v1/master-key`. Activation generates a missing key. Encrypted data that you restore without its original key is unreadable. Back up the key and the data together, as the [backup guide](backup.md) describes.

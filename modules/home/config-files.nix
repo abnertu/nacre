@@ -4,7 +4,6 @@
 {
   config,
   lib,
-  capabilities,
   ...
 }:
 let
@@ -28,11 +27,5 @@ in
       "qt5ct/qt5ct.conf".text = (lib.mkOverride 1100) (qtConfig "5");
       "qt6ct/qt6ct.conf".text = (lib.mkOverride 1100) (qtConfig "6");
       "electron-flags.conf" = file "electron-flags.conf";
-      "vesktop/settings.json" = lib.mkIf capabilities.programs.vesktop.enable (
-        file "vesktop/settings.json"
-      );
-      "vesktop/settings/settings.json" = lib.mkIf capabilities.programs.vesktop.enable (
-        file "vesktop/settings/settings.json"
-      );
     };
 }
