@@ -207,11 +207,11 @@ def noctalia_command(machine: Machine, args: list[str]) -> int:
     """noctalia capture|deploy [ARGS]: the reviewed Noctalia snapshot."""
     if not args or args[0] not in NOCTALIA_ACTIONS:
         raise Usage
-    # The snapshot lives in this checkout; a deploy builds the home with the
-    # same input overrides.
+    # Preference evaluation and the home build use the same input overrides.
     repo = [] if "--repo" in args else ["--repo", str(machine.flake)]
-    extra = machine.overrides if args[0] == "deploy" else []
-    machine.nix("run", machine.target("noctalia-config"), "--", *args, *repo, *extra)
+    machine.nix(
+        "run", machine.target("noctalia-config"), "--", *args, *repo, *machine.overrides
+    )
 
 
 def forget_command(machine: Machine, args: list[str]) -> int:

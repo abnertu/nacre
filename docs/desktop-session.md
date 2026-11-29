@@ -17,13 +17,13 @@ Application configuration selects theme files that Noctalia rewrites at runtime:
 | Vesktop | `vesktop/themes/noctalia*.css`, `discord-system24.css` |
 | Hyprland | `hypr/noctalia.lua`, writable only with a local worktree |
 
-Select templates in the Noctalia snapshot. The files appear after the first Noctalia run and follow the wallpaper. The pinned Hyprland input keeps its committed theme. The default Ghostty, btop and cava configuration already selects these files. A replacement configuration must also select them. Hooks can then reload programs without changes to read-only declarations.
+Select templates in reviewed Noctalia preferences. The files appear after the first Noctalia run and follow the wallpaper. The pinned Hyprland input keeps its committed theme. The default Ghostty, btop and cava configuration already selects these files. A replacement configuration must also select them. Hooks can then reload programs without changes to read-only declarations.
 
 ## Application settings
 
 fcitx5 uses read-only declarations under `workstation.fcitx5`. Change input methods and global options in the home configuration, then switch. The fcitx5 GUI cannot save them. Declare only non-default values. Learned phrases stay writable under `~/.local/share/fcitx5`. An existing configuration directory blocks activation. Move it aside deliberately.
 
-Noctalia keeps live GUI preferences and a reviewed snapshot in the machine flake. Doctor reports drift. [Capture](noctalia-config.md#capture) imports intended changes for review.
+Nacre supplies public Noctalia preferences. A reviewed snapshot in the machine flake overrides them. `nacre checkhealth` reports drift. [Capture](noctalia-config.md#capture) records GUI changes for review.
 
 ## Noctalia encrypted storage
 

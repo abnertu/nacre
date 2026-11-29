@@ -11,7 +11,7 @@ pkgs.writeShellApplication {
     pkgs.git
   ];
   text = ''
-    exec ${adapterPython}/bin/python ${./sync.py} \
+    exec ${adapterPython}/bin/python ${./.}/sync.py \
       --user ${pkgs.lib.escapeShellArg username} \
       --home-configuration ${pkgs.lib.escapeShellArg homeConfiguration} "$@"
   '';

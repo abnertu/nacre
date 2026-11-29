@@ -161,7 +161,7 @@ users.users.alice.homeModules = [ ./homes/alice/home.nix ];
 }
 ```
 
-Nacre sets these defaults at priority 1100, as roles do, so a plain home definition or `lib.mkDefault` replaces each one. Lists, such as `home.packages`, and the `.zprofile` text keep merging, so your definitions add to them. Keep the reviewed Noctalia snapshot at `homes/<user>/noctalia/config.toml`. The CLI and `checkhealth` look for it there.
+Nacre sets these defaults at priority 1100, as roles do, so a plain home definition or `lib.mkDefault` replaces each one. Lists, such as `home.packages`, and the `.zprofile` text keep merging, so your definitions add to them. Select a reviewed [Noctalia snapshot](noctalia-config.md) to override the bundled preferences. Keep it at `homes/<user>/noctalia/config.toml` in the machine flake.
 
 After you edit, run `nacre build`. Then review `nacre plan`.
 

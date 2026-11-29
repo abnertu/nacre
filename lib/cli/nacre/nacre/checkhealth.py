@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-import pwd
+import shutil
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -15,6 +15,7 @@ from .machine import Machine, record_path
 
 # Home Manager and editors leave these beside a file that was in the way.
 BACKUP_SUFFIXES = (".bak", ".backup", ".orig", ".old")
+NOCTALIA_DISABLED = 4
 NOCTALIA_UNCAPTURED = 3
 """`noctalia-config capture --check` status for uncaptured GUI changes."""
 
@@ -107,11 +108,11 @@ def check_idle_units(_: Machine) -> Finding:
 
 def check_noctalia(machine: Machine) -> Finding:
     """Whether Noctalia's GUI preferences drifted from the reviewed snapshot."""
-    snapshot, uncaptured = noctalia_drift(machine.flake)
+    managed, uncaptured = noctalia_drift(machine.flake, machine.overrides)
     fine = (
-        "GUI preferences match the snapshot"
-        if snapshot
-        else "no Noctalia snapshot in this checkout"
+        "GUI preferences match the declaration"
+        if managed
+        else "Noctalia preferences are unmanaged"
     )
     return Finding("noctalia", uncaptured, fine)
 
@@ -168,22 +169,26 @@ def wanted_home_units() -> list[str]:
     return wanted
 
 
-def noctalia_drift(flake: Path) -> tuple[bool, str | None]:
-    """Whether a snapshot exists, and the uncaptured GUI changes if any."""
-    user = pwd.getpwuid(os.getuid()).pw_name
-    if not (flake / "homes" / user / "noctalia/config.toml").is_file():
+def noctalia_drift(flake: Path, overrides: list[str]) -> tuple[bool, str | None]:
+    """Whether preferences are managed and which GUI changes need review."""
+    if shutil.which("noctalia-config") is None:
+        projected = config_home() / "noctalia/config.toml"
+        if projected.is_symlink() and str(projected.resolve()).startswith(
+            "/nix/store/"
+        ):
+            return True, "noctalia-config is not installed; run nacre switch"
         return False, None
     try:
         result = subprocess.run(
-            ["noctalia-config", "capture", "--check", "--repo", str(flake)],
+            ["noctalia-config", "capture", "--check", "--repo", str(flake), *overrides],
             capture_output=True,
             text=True,
             check=False,
         )
     except OSError:
         return True, "noctalia-config is not installed; run nacre switch"
-    if result.returncode == 0:
-        return True, None
+    if result.returncode in (0, NOCTALIA_DISABLED):
+        return result.returncode == 0, None
     if result.returncode == NOCTALIA_UNCAPTURED:
         # "Uncaptured Noctalia changes in: <sections>; run ..."
         return True, result.stdout.strip().replace(

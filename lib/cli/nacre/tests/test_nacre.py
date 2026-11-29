@@ -226,7 +226,9 @@ class NacreTests(unittest.TestCase):
         self.assertEqual(tail, f"deploy --repo {self.flake} {' '.join(override)}")
         self.run_nacre(*override, "noctalia", "capture", "--repo", "/elsewhere")
         tail = self.recorded()[-1].split(" -- ", 1)[1]
-        self.assertEqual(tail, "capture --repo /elsewhere")
+        self.assertEqual(
+            tail, "capture --repo /elsewhere --override-input nacre path:/src/nacre"
+        )
 
     def test_failed_build_never_deploys(self):
         result = self.run_nacre("switch", NIX_STATUS="1")
@@ -345,6 +347,10 @@ class NacreTests(unittest.TestCase):
             'echo "Uncaptured Noctalia changes in: bar; run nacre noctalia capture"\n'
             "exit 3",
         )
+        (snapshot / "noctalia/config.toml").unlink()
+        baseline_only = self.run_nacre("checkhealth", **env)
+        self.assertIn("uncaptured GUI changes in: bar", baseline_only.stdout)
+
         pending = self.root / "var/lib/nix-config/arch"
         pending.mkdir(parents=True)
         (pending / "hotspot.pending").write_text("")

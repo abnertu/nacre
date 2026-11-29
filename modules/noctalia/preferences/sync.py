@@ -16,44 +16,22 @@ from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import cast
 
-from nix_adapter import dump_toml, parse_toml
+from policy import (
+    SECTIONS,
+    Settings,
+    difference,
+    encode,
+    merge,
+    parse,
+    require,
+    select,
+    validated,
+    without_conflicts,
+)
 
-# A parsed TOML document.
-Settings = dict[str, Any]
 Runner = Callable[..., bytes]
-
-# Whole sections are owned together. Unknown/new sections require code review.
-SECTIONS = frozenset(
-    {
-        "theme",
-        "wallpaper",
-        "bar",
-        "widget",
-        "dock",
-        "desktop",
-        "desktop_widgets",
-        "shell",
-        "osd",
-        "notification",
-        "audio",
-        "brightness",
-        "battery",
-        "control_center",
-        "accessibility",
-        "night_light",
-    }
-)
-REVIEW = re.compile(
-    r"password|secret|token|credential|account|command|exec|script|hook|action|keybind|url",
-    re.IGNORECASE,
-)
-
-
-def require(ok: object, message: str) -> None:
-    if not ok:
-        raise RuntimeError(message)
 
 
 def safe_path(path: Path) -> None:
@@ -62,46 +40,8 @@ def safe_path(path: Path) -> None:
         require(not item.is_symlink(), "Refusing a symlinked write/state path")
 
 
-def encode(data: Settings) -> bytes:
-    return dump_toml(data).encode()
-
-
-def parse(raw: bytes | str) -> Settings:
-    return parse_toml(raw)
-
-
 def read(path: Path) -> bytes:
     return path.read_bytes() if path.exists() else b""
-
-
-def needs_review(value: object) -> bool:
-    if isinstance(value, dict):
-        return any(
-            (REVIEW.search(str(key)) and bool(item)) or needs_review(item)
-            for key, item in cast("dict[object, object]", value).items()
-        )
-    if isinstance(value, list):
-        return any(needs_review(item) for item in cast("list[object]", value))
-    return False
-
-
-def select(data: Settings) -> tuple[Settings, list[str]]:
-    selected = {
-        key: value
-        for key, value in data.items()
-        if key in SECTIONS and not needs_review(value)
-    }
-    return selected, sorted(set(data) - set(selected))
-
-
-def merge(base: Settings, override: Settings) -> Settings:
-    result = dict(base)
-    for key, value in override.items():
-        if isinstance(value, dict) and isinstance(result.get(key), dict):
-            result[key] = merge(result[key], cast(Settings, value))
-        else:
-            result[key] = value
-    return result
 
 
 def atomic_write(path: Path, raw: bytes, mode: int = 0o600) -> None:
@@ -192,6 +132,22 @@ def execute(
     return stdout + stderr if argv[1:3] == ["config", "validate"] else stdout
 
 
+@dataclass(frozen=True)
+class Preferences:
+    defaults: Settings
+    wanted: Settings
+    target: Path | None
+    snapshot: bytes
+    external_source: Path | None = None
+
+
+@dataclass(frozen=True)
+class DeployPlan:
+    preferences: Preferences
+    original: bytes
+    replacement: bytes
+
+
 class Sync:
     def __init__(
         self,
@@ -206,7 +162,6 @@ class Sync:
     ):
         require(bool(re.fullmatch(r"[a-z_][a-z0-9_-]*", user)), "Invalid login user")
         self.repo, self.run = repo, run
-        self.target = repo / "homes" / user / "noctalia/config.toml"
         self.config, self.state, self.settings = config, state, state / "settings.toml"
         self.control = control
         self.home_configuration = home_configuration
@@ -243,7 +198,9 @@ class Sync:
             )
 
     def export(self) -> Settings:
-        return parse(self.run(["/usr/bin/noctalia", "config", "export"]))
+        return parse(
+            self.run(["/usr/bin/noctalia", "config", "export", "--credentials", "omit"])
+        )
 
     def stopped(self) -> None:
         # pgrep's exit 1 is an expected negative result, not a command failure.
@@ -276,7 +233,6 @@ class Sync:
             yield
 
     def preflight(self) -> None:
-        safe_path(self.target)
         safe_path(self.settings)
         safe_path(self.control)
         safe_path(self.pending)
@@ -286,6 +242,90 @@ class Sync:
             .strip()
         )
         require(Path(root) == self.repo, "--repo must identify the repository root")
+        require(
+            not self.pending.exists(),
+            "An interrupted deployment exists; use deploy --recover",
+        )
+
+    def preferences(self) -> Preferences | None:
+        home = f'{self.repo}#homeConfigurations."{self.home_configuration}".config.workstation'
+        selection = json.loads(
+            self.run(
+                [
+                    "/usr/bin/nix",
+                    "eval",
+                    "--option",
+                    "eval-cache",
+                    "false",
+                    "--json",
+                    "--no-update-lock-file",
+                    *self.overrides,
+                    home,
+                    "--apply",
+                    # Interpolation realizes each file without copying the source tree.
+                    """w: let selected = w.noctalia.preferencesFile; in {
+              enabled = w.capabilities.noctalia-config.enable or false;
+              baseline = "${w.noctalia.baselineFile}";
+              snapshot = if selected == null then null else toString selected;
+              snapshotFile = if selected == null then null else "${selected}";
+            }""",
+                ]
+            )
+        )
+        if not selection["enabled"]:
+            return None
+        defaults = validated(Path(selection["baseline"]).read_bytes())
+        if selection["snapshot"] is None:
+            return Preferences(defaults, defaults, None, b"")
+        origin = Path(selection["snapshot"])
+        snapshot = Path(selection["snapshotFile"])
+        root = Path(
+            json.loads(
+                self.run(
+                    [
+                        "/usr/bin/nix",
+                        "flake",
+                        "metadata",
+                        "--json",
+                        "--no-update-lock-file",
+                        *self.overrides,
+                        str(self.repo),
+                    ]
+                )
+            )["path"]
+        )
+        require(
+            ".." not in origin.parts
+            and (origin.is_relative_to(root) or origin.is_relative_to("/nix/store")),
+            "Select a public Noctalia snapshot from a flake source",
+        )
+        safe_path(origin)
+        safe_path(snapshot)
+        raw = snapshot.read_bytes()
+        target = None
+        if origin.is_relative_to(root):
+            target = self.repo / origin.relative_to(root)
+            safe_path(target)
+            require(
+                target.is_file() and target.read_bytes() == raw,
+                "Selected Noctalia snapshot changed during evaluation; retry",
+            )
+        return Preferences(
+            defaults,
+            merge(defaults, validated(raw)),
+            target,
+            raw,
+            external_source=origin if target is None else None,
+        )
+
+    def capture(self, dry_run: bool = False) -> None:
+        self.preflight()
+        policy = self.preferences()
+        target = policy.target if policy is not None else None
+        if policy is None or target is None:
+            raise RuntimeError(
+                "Capture needs a selected snapshot tracked in this checkout"
+            )
         self.run(
             [
                 "git",
@@ -293,22 +333,15 @@ class Sync:
                 str(self.repo),
                 "ls-files",
                 "--error-unmatch",
-                str(self.target.relative_to(self.repo)),
+                "--",
+                str(target.relative_to(self.repo)),
             ]
         )
-        require(
-            not self.pending.exists(),
-            "An interrupted deployment exists; use deploy --recover",
-        )
-
-    def capture(self, dry_run: bool = False) -> None:
-        self.preflight()
-        original = read(self.target)
-        exported = self.export()
-        data, skipped = select(exported)
+        data, skipped = select(self.export())
         require(bool(data), "No eligible preferences; repository file left unchanged")
-        self.validate(data)
-        print("Capture sections: " + ", ".join(sorted(data)))
+        changes = difference(policy.defaults, data)
+        self.validate(merge(policy.defaults, changes))
+        print("Capture sections: " + ", ".join(sorted(changes)))
         print(
             "Excluded sections (policy, unsupported or review required): "
             + ", ".join(name for name in skipped if name in SECTIONS)
@@ -320,26 +353,36 @@ class Sync:
         with self.locked():
             self.preflight()
             require(
-                read(self.target) == original,
-                "Repository preferences changed during capture; retry",
+                self.preferences() == policy,
+                "Selected Noctalia preferences changed during capture; retry",
             )
-            atomic_write(self.target, encode(data), 0o644)
+            self.run(
+                [
+                    "git",
+                    "-C",
+                    str(self.repo),
+                    "ls-files",
+                    "--error-unmatch",
+                    "--",
+                    str(target.relative_to(self.repo)),
+                ]
+            )
+            atomic_write(target, encode(changes), 0o644)
         print(
             "Preferences captured. Review locally before committing; no Git index changes made."
         )
 
-    def check(self) -> bool:
-        """Whether the live preferences match the snapshot; writes nothing.
-
-        Reports changed section names only, as values may be personal.
-        """
+    def check(self) -> bool | None:
+        """Compare declared settings and GUI preferences without writing."""
         self.preflight()
+        policy = self.preferences()
+        if policy is None:
+            return None
         live, _ = select(self.export())
-        captured = parse(read(self.target))
         changed = sorted(
             name
-            for name in set(live) | set(captured)
-            if live.get(name) != captured.get(name)
+            for name in set(live) | set(policy.wanted)
+            if live.get(name) != policy.wanted.get(name)
         )
         if changed:
             print(
@@ -348,17 +391,15 @@ class Sync:
                 + "; run nacre noctalia capture"
             )
             return False
-        print("Noctalia preferences match the snapshot")
+        print("Noctalia preferences match the declaration")
         return True
 
-    def plan(self, replace: bool) -> tuple[Settings, bytes, bytes]:
+    def plan(self, replace: bool) -> DeployPlan:
         self.preflight()
-        wanted = parse(read(self.target))
-        eligible, excluded = select(wanted)
-        require(
-            not excluded and eligible == wanted,
-            "Repository contains policy or unreviewed sections",
-        )
+        policy = self.preferences()
+        if policy is None:
+            raise RuntimeError("Noctalia preferences are disabled in this home")
+        wanted = policy.wanted
         self.validate(wanted)
         # Other handwritten files remain unowned. Never overwrite their policy.
         for path in self.config.glob("*.toml"):
@@ -384,25 +425,16 @@ class Sync:
         )
         original = read(self.settings)
         overrides = parse(original)
-        conflicts = [
-            key
-            for key in wanted
-            if key in overrides
-            and merge({key: wanted[key]}, {key: overrides[key]})[key] != wanted[key]
-        ]
+        cleared = without_conflicts(overrides, wanted)
+        conflicts = sorted(
+            key for key in overrides if overrides[key] != cleared.get(key)
+        )
         require(
             not conflicts or replace,
-            "GUI override conflicts in sections: " + ", ".join(sorted(conflicts)),
+            "GUI override conflicts in sections: " + ", ".join(conflicts),
         )
-        # Clear only the sections explicitly owned by this repository snapshot.
-        replacement = (
-            encode(
-                {key: value for key, value in overrides.items() if key not in wanted}
-            )
-            if replace
-            else original
-        )
-        return wanted, original, replacement
+        replacement = encode(cleared) if conflicts else original
+        return DeployPlan(policy, original, replacement)
 
     def recover(self) -> None:
         self.stopped()
@@ -449,8 +481,8 @@ class Sync:
             with self.locked():
                 self.recover()
             return
-        wanted, _, _ = self.plan(replace)
-        print("Deploy sections: " + ", ".join(sorted(wanted)))
+        before = self.plan(replace)
+        print("Deploy sections: " + ", ".join(sorted(before.preferences.wanted)))
         if dry_run:
             print("Dry run: no Home Manager build, activation or override changes.")
             return
@@ -458,14 +490,18 @@ class Sync:
             self.locked(),
             tempfile.TemporaryDirectory(prefix="noctalia-deploy-") as build_directory,
         ):
-            wanted, original, replacement = self.plan(replace)
+            planned = self.plan(replace)
+            require(
+                planned == before,
+                "Noctalia preferences changed during deploy preflight; retry",
+            )
             artifact = Path(build_directory) / "generation"
-            self.build_home(artifact, original)
-            changed = original != replacement
+            self.build_home(artifact, planned)
+            changed = planned.original != planned.replacement
             if changed:
-                self.replace_settings(original, replacement)
+                self.replace_settings(planned.original, planned.replacement)
             try:
-                self.activate(artifact, wanted)
+                self.activate(artifact, planned.preferences.wanted)
             except CommandTimeout:
                 raise
             except Exception:
@@ -478,13 +514,12 @@ class Sync:
                 "Home Manager deployment and effective preference verification completed."
             )
 
-    def build_home(self, artifact: Path, original: bytes) -> None:
+    def build_home(self, artifact: Path, planned: DeployPlan) -> None:
         """Build the home generation into `artifact`.
 
         Raise `RuntimeError` if the GUI settings or the repository snapshot
         changed while it built.
         """
-        source = read(self.target)
         home = f'{self.repo}#homeConfigurations."{self.home_configuration}".activationPackage'
         self.run(
             [
@@ -498,16 +533,27 @@ class Sync:
             ]
         )
         require(
-            read(self.settings) == original, "GUI settings changed during build; retry"
+            self.preferences() == planned.preferences,
+            "Selected Noctalia preferences changed during build; retry",
+        )
+        projected = artifact / "home-files/.config/noctalia/config.toml"
+        require(
+            projected.is_file()
+            and validated(projected.read_bytes()) == planned.preferences.wanted,
+            "Built Noctalia preferences differ from the plan",
         )
         require(
-            read(self.target) == source,
-            "Repository preferences changed during build; retry",
+            read(self.settings) == planned.original,
+            "GUI settings changed during build; retry",
         )
 
     def replace_settings(self, original: bytes, replacement: bytes) -> None:
         """Back up and journal the live settings, then write the replacement."""
         self.stopped()
+        require(
+            read(self.settings) == original,
+            "GUI settings changed before override replacement; retry",
+        )
         self.settings.parent.mkdir(parents=True, exist_ok=True)
         fd, backup = tempfile.mkstemp(
             prefix="settings-", suffix=".toml", dir=self.control
@@ -530,10 +576,12 @@ class Sync:
         self.run([str(artifact / "activate"), "--driver-version", "0"])
         effective = self.export()
         require(
-            all(effective.get(key) == value for key, value in wanted.items()),
+            not difference(effective, wanted),
             "Effective preferences differ from repository after activation",
         )
 
+
+DISABLED = 4
 
 UNCAPTURED = 3
 """`capture --check` status when live preferences differ from the snapshot."""
@@ -560,7 +608,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar=("INPUT", "REF"),
-        help="deploy only: pass a flake input override to the home build",
+        help="pass a flake input override to preference evaluation and the home build",
     )
     return parser
 
@@ -645,7 +693,8 @@ def run(args: argparse.Namespace, sync: Sync, roots: Roots) -> int:
     )
     if args.operation == "capture":
         if args.check:
-            return 0 if sync.check() else UNCAPTURED
+            result = sync.check()
+            return DISABLED if result is None else 0 if result else UNCAPTURED
         sync.capture(args.dry_run)
         return 0
     require(

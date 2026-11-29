@@ -12,7 +12,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-spec = importlib.util.spec_from_file_location("sync", sys.argv.pop())
+EXTERNAL_SECOND = Path(sys.argv.pop())
+EXTERNAL_FIRST = Path(sys.argv.pop())
+sync_path = Path(sys.argv.pop())
+sys.path.insert(0, str(sync_path.parent))
+spec = importlib.util.spec_from_file_location("sync", sync_path)
 assert spec is not None and spec.loader is not None
 sync = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sync)
@@ -34,7 +38,15 @@ class SyncTests(unittest.TestCase):
         self.settings = self.state / "settings.toml"
         self.control = root / "control"
         self.commands = []
-        self.exported: dict[str, object] = {"theme": {"mode": "light"}}
+        self.defaults = root / "defaults.toml"
+        self.defaults.write_text("")
+        self.selected = self.target
+        self.reported_root = self.repo
+        self.reported_origin = None
+        self.built_mismatch = False
+        self.change_snapshot_after_build = False
+        self.tracked = True
+        self.exported: dict = {"theme": {"mode": "light"}}
         self.fail_build = self.fail_switch = self.running = self.mismatch = False
         self.built = None
         self.mutate_after_build = False
@@ -57,24 +69,18 @@ class SyncTests(unittest.TestCase):
     def run_fake(self, argv, env=None, cwd=None):
         self.commands.append(argv)
         if argv[0] == "git":
-            return str(self.repo).encode() if "rev-parse" in argv else b"tracked"
+            if "rev-parse" in argv:
+                return str(self.repo).encode()
+            sync.require(self.tracked, "snapshot is not tracked")
+            return b"tracked"
         if argv[0] == "/usr/bin/noctalia":
             if len(argv) > 2 and argv[2] == "validate":
                 sync.parse(Path(argv[3]).read_bytes())
-                if self.validation_output is not None:
-                    return self.validation_output
-                return b"WARN fixture" if self.validation_warning else b"valid"
+                fallback = b"WARN fixture" if self.validation_warning else b"valid"
+                return self.validation_output or fallback
             return sync.encode(self.exported)
-        if argv[:2] == ["/usr/bin/nix", "build"]:
-            sync.require(not self.fail_build, "fake build failure")
-            self.built = sync.parse(self.target.read_bytes())
-            output = Path(argv[argv.index("--out-link") + 1])
-            output.mkdir()
-            (output / "activate").write_text("fixture")
-            if self.mutate_after_build:
-                (self.repo / "flake.nix").write_text("different composition")
-                (self.repo / "flake.lock").write_text("different lock")
-            return b""
+        if argv[0] == "/usr/bin/nix":
+            return self.run_fake_nix(argv)
         if Path(argv[0]).name == "activate":
             self.assertTrue(Path(argv[0]).exists())
             self.assertEqual(argv[1:], ["--driver-version", "0"])
@@ -89,6 +95,174 @@ class SyncTests(unittest.TestCase):
             )
             return b""
         raise AssertionError("Unexpected command")
+
+    def run_fake_nix(self, argv):
+        if argv[:2] == ["/usr/bin/nix", "eval"]:
+            return json.dumps(
+                {
+                    "enabled": True,
+                    "baseline": str(self.defaults),
+                    "snapshot": str(self.reported_origin or self.selected)
+                    if self.selected
+                    else None,
+                    "snapshotFile": str(self.selected) if self.selected else None,
+                }
+            ).encode()
+        if argv[:3] == ["/usr/bin/nix", "flake", "metadata"]:
+            return json.dumps({"path": str(self.reported_root)}).encode()
+        if argv[1] == "build":
+            sync.require(not self.fail_build, "fake build failure")
+            self.built = sync.merge(
+                sync.parse(self.defaults.read_bytes()),
+                sync.parse(sync.read(self.selected)) if self.selected else {},
+            )
+            if self.built_mismatch:
+                self.built["theme"] = {"mode": "light"}
+            output = Path(argv[argv.index("--out-link") + 1])
+            output.mkdir()
+            (output / "activate").write_text("fixture")
+            built = output / "home-files/.config/noctalia/config.toml"
+            built.parent.mkdir(parents=True)
+            built.write_bytes(sync.encode(self.built))
+            if self.change_snapshot_after_build:
+                self.selected = self.repo / "redirected.toml"
+                self.selected.write_bytes(self.target.read_bytes())
+            if self.mutate_after_build:
+                (self.repo / "flake.nix").write_text("different composition")
+                (self.repo / "flake.lock").write_text("different lock")
+            return b""
+        raise AssertionError("Unexpected Nix command")
+
+    def test_capture_uses_materialized_file_from_a_lazy_flake_source(self):
+        self.reported_root = self.repo.parent / "lazy-flake-source"
+        self.reported_origin = self.reported_root / self.target.relative_to(self.repo)
+        self.exported = {"theme": {"mode": "dark"}}
+        self.assertTrue(self.instance.check())
+        self.exported["theme"]["mode"] = "light"
+        self.instance.capture()
+        self.assertEqual(
+            sync.parse(self.target.read_bytes()), {"theme": {"mode": "light"}}
+        )
+
+    def test_capture_writes_only_differences_to_selected_tracked_file(self):
+        alternate = self.repo / "preferences.toml"
+        alternate.write_text("")
+        self.selected = alternate
+        self.defaults.write_text(
+            '[theme]\nmode="dark"\n[bar.default]\nposition="top"\n'
+        )
+        self.exported = {
+            "theme": {"mode": "dark"},
+            "bar": {"default": {"position": "bottom"}},
+        }
+        self.assertFalse(self.instance.check())
+        self.tracked = False
+        with self.assertRaisesRegex(RuntimeError, "tracked"):
+            self.instance.capture()
+        self.tracked = True
+        self.instance.capture()
+        self.assertEqual(
+            sync.parse(alternate.read_bytes()),
+            {"bar": {"default": {"position": "bottom"}}},
+        )
+        self.assertEqual(self.target.read_text(), '[theme]\nmode="dark"\n')
+        self.assertTrue(self.instance.check())
+        self.exported["bar"]["default"]["position"] = "top"
+        self.instance.capture()
+        self.assertEqual(sync.parse(alternate.read_bytes()), {})
+        self.assertTrue(self.instance.check())
+
+    def test_baseline_only_check_reports_drift_and_capture_requires_selection(self):
+        self.selected = None
+        self.defaults.write_text('[theme]\nmode="dark"\n')
+        self.assertFalse(self.instance.check())
+        with self.assertRaisesRegex(RuntimeError, "selected"):
+            self.instance.capture()
+        self.exported = {"theme": {"mode": "dark"}}
+        self.assertTrue(self.instance.check())
+        self.assertEqual(self.target.read_text(), '[theme]\nmode="dark"\n')
+
+    def test_replace_keeps_gui_siblings_of_bundled_values(self):
+        self.selected = None
+        self.defaults.write_text('[bar.default]\nposition="top"\n')
+        self.settings.write_text('[bar.default]\nposition="bottom"\nthickness=42\n')
+        with self.assertRaisesRegex(RuntimeError, "override conflicts"):
+            self.instance.deploy(dry_run=True)
+        self.instance.deploy(replace=True)
+        self.assertEqual(
+            sync.parse(self.settings.read_bytes()),
+            {"bar": {"default": {"thickness": 42}}},
+        )
+        self.assertEqual(
+            self.exported["bar"]["default"], {"position": "top", "thickness": 42}
+        )
+
+    def test_built_preferences_mismatch_stops_before_any_override_change(self):
+        original = '[theme]\nmode="light"\n'
+        self.settings.write_text(original)
+        self.built_mismatch = True
+        with self.assertRaisesRegex(RuntimeError, "Built Noctalia preferences"):
+            self.instance.deploy(replace=True)
+        self.assertEqual(self.settings.read_text(), original)
+        self.assertFalse(self.instance.pending.exists())
+
+    def test_selected_snapshot_change_during_build_stops_activation(self):
+        self.change_snapshot_after_build = True
+        with self.assertRaisesRegex(RuntimeError, "preferences changed during build"):
+            self.instance.deploy()
+        self.assertFalse(
+            any(Path(argv[0]).name == "activate" for argv in self.commands)
+        )
+
+    def test_external_snapshot_redirect_with_identical_contents_stops_activation(self):
+        self.selected = EXTERNAL_FIRST
+        original = self.instance.run
+
+        def redirect(arguments):
+            result = original(arguments)
+            if arguments[:2] == ["/usr/bin/nix", "build"]:
+                self.selected = EXTERNAL_SECOND
+            return result
+
+        self.instance.run = redirect
+        with self.assertRaisesRegex(RuntimeError, "preferences changed during build"):
+            self.instance.deploy()
+        self.assertFalse(
+            any(Path(argv[0]).name == "activate" for argv in self.commands)
+        )
+
+    def test_gui_edit_during_post_build_evaluation_is_preserved(self):
+        self.settings.write_text('[theme]\nmode="light"\n')
+        updated = '[theme]\nmode="light"\n[weather]\ncity="newer fixture"\n'
+        original = self.instance.run
+
+        def edit(arguments):
+            if self.built is not None and arguments[:2] == ["/usr/bin/nix", "eval"]:
+                self.settings.write_text(updated)
+            return original(arguments)
+
+        self.instance.run = edit
+        with self.assertRaisesRegex(RuntimeError, "GUI settings changed"):
+            self.instance.deploy(replace=True)
+        self.assertEqual(self.settings.read_text(), updated)
+        self.assertFalse(self.instance.pending.exists())
+        self.assertFalse(tuple(self.control.glob("settings-*.toml")))
+
+    def test_gui_edit_as_shell_stops_is_preserved(self):
+        self.settings.write_text('[theme]\nmode="light"\n')
+        updated = '[theme]\nmode="light"\n[weather]\ncity="newer fixture"\n'
+        stopped = self.instance.stopped
+
+        def finish_writing():
+            stopped()
+            self.settings.write_text(updated)
+
+        self.instance.stopped = finish_writing
+        with self.assertRaisesRegex(RuntimeError, "GUI settings changed"):
+            self.instance.deploy(replace=True)
+        self.assertEqual(self.settings.read_text(), updated)
+        self.assertFalse(self.instance.pending.exists())
+        self.assertFalse(tuple(self.control.glob("settings-*.toml")))
 
     def test_capture_filters_policy_and_review_sections(self):
         self.exported.update(
@@ -106,6 +280,14 @@ class SyncTests(unittest.TestCase):
         self.assertFalse(
             any(argv[:2] == ["/usr/bin/nix", "run"] for argv in self.commands)
         )
+
+    def test_capture_omits_empty_review_keys_from_live_export(self):
+        self.exported = {"theme": {"mode": "light", "hook": [], "password": ""}}
+        self.instance.capture()
+        self.assertEqual(
+            sync.parse(self.target.read_bytes()), {"theme": {"mode": "light"}}
+        )
+        self.assertTrue(self.instance.check())
 
     def test_capture_includes_desktop_widgets(self):
         self.exported.update(
@@ -201,7 +383,9 @@ class SyncTests(unittest.TestCase):
         self.instance.deploy(dry_run=True)
         self.assertEqual(before, self.target.read_bytes())
         self.assertFalse(self.control.exists())
-        self.assertFalse(any(argv[0] == "/usr/bin/nix" for argv in self.commands))
+        self.assertFalse(
+            any(argv[:2] == ["/usr/bin/nix", "build"] for argv in self.commands)
+        )
 
     def test_conflict_refuses_before_build(self):
         self.settings.write_text('[theme]\nmode="light"\n')
