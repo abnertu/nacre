@@ -39,6 +39,8 @@ let
   };
 in
 {
+  imports = [ ../noctalia/session.nix ];
+
   systemd.user = {
     # Start new units, restart changed ones and stop removed ones; unchanged
     # units keep running.
@@ -76,18 +78,6 @@ in
           KillMode = "process";
           Restart = "always";
           RestartSec = "60s";
-        };
-        Install.WantedBy = [ "graphical-session.target" ];
-      };
-
-      noctalia = {
-        Unit = graphicalUnit // {
-          Description = "Noctalia desktop shell";
-          Wants = lib.optional capabilities.programs.vicinae.enable "vicinae.service";
-        };
-        Service = restartableService // {
-          ExecStart = bin "noctalia";
-          Slice = "session-graphical.slice";
         };
         Install.WantedBy = [ "graphical-session.target" ];
       };

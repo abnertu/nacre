@@ -14,7 +14,7 @@ let
 in
 {
   imports = [
-    (import ./projection-safety.nix {
+    (import ../home/projection-safety.nix {
       inherit targets;
       activationName = "checkHyprProjection";
     })

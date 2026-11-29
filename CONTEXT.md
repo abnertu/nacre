@@ -8,12 +8,12 @@ Nacre evaluates machine policy into a fixed deployment with the selected Home Ma
 | Role | `roles/` | `minimal`, `runner` and `workstation` baselines at priority 1100 |
 | Machine | A separate flake based on `templates/machine/` | Identity, existing login accounts, hardware, features and personal home modules |
 | Platform | `platforms/arch/` | Native packages, files, system accounts and privileged adapters |
-| Home | `profiles/`, `modules/home/` | Shared user packages, static configuration and user services |
+| Home | `profiles/`, `modules/home/`, feature directories | Shared user packages, static configuration and user services |
 | Runtime preparation | Operator and feature preparation commands | Credentials, mutable data, native builds and model downloads |
 
 `lib/mk-flake.nix` gives each machine fixed output names, including `#deployment`, `#nacre` and `lib.configuration`. Nacre applies it to `checks/fixtures`. The fixture enables features without the data of a real machine.
 
-`lib/eval-configuration.nix` combines the explicit feature registry, the platform module and the machine modules. It validates cross-field assertions and normalizes the result. Feature modules contribute packages, group memberships and units through `arch`. `lib/mk-deployment.nix` passes the merged policy to the platform. Each resource has one owner.
+`lib/eval-configuration.nix` combines the explicit feature registry, the platform module and the machine modules. It validates cross-field assertions and normalizes the result. Feature modules contribute packages, group memberships and units through `arch`. `lib/mk-deployment.nix` passes the merged policy to the platform. Each resource has one owner. The home registry selects modules by name. A feature owns its home integration alongside its other files. Shared profiles and session services compose those features.
 
 Role definitions at priority 1100 yield to machine `lib.mkDefault` baselines at 1000. Ordinary definitions override both baselines. Import order does not set precedence.
 

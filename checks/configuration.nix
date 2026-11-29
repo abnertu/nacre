@@ -505,7 +505,7 @@ assert plainAndDefault (c: c.home.file.".p10k.zsh".source) (v: {
 assert plainAndDefault (c: c.xdg.configFile."qt5ct/qt5ct.conf".text) (v: {
   xdg.configFile."qt5ct/qt5ct.conf".text = v;
 }) "[Appearance]\n";
-# modules/home/hyprland.nix: the configuration source; .zprofile keeps merging.
+# modules/hyprland/home.nix: the configuration source; .zprofile keeps merging.
 assert plainAndDefault (c: c.xdg.configFile."hypr".source) (v: {
   xdg.configFile."hypr".source = v;
 }) ./fixtures;
@@ -515,7 +515,7 @@ assert
       (homeWith { home.file.".zprofile".text = "export EDITOR=nvim\n"; }).home.file.".zprofile".text;
   in
   lib.hasInfix "uwsm start" text && lib.hasInfix "EDITOR=nvim" text;
-# modules/home/neovim.nix: the configuration source.
+# modules/neovim/home.nix: the configuration source.
 assert plainAndDefault (c: c.xdg.configFile."nvim".source) (v: {
   xdg.configFile."nvim".source = v;
 }) ./fixtures;
@@ -523,7 +523,7 @@ assert plainAndDefault (c: c.xdg.configFile."nvim".source) (v: {
 assert plainAndDefault (c: c.programs.password-store.enable) (v: {
   programs.password-store.enable = v;
 }) false;
-# modules/home/fcitx5.nix: an input-method variable.
+# modules/fcitx5/home.nix: an input-method variable.
 assert plainAndDefault (c: c.home.sessionVariables.QT_IM_MODULE) (v: {
   home.sessionVariables.QT_IM_MODULE = v;
 }) "ibus";

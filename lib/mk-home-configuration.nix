@@ -104,8 +104,8 @@ inputs.home-manager.lib.homeManagerConfiguration {
     })
   ]
   ++ [
-    ../modules/home/noctalia-config
-    ../modules/home/fcitx5.nix
+    ../modules/noctalia/preferences
+    ../modules/fcitx5/home.nix
   ]
   ++ userNormalized.homeModules
   ++ map (resolve profileRegistry "profile") (

@@ -129,7 +129,7 @@ in
     ;
   noctaliaEnabled = builtins.elem "noctalia-config" deploymentUser.modules;
   runnerDeclared = runnerPolicy.configFiles != [ ];
-  noctalia-config = import ../modules/home/noctalia-config/package.nix {
+  noctalia-config = import ../modules/noctalia/preferences/package.nix {
     inherit pkgs adapterPython;
     inherit (deployment) username;
     homeConfiguration = homeConfigurationName;

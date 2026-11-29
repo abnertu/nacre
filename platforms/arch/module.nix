@@ -391,7 +391,6 @@ in
         "ghostty"
         "hyprland"
         "hyprpolkitagent"
-        "noctalia"
         "pipewire"
         "pipewire-pulse"
         "qt5ct"

@@ -63,7 +63,7 @@ let
 in
 {
   overview-refresh = import ./overview/checks.nix { inherit pkgs; };
-  noctalia-config = import ./noctalia-config/checks.nix { inherit pkgs adapterPython; };
+  noctalia-config = import ../noctalia/preferences/checks.nix { inherit pkgs adapterPython; };
   graphical-session-ordering =
     pkgs.runCommand "graphical-session-ordering"
       {

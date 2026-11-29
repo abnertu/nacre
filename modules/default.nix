@@ -1,8 +1,9 @@
 # Feature modules: each declares its options and contributes its own native
-# packages, groups and units. Home Manager modules live in ./home.
+# packages, groups and units. The Home Manager registry lives in ./home.
 [
   ./ai/module.nix
   ./gitlab-runner/module.nix
+  ./noctalia/module.nix
   ./powerpanel/module.nix
   ./virtualization/module.nix
 ]

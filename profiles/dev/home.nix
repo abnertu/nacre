@@ -1,7 +1,7 @@
 # The development profile: Neovim, GitHub CLI, Node.js and pass.
 { lib, pkgs, ... }:
 {
-  imports = [ ../../modules/home/neovim.nix ];
+  imports = [ ../../modules/neovim/home.nix ];
 
   home.packages = with pkgs; [
     gh
