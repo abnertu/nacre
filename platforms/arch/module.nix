@@ -39,6 +39,7 @@ let
     "pacman.d/nix-config-lizardbyte.conf"
     "nix/nix.conf"
     "mkinitcpio.conf"
+    "default/grub.d/zz-nix-config-kernel-params.cfg"
     "passwd"
     "group"
     "shadow"
@@ -63,6 +64,10 @@ let
     "caddy/conf.d/nix-config-llama.caddy"
     "llama-swap/"
     "systemd/system/llama-swap.service"
+  ]
+  ++ optionals (config.boot.grub.kernelParams != [ ]) [
+    "default/grub"
+    "default/grub.d/"
   ];
   units = lib.filterAttrs (_: unit: unit.enable) config.systemd.units;
   dropin = unit: unit.overrideStrategy == "asDropin";

@@ -42,6 +42,7 @@ let
       initramfsImages = cfg.hardware.initramfs.images;
     };
     sysctl = lib.filterAttrs (_: value: value != null) cfg.boot.kernel.sysctl;
+    grubKernelParams = cfg.boot.grub.kernelParams;
     kernelModules = cfg.boot.kernelModules;
     nixSettings = cfg.nix.settings;
     # Feature interfaces add cross-field validation and derived values.

@@ -10,14 +10,17 @@
   arch,
   sysctl ? { },
   kernelModules ? [ ],
+  grubKernelParams ? [ ],
   nixSettings ? { },
   extensions ? [ ],
 }:
 let
   files = ../files;
   read = name: builtins.readFile (files + "/${name}");
-  # environment.etc entries, merged by platforms/arch/module.nix.
-  inherit (arch) etc;
+  grub = import ./grub.nix {
+    inherit lib;
+    parameters = grubKernelParams;
+  };
   repository =
     if arch.lizardbyte == [ ] then
       null
@@ -73,7 +76,7 @@ let
   };
   manifest = {
     user = username;
-    inherit etc;
+    etc = arch.etc ++ lib.optional (grubKernelParams != [ ]) grub;
     inherit repository;
     inherit (arch) units;
     blocks = lib.optional capabilities.initramfs initramfsBlock ++ [ nixBlock ];
@@ -89,7 +92,7 @@ let
         onlyIfActive = false;
       }
     ];
-    inherit kernelModules;
+    inherit kernelModules grubKernelParams;
     sysctl = lib.mapAttrs (_: toString) sysctl;
     fileCapabilities =
       lib.optional (capabilities.desktop.enable && capabilities.programs.sunshine.enable)

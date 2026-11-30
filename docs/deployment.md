@@ -76,6 +76,7 @@ A module can skip as `not ready` only before its preparation has ever completed.
 - Group memberships, file capabilities, sysctl values and kernel modules that Nacre set. `wheel` stays.
 - The sysusers file of the system accounts. The accounts and groups stay.
 - The repository, the `nix.conf` block and the initramfs block. The boot images are rebuilt.
+- The GRUB kernel argument drop-in. The menu is regenerated from the native defaults.
 - The deployment state under `/var/lib/nix-config/arch`.
 
 Purge keeps these items:

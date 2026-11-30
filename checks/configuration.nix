@@ -495,6 +495,11 @@ assert
     packages.exclude = [ "yt-dlp" ];
     packages.extra.pacman = [ "yt-dlp" ];
   } == [ "packages.exclude and packages.extra both name yt-dlp" ];
+assert
+  etcFailed {
+    boot.grub.kernelParams = [ "fbcon=nodefer" ];
+    environment.etc."default/grub".text = "GRUB_CMDLINE_LINUX=\"\"";
+  } == [ ''environment.etc."default/grub" names a path that another Nacre owner writes'' ];
 # profiles/base: a Git default.
 assert plainAndDefault (c: c.programs.git.settings.init.defaultBranch) (v: {
   programs.git.settings.init.defaultBranch = v;

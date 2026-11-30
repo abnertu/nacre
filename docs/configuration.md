@@ -36,6 +36,7 @@ A deployment has the name `<hostname>-<role>`. It is also available as `#deploym
 | Native services and AI | `services`, `programs.ai` |
 | Hardware and virtualization | `hardware`, `virtualization` |
 | Kernel modules and sysctl | `boot.kernelModules`, `boot.kernel.sysctl` |
+| Arguments for an installed GRUB menu | `boot.grub.kernelParams` |
 | Managed Nix daemon block | `nix.settings` |
 | Additional native packages | `packages.extra.pacman`, `packages.extra.aur` |
 | Held upgrades | `packages.hold` |

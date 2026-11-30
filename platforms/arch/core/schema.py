@@ -94,6 +94,7 @@ class CoreManifest(TypedDict):
     groups: list[str]
     restarts: list[Restart]
     kernelModules: list[str]
+    grubKernelParams: list[str]
     sysctl: dict[str, str]
     fileCapabilities: list[FileCapability]
     purge: Purge

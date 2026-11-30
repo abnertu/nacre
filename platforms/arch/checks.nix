@@ -10,6 +10,21 @@
   adapterPython ? pkgs.python3,
   ...
 }:
+let
+  grubParameters = [
+    "fbcon=nodefer"
+    "udev.log_level=info"
+  ];
+  grubPolicy = pkgs.writeText "grub-test-policy.json" (
+    builtins.toJSON {
+      parameters = grubParameters;
+      entry = import ./core/grub.nix {
+        inherit (pkgs) lib;
+        parameters = grubParameters;
+      };
+    }
+  );
+in
 {
   # Nix and the adapters agree on every manifest's keys.
   adapter-manifests =
@@ -52,7 +67,7 @@
     };
     pkgs.writeText "system-settings-interface" "passed";
   core-tests = pkgs.runCommand "core-tests" { nativeBuildInputs = [ adapterPython ]; } ''
-    python ${./core}/tests/test_core.py
+    python ${./core}/tests/test_core.py ${grubPolicy}
     touch "$out"
   '';
   system-settings-tests =

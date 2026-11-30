@@ -14,6 +14,7 @@
   aiArtifacts ? null,
   sysctl ? { },
   kernelModules ? [ ],
+  grubKernelParams ? [ ],
   nixSettings ? { },
   adapterPython ? pkgs.python3,
 }:
@@ -38,6 +39,7 @@ let
       arch
       sysctl
       kernelModules
+      grubKernelParams
       nixSettings
       ;
     # What each extension ran with, so core can retire it after it goes away.

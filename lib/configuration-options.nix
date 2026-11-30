@@ -174,6 +174,12 @@ in
   };
 
   boot = {
+    grub.kernelParams = mkOption {
+      type = types.listOf (types.strMatching "[A-Za-z0-9_][A-Za-z0-9_.-]*(=[A-Za-z0-9_.,:/+@%=-]+)?");
+      default = [ ];
+      example = [ "fbcon=nodefer" ];
+      description = "Arguments added to the normal Linux entries of an installed Arch GRUB menu.";
+    };
     kernelModules = mkOption {
       type = types.listOf moduleName;
       default = [ ];

@@ -89,7 +89,12 @@ let
     inherit (deployment) username;
     inherit (host) arch;
     inherit (host) hardware;
-    inherit (host) sysctl kernelModules nixSettings;
+    inherit (host)
+      sysctl
+      kernelModules
+      grubKernelParams
+      nixSettings
+      ;
     aiConfig = host.ai;
     aiArtifacts = ai.artifacts;
   };

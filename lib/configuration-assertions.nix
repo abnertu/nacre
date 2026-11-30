@@ -171,6 +171,14 @@ in
     ++ excludeAssertions
     ++ [
       {
+        assertion =
+          let
+            keys = map (argument: lib.head (lib.splitString "=" argument)) config.boot.grub.kernelParams;
+          in
+          keys == lib.unique keys;
+        message = "boot.grub.kernelParams can declare each argument name only once";
+      }
+      {
         assertion = !config.services.gitlabRunner.enable || config.services.gitlabRunner.configFiles != [ ];
         message = "services.gitlabRunner.enable requires at least one public instance file";
       }

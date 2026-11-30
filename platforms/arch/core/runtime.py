@@ -9,10 +9,12 @@ import json
 import os
 import shutil
 import stat
+import tempfile
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, Literal, cast
 
+import grub
 from nix_adapter import AdapterContext, BaseAdapter, Change, Conflict, Files, Native
 from receipts import (
     GCROOTS,
@@ -121,6 +123,7 @@ class Core(BaseAdapter[CoreRequest]):
         self.check_host()
         self.check_etc(converging=False, purge=True)
         self.check_runtime(purge=True)
+        self.check_grub(purge=True)
 
     def retire(self) -> None:
         """Run the recorded purge phase of each removed extension."""
@@ -658,6 +661,8 @@ class Core(BaseAdapter[CoreRequest]):
             "original": original,
         }
         save_json(self.files, INTENT, {"op": "write", "key": key, "record": new})
+        if entry["path"] == grub.DROPIN:
+            self.mark("grub")
         if self.write_content(entry, files):
             if entry["unit"] is not None:
                 self.mark("units")
@@ -678,6 +683,8 @@ class Core(BaseAdapter[CoreRequest]):
         """Restore the adopted original of a withdrawn file, or remove the file."""
         key = file_key(record["name"])
         save_json(self.files, INTENT, {"op": "withdraw", "key": key})
+        if record["path"] == grub.DROPIN:
+            self.mark("grub")
         unit = record["unit"]
         if (
             unit is not None
@@ -837,6 +844,7 @@ class Core(BaseAdapter[CoreRequest]):
             )
         self.check_etc(converging=False)
         self.check_runtime()
+        self.check_grub()
         self.check_accounts()
         for block in d["blocks"]:
             self.without_block(block)
@@ -884,6 +892,7 @@ class Core(BaseAdapter[CoreRequest]):
         d = self.desired
         self.recover_intent()
         self.check_etc(converging=True)
+        self.check_grub()
         if load_receipt(self.files) is None:
             # Before any other change: an interrupted first run is then a
             # lost-receipt host, never a fresh one.
@@ -898,6 +907,7 @@ class Core(BaseAdapter[CoreRequest]):
         for block in d["blocks"]:
             self.put(block["path"], self.with_block(block), block["action"])
         self.initramfs()
+        self.regenerate_grub()
         groups_changed = self.groups()
         self.withdraw_groups()
         self.record_extensions()
@@ -1179,6 +1189,85 @@ class Core(BaseAdapter[CoreRequest]):
             self.clear("initramfs")
             self.actions += 1
 
+    def check_grub(self, purge: bool = False) -> None:
+        """Check the native layout, current drop-in owner, and argument agreement."""
+        parameters = [] if purge else self.desired["grubKernelParams"]
+        key = file_key(grub.DROPIN.removeprefix("/etc/"))
+        record = self.records.get(key)
+        if not (parameters or record or self.pending("grub")):
+            return
+        grub.check_layout(self.files)
+        for command in ("grub-mkconfig", "grub-script-check"):
+            if not self.native.available(command):
+                raise Conflict(f"GRUB policy needs {command}")
+        current = self.state(grub.DROPIN)
+        if (
+            record is not None
+            and current is not None
+            and not self.recorded(record, current)
+        ):
+            intent = self.intent()
+            if not (
+                intent
+                and intent["key"] == key
+                and "record" in intent
+                and self.recorded(intent["record"], current)
+            ):
+                raise Conflict(
+                    f"{grub.DROPIN} changed since Nacre wrote it; restore it"
+                )
+        grub.check_arguments(self.files, parameters)
+        entry = next(
+            (entry for entry in self.desired["etc"] if entry["path"] == grub.DROPIN),
+            None,
+        )
+        if (
+            entry is not None
+            and record is not None
+            and not self.pending("grub")
+            and self.matches(entry, self.entry_files(entry))
+        ):
+            grub.check_menu(self.files.path(grub.MENU), parameters)
+
+    def regenerate_grub(self) -> None:
+        """Validate a candidate before changing the installed GRUB menu."""
+        if not self.pending("grub"):
+            return
+        grub.check_layout(self.files)
+        before = self.state(grub.MENU)
+        if before is None or before[0][0] != "file":
+            raise Conflict("the installed GRUB menu changed after preflight")
+        content, mode, uid, gid = before
+        with tempfile.TemporaryDirectory(
+            prefix=".nix-config-grub-", dir=self.files.path(grub.MENU).parent
+        ) as work:
+            candidate = Path(work) / "grub.cfg"
+            self.run("grub-mkconfig", "-o", str(candidate))
+            if (
+                candidate.is_symlink()
+                or not candidate.is_file()
+                or not candidate.stat().st_size
+            ):
+                raise Conflict("GRUB did not generate a usable menu")
+            self.run("grub-script-check", str(candidate))
+            parameters = (
+                self.desired["grubKernelParams"]
+                if self.files.path(grub.DROPIN).is_file()
+                else []
+            )
+            grub.check_menu(candidate, parameters)
+            if self.state(grub.MENU) != before:
+                raise Conflict("the installed GRUB menu changed during generation")
+            generated = candidate.read_bytes()
+            if generated != content[1]:
+                Files(self.files.root, (uid, gid)).write_bytes(
+                    grub.MENU, generated, mode
+                )
+                self.updates += 1
+                print(f"updated {grub.MENU}")
+        self.clear("grub")
+        self.actions += 1
+
     def nonempty(self, name: str) -> bool:
         path = self.files.path(name)
         return path.is_file() and path.stat().st_size > 0
@@ -1334,6 +1423,8 @@ class Core(BaseAdapter[CoreRequest]):
             self.pending("initramfs") or not all(map(self.nonempty, images))
         ):
             changes.append(Change("~", "rebuild initramfs images"))
+        if self.pending("grub"):
+            changes.append(Change("~", "regenerate the GRUB menu (pending)"))
         current = set(self.run("id", "-nG", d["user"]).stdout.split())
         changes += [
             Change("~", f"add {d['user']} to group {g}")
@@ -1461,6 +1552,7 @@ class Core(BaseAdapter[CoreRequest]):
         self.recover_intent()
         self.check_etc(converging=False, purge=True)
         self.check_runtime(purge=True)
+        self.check_grub(purge=True)
         self.withdraw_extensions(purge=True)
         self.purge_units(network=False)
         self.withdraw_repository()
@@ -1470,6 +1562,7 @@ class Core(BaseAdapter[CoreRequest]):
         self.withdraw_runtime(purge=True)
         for block in self.desired["purge"]["blocks"]:
             self.purge_block(block)
+        self.regenerate_grub()
         if self.pending("units"):
             self.systemd.daemon_reload()
         self.purge_units(network=True)

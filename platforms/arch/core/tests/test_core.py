@@ -10,6 +10,8 @@ import io
 import json
 import os
 import shlex
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -24,8 +26,21 @@ spec = importlib.util.spec_from_file_location("core_runtime", RUNTIME_PATH)
 assert spec is not None and spec.loader is not None
 runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
+GRUB_POLICY = json.loads(Path(sys.argv.pop()).read_text())
 
 INCLUDE = "Include = /etc/pacman.d/nix-config-lizardbyte.conf"
+
+
+def grub_menu(*entries):
+    return (
+        "### BEGIN /etc/grub.d/10_linux ###\n"
+        + "".join(
+            f"menuentry 'Arch' $menuentry_id_option 'gnulinux-{variant}-fixture' {{\n"
+            f"  linux /vmlinuz-linux {arguments}\n}}\n"
+            for variant, arguments in entries
+        )
+        + "### END /etc/grub.d/10_linux ###\n"
+    )
 
 
 def entry(name, text, mode="0644", group="root", adopt=True, unit=None, **options):
@@ -87,6 +102,7 @@ MANIFEST = {
         {"action": "nix-daemon", "unit": "nix-daemon.service", "onlyIfActive": False},
     ],
     "kernelModules": ["br_netfilter"],
+    "grubKernelParams": [],
     "sysctl": {"net.ipv4.ip_forward": "1"},
     "fileCapabilities": [
         {"path": "/usr/bin/sunshine", "capability": "cap_sys_admin=p"}
@@ -105,6 +121,7 @@ class Fake(FakeNative):
         super().__init__()
         self.root = root
         self.fail: tuple[str, ...] | None = None
+        self.grub_output: str | None = None
         self.groups = {"wheel"}
         self.units: dict[str, dict[str, bool]] = {}
         # Socket properties: Accept=yes sockets, Triggers= and restart counts.
@@ -142,6 +159,8 @@ class Fake(FakeNative):
             "sysctl": self.sysctl_command,
             "modprobe": self.modprobe,
             "mkinitcpio": self.mkinitcpio,
+            "grub-mkconfig": self.grub_mkconfig,
+            "grub-script-check": lambda _: (0, ""),
             "getcap": self.getcap,
             "setcap": self.setcap,
             "pacman-conf": self.pacman_conf,
@@ -256,6 +275,28 @@ class Fake(FakeNative):
 
     def mkinitcpio(self, _):
         (self.root / "boot/initramfs-linux.img").write_text("image")
+        return 0, ""
+
+    def grub_mkconfig(self, rest):
+        assert rest[0] == "-o"
+        if self.grub_output is not None:
+            Path(rest[1]).write_text(self.grub_output)
+            return 0, ""
+        defaults = self.root / "etc/default"
+        sources = [defaults / "grub", *sorted((defaults / "grub.d").glob("*.cfg"))]
+        script = "\n".join(path.read_text() for path in sources)
+        shell = shutil.which("sh")
+        assert shell is not None
+        args = subprocess.check_output(
+            [
+                shell,
+                "-c",
+                script
+                + '\nprintf "%s %s\\n" "$GRUB_CMDLINE_LINUX" "$GRUB_CMDLINE_LINUX_DEFAULT"',
+            ],
+            text=True,
+        ).strip()
+        Path(rest[1]).write_text(grub_menu(("simple", args)))
         return 0, ""
 
     def getcap(self, rest):
@@ -1761,6 +1802,103 @@ class ServiceAccountTests(EtcHarness):
         self.assertNotIn("account:svc", self.records())
         self.assertIn("system-group:svc", self.records())
         self.assertTrue(self.has("passwd", "svc"))
+
+
+class GrubTests(Harness):
+    def prepare_grub(self):
+        defaults = self.root / "etc/default/grub"
+        defaults.parent.mkdir()
+        defaults.write_text(
+            'GRUB_CMDLINE_LINUX="fbcon=nodefer"\nGRUB_CMDLINE_LINUX_DEFAULT="quiet"\n'
+        )
+        menu = self.root / "boot/grub/grub.cfg"
+        menu.parent.mkdir()
+        menu.write_text(grub_menu(("simple", "fbcon=nodefer quiet")))
+        self.manifest["grubKernelParams"] = GRUB_POLICY["parameters"]
+        self.manifest["etc"].append(GRUB_POLICY["entry"])
+        return defaults, menu, self.root / GRUB_POLICY["entry"]["path"].lstrip("/")
+
+    def test_grub_preserves_existing_arguments_and_withdraws_its_policy(self):
+        defaults, menu, dropin = self.prepare_grub()
+        original_defaults, original_menu = defaults.read_bytes(), menu.read_bytes()
+        self.deploy()
+        self.assertIn(
+            "linux /vmlinuz-linux fbcon=nodefer quiet udev.log_level=info\n",
+            menu.read_text(),
+        )
+        before = (dropin.stat().st_mtime_ns, menu.stat().st_mtime_ns)
+        self.deploy()
+        self.assertEqual(before, (dropin.stat().st_mtime_ns, menu.stat().st_mtime_ns))
+        self.assertEqual(defaults.read_bytes(), original_defaults)
+
+        managed = self.manifest["etc"].pop()
+        self.manifest["grubKernelParams"] = []
+        self.deploy()
+        self.assertFalse(dropin.exists())
+        self.assertEqual(menu.read_bytes(), original_menu)
+        self.manifest["etc"].append(managed)
+        self.manifest["grubKernelParams"] = GRUB_POLICY["parameters"]
+        self.deploy().purge()
+        self.assertFalse(dropin.exists())
+        self.assertEqual(menu.read_bytes(), original_menu)
+
+    def test_grub_refuses_conflicts_and_recovers_a_failed_menu_write(self):
+        defaults, menu, dropin = self.prepare_grub()
+        original_defaults, original_menu = defaults.read_bytes(), menu.read_bytes()
+        menu.unlink()
+        with self.assertRaisesRegex(Conflict, "installed GRUB"):
+            self.core().plan()
+        self.assertFalse(dropin.exists())
+        menu.write_bytes(original_menu)
+        defaults.write_text('GRUB_CMDLINE_LINUX_DEFAULT="fbcon=defer quiet"\n')
+        with self.assertRaisesRegex(Conflict, "fbcon"):
+            self.core().plan()
+        self.assertFalse(dropin.exists())
+        self.assertEqual(menu.read_bytes(), original_menu)
+
+        defaults.write_bytes(original_defaults)
+        self.native.fail = ("grub-script-check",)
+        with self.assertRaisesRegex(Conflict, "injected native failure"):
+            self.deploy()
+        self.assertEqual(menu.read_bytes(), original_menu)
+        self.assertTrue(self.marker("grub").exists())
+        self.native.fail = None
+        self.deploy()
+        self.assertIn("udev.log_level=info", menu.read_text())
+        self.assertFalse(self.marker("grub").exists())
+        dropin.write_text("# Changed outside Nacre\n")
+        with self.assertRaisesRegex(Conflict, "changed since Nacre wrote it"):
+            self.core().plan()
+
+    def test_grub_keeps_the_last_menu_when_a_normal_entry_is_wrong_or_absent(self):
+        _, menu, _ = self.prepare_grub()
+        original = menu.read_bytes()
+        self.native.grub_output = grub_menu(
+            ("simple", "__missing__"),
+            ("linux-advanced", "fbcon=nodefer quiet udev.log_level=info"),
+        ).replace("  linux /vmlinuz-linux __missing__\n", "")
+        with self.assertRaisesRegex(Conflict, "has no Linux command"):
+            self.deploy()
+        self.assertEqual(menu.read_bytes(), original)
+
+        self.native.grub_output = grub_menu(
+            ("simple", "fbcon=nodefer quiet udev.log_level=info"),
+            ("linux-advanced", "fbcon=nodefer quiet"),
+        )
+        with self.assertRaisesRegex(Conflict, "udev.log_level"):
+            self.deploy()
+        self.assertEqual(menu.read_bytes(), original)
+
+        self.native.grub_output = None
+        self.deploy()
+        managed = menu.read_bytes()
+        self.manifest["etc"].pop()
+        self.manifest["grubKernelParams"] = []
+        self.native.grub_output = "set timeout=5\n"
+        with self.assertRaisesRegex(Conflict, "normal Linux entry"):
+            self.deploy()
+        self.assertEqual(menu.read_bytes(), managed)
+        self.assertTrue(self.marker("grub").exists())
 
 
 if __name__ == "__main__":

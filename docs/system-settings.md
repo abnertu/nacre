@@ -23,6 +23,23 @@ A value that changed since Nacre set it stops the deployment. Restore it, or run
 
 Purge withdraws all settings the same way. It keeps UFW and its rules.
 
+## GRUB kernel arguments
+
+Declare arguments for normal Linux entries with `boot.grub.kernelParams`:
+
+```nix
+boot.grub.kernelParams = [ "fbcon=nodefer" ];
+```
+
+This option requires an installed Arch GRUB menu at `/boot/grub/grub.cfg`.
+Declare each argument once as a name or a `name=value` pair without spaces.
+Nacre keeps matching arguments from GRUB defaults and adds missing arguments through a drop-in.
+Fix conflicting values or dynamic kernel assignments in the native GRUB defaults before deployment.
+Nacre checks the generated menu before replacing it. Reboot to apply the new arguments.
+Removal or purge removes the drop-in and regenerates the menu from the native defaults.
+
+If regeneration fails, fix the reported cause and repeat the command. The last valid menu stays in place.
+
 ## PowerPanel (CyberPower UPS)
 
 `services.powerpanel` manages `/etc/pwrstatd.conf`, the `powerpanel` AUR package and `pwrstatd.service`. On power failure, its shutdown policy waits for the remaining-runtime threshold. It does not shut down immediately. Before you change the policy, inspect `powerfailShutdown`, `runtimeThreshold` and `lowbattShutdown`.
