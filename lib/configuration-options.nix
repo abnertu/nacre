@@ -354,7 +354,6 @@ in
 
   # Off by default; the workstation role enables them.
   programs = {
-    sunshine.enable = lib.mkEnableOption "the Sunshine game-streaming host";
     vesktop.enable = lib.mkEnableOption "the Vesktop Discord client";
     vicinae.enable = lib.mkEnableOption "the Vicinae launcher";
   };

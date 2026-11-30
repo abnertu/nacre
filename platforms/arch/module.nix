@@ -557,12 +557,8 @@ in
     inherit (config.packages) hold;
     pacman = derived "pacman" config.packages.extra.pacman;
     aur = derived "aur" config.packages.extra.aur;
-    lizardbyte = optionals (desktop && config.programs.sunshine.enable) [ "sunshine" ];
-
-    userServices =
-      optionals (config.hardware.openrazer.enable && desktop) [ "openrazer-daemon.service" ]
-      ++ optionals (desktop && config.programs.sunshine.enable) [
-        "app-dev.lizardbyte.app.Sunshine.service"
-      ];
+    userServices = optionals (config.hardware.openrazer.enable && desktop) [
+      "openrazer-daemon.service"
+    ];
   };
 }

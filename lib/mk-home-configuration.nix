@@ -106,6 +106,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
   ++ [
     ../modules/noctalia/preferences
     ../modules/fcitx5/home.nix
+    ../modules/sunshine/home.nix
   ]
   ++ userNormalized.homeModules
   ++ builtins.filter (module: module != null) (

@@ -5,5 +5,6 @@
   ./gitlab-runner/module.nix
   ./noctalia/module.nix
   ./powerpanel/module.nix
+  ./sunshine/module.nix
   ./virtualization/module.nix
 ]

@@ -148,6 +148,10 @@
         runner-public-files = import ./modules/gitlab-runner/tests/public-files.nix { inherit lib pkgs; };
         runner-integration = runnerFixture.check;
         runner-native = import ./modules/gitlab-runner/tests/native-vm.nix { inherit inputs; };
+        sunshine-profiles = import ./modules/sunshine/tests {
+          inherit pkgs;
+          inherit (inputs) home-manager;
+        };
         capabilities = import ./checks/capabilities.nix { inherit lib pkgs inputs; };
         source-format = import ./checks/format.nix { inherit lib pkgs; };
         source-lint = import ./checks/lint.nix { inherit lib pkgs; };

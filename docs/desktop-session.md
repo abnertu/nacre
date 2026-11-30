@@ -27,6 +27,10 @@ Nacre supplies public Noctalia preferences. A reviewed snapshot in the machine f
 
 Vesktop writes its own settings. Nacre seeds a writable default for each missing JSON file. Existing settings stay intact during activation. Use Vesktop to change its preferences.
 
+Set `programs.sunshine.desktopOnly = true;` to offer only Desktop to Moonlight.
+Sunshine keeps its native configuration, credentials, and paired devices.
+Remove this setting to return to Sunshine's own application list.
+
 ## Noctalia encrypted storage
 
 The Noctalia file storage key lives outside Git and the store, at `~/.local/share/noctalia/file-key-v1/master-key`. Activation generates a missing key. Encrypted data that you restore without its original key is unreadable. Back up the key and the data together, as the [backup guide](backup.md) describes.

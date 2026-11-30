@@ -153,17 +153,5 @@ in
         ExecStartPre=${bin "sleep"} 20
       '';
     };
-    "systemd/user/app-dev.lizardbyte.app.Sunshine.service.d/override.conf" =
-      when capabilities.programs.sunshine.enable
-        {
-          text = ''
-            [Service]
-            Restart=on-failure
-            RestartSec=5s
-
-            [Install]
-            WantedBy=graphical-session.target
-          '';
-        };
   };
 }
