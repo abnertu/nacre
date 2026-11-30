@@ -46,7 +46,7 @@ The watcher PID must belong to Noctalia. A shell restart must recover the tray w
 
 Home Manager projects Nacre’s bundled Hyprland configuration into `~/.config/hypr`. It projects the pinned `nvim-config` input into `~/.config/nvim`. Projection does not overwrite a Git worktree or a backup directory.
 
-To use another published source, add it as a machine flake input. Then select it. Replace any `nacre/hypr-config` input override with this setting:
+To use another published source, add it as a machine flake input. Set `sources.hyprland` to that input.
 
 ```nix
 outputs = { nacre, ... }@inputs: nacre.lib.mkFlake {
@@ -62,7 +62,7 @@ Use `sources.neovim` for Neovim. For edits without a rebuild, choose absolute lo
 ```nix
 users.users.alice.development = {
   neovimPath = "/home/alice/src/orbitvim";
-  hyprlandPath = "/home/alice/src/hypr";
+  hyprlandPath = "/home/alice/src/nacre/modules/hyprland/config";
 };
 ```
 
@@ -71,10 +71,6 @@ Home Manager links the Neovim worktree directly. For Hyprland, it links top-leve
 Keep `noctalia.lua` and `noctalia.conf` in the runtime directory. Home Manager excludes these two names from published sources.
 
 Hyprland watches Lua modules loaded by its configuration. Use `hyprctl reload` if your editor replaces a file without triggering a reload. Set the development path to `null` to restore the published or bundled source.
-
-### Migrate an existing Hyprland projection
-
-Inspect the existing `~/.config/hypr` before the first switch to this layout. If Home Manager linked the whole directory, verify the target and unlink the top-level link. Keep the original checkout. If Home Manager populated a regular directory with the old links, move that directory aside. Preserve any unmanaged files you still use. Run `nacre switch`. If you use the Noctalia Hyprland template, run `noctalia msg templates-apply`. Then run `hyprctl reload`.
 
 ## Hyprland configuration
 
