@@ -8,8 +8,12 @@ permissions:
   contents: write
 
 jobs:
+  verify_iso:
+    name: Verify Installation Before Publication
+    uses: ./.github/workflows/test-iso-installation.yml
   publish_release:
     name: Verify Version and Publish GitHub Release
+    needs: verify_iso
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -32,5 +36,10 @@ jobs:
       - name: Create the Release with install.sh
         env:
           GH_TOKEN: ${{ github.token }}
+          TESTED_INSTALL_SHA256: ${{ needs.verify_iso.outputs.install_sha256 }}
         # releases/latest/download/install.sh serves this asset.
-        run: gh release create "$GITHUB_REF_NAME" scripts/install.sh --title "Nacre ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+        run: |
+          python3 scripts/build_install_asset.py "$RUNNER_TEMP/install.sh"
+          printf '%s  %s\n' "$TESTED_INSTALL_SHA256" "$RUNNER_TEMP/install.sh" | sha256sum --check -
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/install.sh" \
+            --title "Nacre ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag

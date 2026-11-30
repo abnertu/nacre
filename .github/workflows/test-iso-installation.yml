@@ -1,0 +1,91 @@
+name: Test ISO Installation
+
+on:
+  workflow_call:
+    outputs:
+      install_sha256:
+        description: SHA-256 of the installer used in the tagged VM test
+        value: ${{ jobs.test_iso.outputs.install_sha256 }}
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - flake.lock
+      - flake.nix
+      - lib/**
+      - modules/**
+      - platforms/**
+      - profiles/**
+      - roles/**
+      - scripts/**
+      - templates/**
+      - checks/fixtures/iso-*
+      - Justfile
+      - .github/workflows/test-iso-installation.yml
+  pull_request:
+    paths:
+      - flake.lock
+      - flake.nix
+      - lib/**
+      - modules/**
+      - platforms/**
+      - profiles/**
+      - roles/**
+      - scripts/**
+      - templates/**
+      - checks/fixtures/iso-*
+      - Justfile
+      - .github/workflows/test-iso-installation.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test_iso:
+    name: Boot and Restore Disposable Arch Workstations
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    outputs:
+      install_sha256: ${{ steps.release_asset.outputs.sha256 }}
+    steps:
+      - name: Check Out Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free Space for VM Disks
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          df -h /
+      - name: Install QEMU and OVMF
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils libarchive-tools ovmf
+          test -c /dev/kvm
+          sudo chmod 0666 /dev/kvm
+      - name: Install Nix
+        uses: cachix/install-nix-action@b85815f71a6de0ddee80b8a80a98d43f4bcc66c7 # v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+      - name: Download the Pinned Arch ISO
+        run: |
+          curl --fail --location --show-error --silent --retry 3 \
+            --output "$RUNNER_TEMP/arch.iso" \
+            https://archive.archlinux.org/iso/2026.11.01/archlinux-2026.11.01-x86_64.iso
+      - name: Build the Tagged Launcher
+        if: github.ref_type == 'tag'
+        id: release_asset
+        run: |
+          python3 scripts/build_install_asset.py "$RUNNER_TEMP/install.sh"
+          printf 'sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/install.sh" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Verify ISO Provisioning, Boot, and Recovery
+        run: |
+          iso_test_args=()
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            iso_test_args+=(--release-asset "$RUNNER_TEMP/install.sh")
+          fi
+          nix run --no-update-lock-file .#just -- iso-test \
+            --iso "$RUNNER_TEMP/arch.iso" \
+            --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
+            --variables /usr/share/OVMF/OVMF_VARS_4M.fd \
+            "${iso_test_args[@]}"
