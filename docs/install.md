@@ -28,7 +28,7 @@ When a prerequisite is missing, the script enables `[multilib]` and installs bas
 
 Installation asks for the user, hostname, role, time zone and locale. Then it does these steps:
 
-1. Detects AMD graphics and initramfs images.
+1. Detects AMD graphics, the CPU vendor, and usable initramfs images in `/boot`.
 2. Writes the [machine template](../templates/machine/configuration.nix) and a flake that follows Nacre into `~/.config/nacre`.
 3. Stages the generated files, so that Nix can see them.
 

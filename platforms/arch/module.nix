@@ -5,6 +5,7 @@
 let
   inherit (lib) mkOption types optionals;
   desktop = config.desktop.enable;
+  microcode = config.hardware.cpu.microcode;
   baseline = lib.mkOverride 1100;
   packageSet = source: {
     required = mkOption {
@@ -481,10 +482,13 @@ in
       enable = config.networking.firewall.enable;
       pacman.required = [ "ufw" ];
     };
+    cpu-microcode = {
+      enable = microcode != null;
+      pacman.required = lib.optional (microcode != null) "${microcode}-ucode";
+    };
     amd-graphics = {
       enable = config.hardware.graphics == "amd";
       pacman.required = [
-        "amd-ucode"
         "lib32-vulkan-radeon"
         "vulkan-radeon"
       ];

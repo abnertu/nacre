@@ -400,7 +400,11 @@ class NacreTests(unittest.TestCase):
         (root / "etc").mkdir()
         (root / "etc/hostname").write_text("box\n")
         for image in ("initramfs-linux.img", "initramfs-linux-fallback.img"):
-            (root / "boot" / image).write_text("")
+            (root / "boot" / image).write_text("image")
+        gpu = root / "sys/bus/pci/devices/0000:03:00.0"
+        gpu.mkdir(parents=True)
+        (gpu / "class").write_text("0x030000\n")
+        (gpu / "vendor").write_text("0x1002\n")
         bin_dir = self.root / "bin"
         self.script(
             bin_dir / "getent",
@@ -410,11 +414,12 @@ class NacreTests(unittest.TestCase):
             "  *) exit 2 ;;\n"
             "esac",
         )
-        self.script(
-            bin_dir / "lspci",
-            'echo "03:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI]"',
-        )
         self.script(bin_dir / "timedatectl", "echo Asia/Taipei")
+        self.script(
+            bin_dir / "lsinitcpio",
+            '[[ "$1 $2 $3" == "--cpio --nocolor --verbose" ]] && '
+            'printf "%s\\n" "-rwxr-xr-x 1 root root 10 Jan 1 1970 init"',
+        )
         return {"NACRE_INSTALL_ROOT": str(root), "USER": "alice"}
 
     def test_install_writes_the_machine_then_plans_and_updates(self):

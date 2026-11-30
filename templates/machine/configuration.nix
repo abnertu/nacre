@@ -22,6 +22,6 @@
 
   hardware = {
     graphics = "@graphics@";
-    initramfs.images = [ @images@ ];
+@microcode@    initramfs.images = [ @images@ ];
   };
 }

@@ -41,6 +41,9 @@ A deployment has the name `<hostname>-<role>`. It is also available as `#deploym
 | Held upgrades | `packages.hold` |
 | Desktop and home programs | `desktop`, `programs`, `users.users.<name>.home` |
 
+Set `hardware.cpu.microcode` to `"amd"` or `"intel"` to manage the native CPU microcode package.
+An existing AMD host that used the graphics setting to select microcode needs a CPU declaration.
+
 When you disable an Arch feature, Nacre keeps its packages, services, registrations and data. It withdraws the feature's [files under /etc](#files-under-etc). Home Manager still activates the newly declared home.
 
 `packages.exclude = [ "yt-dlp" ];` stops Nacre from installing a default package. Each feature lists required and default packages. A required package is one that a Nacre unit, session or configuration file starts or loads. Excluding a required package, a name that no feature offers as a default, or a name in `packages.extra` fails evaluation. Exclusion never removes an installed package; run `pacman -Rns` for that.

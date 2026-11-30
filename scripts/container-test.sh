@@ -295,7 +295,14 @@ sed 's#@url@#path:/tmp/nacre-src#' "$source_root/templates/machine/flake.nix" |
   as_user_in tee "$machine/flake.nix" >/dev/null
 as_user_in tee "$machine/container.nix" <"$source_root/checks/container/configuration.nix" >/dev/null
 as_user_in tee "$machine/blob.bin" <"$source_root/checks/container/blob.bin" >/dev/null
-podman exec "$name" bash -c 'mkdir -p /boot && touch /boot/initramfs-linux.img'
+podman exec "$name" pacman -S --noconfirm --needed mkinitcpio >/dev/null
+podman exec -i "$name" bash -euo pipefail -s <<'EOF'
+image=$(mktemp -d)
+trap 'rm -rf -- "$image"' EXIT
+install -m 755 /usr/bin/true "$image/init"
+bsdtar --format=newc -C "$image" -cf "$image/archive.img" init
+install -Dm 600 "$image/archive.img" /boot/initramfs-linux.img
+EOF
 nacre() {
   as_user nix --extra-experimental-features 'nix-command flakes' \
     run path:/tmp/nacre-src#nacre -- "$@"

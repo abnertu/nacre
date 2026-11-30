@@ -265,6 +265,16 @@ in
   };
 
   hardware = {
+    cpu.microcode = mkOption {
+      type = types.nullOr (
+        types.enum [
+          "amd"
+          "intel"
+        ]
+      );
+      default = null;
+      description = "CPU vendor for the native microcode package. Null leaves microcode unmanaged.";
+    };
     graphics = mkOption {
       type = types.enum [
         "amd"

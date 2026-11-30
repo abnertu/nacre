@@ -12,7 +12,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from . import releases
+from . import hardware, releases
 from .common import NAME, Refusal, Usage, query
 from .deploy import deploy
 from .machine import Machine
@@ -379,13 +379,12 @@ class Installer:
         if wheel is None or v["user"] not in wheel.split(":")[3].split(","):
             raise Refusal(f"{v['user']} must be in the wheel group")
         description = re.sub(r'[\\"$]', "", fields[4].split(",")[0]) or v["user"]
-        images = sorted(
-            f'"/boot/{image.name}"'
-            for image in (self.root / "boot").glob("initramfs-*.img")
-            if "fallback" not in image.name
-        )
+        images = hardware.initramfs_images(self.root)
         if not images:
-            raise Refusal("no initramfs image under /boot")
+            raise Refusal(
+                "no usable initramfs image under /boot; mount /boot and generate an image"
+            )
+        microcode = hardware.cpu_microcode(self.root)
         template = (TEMPLATES / "configuration.nix").read_text()
         replacements = {
             "@role@": v["role"],
@@ -393,9 +392,10 @@ class Installer:
             "@timezone@": v["timezone"],
             "@locale@": v["locale"],
             "@description@": description,
-            "@graphics@": "amd" if self.amd_graphics() else "generic",
+            "@graphics@": "amd" if hardware.amd_graphics(self.root) else "generic",
+            "@microcode@": f'    cpu.microcode = "{microcode}";\n' if microcode else "",
             "@username@": v["user"],
-            "@images@": " ".join(images),
+            "@images@": " ".join(map(json.dumps, images)),
         }
         for placeholder, value in replacements.items():
             template = template.replace(placeholder, value)
@@ -405,12 +405,3 @@ class Installer:
     def getent(database: str, key: str) -> str | None:
         """The `getent DATABASE KEY` entry, or None."""
         return query("getent", database, key)
-
-    @staticmethod
-    def amd_graphics() -> bool:
-        """Whether lspci lists an AMD display controller."""
-        listing = query("lspci") or ""
-        return any(
-            re.search(r"VGA|3D|Display", line) and re.search(r"AMD|ATI", line, re.I)
-            for line in listing.splitlines()
-        )

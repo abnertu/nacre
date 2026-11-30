@@ -64,6 +64,7 @@ let
             "@username@"
             "@description@"
             "@graphics@"
+            "@microcode@"
             "@images@"
           ]
           [
@@ -75,6 +76,7 @@ let
             "alice"
             "Alice"
             "generic"
+            ""
             ''"/boot/initramfs-linux.img"''
           ]
           (builtins.readFile ../templates/machine/configuration.nix)
