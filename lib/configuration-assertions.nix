@@ -35,7 +35,21 @@ let
     ++ lib.mapAttrsToList (name: unit: {
       assertion = unit.wantedBy == [ ] || (unit.text != null && unit.overrideStrategy != "asDropin");
       message = "systemd.units.\"${name}\".wantedBy needs an authored unit; a packaged unit or drop-in keeps its own [Install]";
-    }) (lib.filterAttrs (_: unit: unit.enable) config.systemd.units);
+    }) (lib.filterAttrs (_: unit: unit.enable) config.systemd.units)
+    ++
+      lib.mapAttrsToList
+        (name: unit: {
+          assertion = builtins.elem unit.package (
+            config.arch.pacman ++ config.arch.aur ++ config.arch.lizardbyte
+          );
+          message = "systemd.units.\"${name}\".package must be in the Arch package inventory";
+        })
+        (
+          lib.filterAttrs (
+            _: unit:
+            unit.enable && unit.text == null && unit.overrideStrategy != "asDropin" && unit.package != null
+          ) config.systemd.units
+        );
   unitPaths = lib.mapAttrsToList (
     name: unit:
     if unit.overrideStrategy == "asDropin" then

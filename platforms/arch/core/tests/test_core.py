@@ -59,8 +59,8 @@ def entry(name, text, mode="0644", group="root", adopt=True, unit=None, **option
     }
 
 
-def unit(name, start=True, triggers=None):
-    return {"name": name, "start": start, "triggers": triggers}
+def unit(name, start=True, triggers=None, package=None):
+    return {"name": name, "start": start, "triggers": triggers, "package": package}
 
 
 UNIT_NAMES = ("NetworkManager.service", "libvirtd.socket")
@@ -104,8 +104,13 @@ MANIFEST = {
     "kernelModules": ["br_netfilter"],
     "grubKernelParams": [],
     "sysctl": {"net.ipv4.ip_forward": "1"},
+    "sysctlModules": {},
     "fileCapabilities": [
-        {"path": "/usr/bin/sunshine", "capability": "cap_sys_admin=p"}
+        {
+            "path": "/usr/bin/sunshine",
+            "capability": "cap_sys_admin=p",
+            "package": "sunshine",
+        }
     ],
     "purge": {
         "blocks": [INITRAMFS_BLOCK, NIX_BLOCK],
@@ -129,9 +134,11 @@ class Fake(FakeNative):
         self.triggers: dict[str, list[str]] = {}
         self.restarts: collections.Counter[str] = collections.Counter()
         self.sysctl: dict[str, str] = {}
+        self.sysctl_modules: dict[str, str] = {}
         # The capability that each binary carries.
         self.capabilities: dict[str, str] = {}
         self.stay_inactive: set[str] = set()
+        self.unit_modules: dict[str, str] = {}
         # systemd-sysusers: the arguments of each run, and names it skips.
         self.sysusers: list[list[str]] = []
         self.sysusers_skip: set[str] = set()
@@ -248,7 +255,10 @@ class Fake(FakeNative):
         elif verb == "restart" and self.refuses_restart(units[0]):
             return 1, ""
         elif verb in ("start", "restart"):
-            unit["active"] = units[0] not in self.stay_inactive
+            module = self.unit_modules.get(units[0])
+            unit["active"] = units[0] not in self.stay_inactive and (
+                module is None or (self.root / "sys/module" / module).is_dir()
+            )
             self.restarts[units[0]] += verb == "restart"
         elif verb == "stop":
             unit["active"] = False
@@ -258,6 +268,9 @@ class Fake(FakeNative):
 
     def sysctl_command(self, rest):
         if rest[0] == "-n":
+            module = self.sysctl_modules.get(rest[1])
+            if module and not (self.root / "sys/module" / module).is_dir():
+                return 1, ""
             return 0, self.sysctl.get(rest[1], "0")
         key, value = rest[1].split("=", 1)
         self.sysctl[key] = value
@@ -311,6 +324,11 @@ class Fake(FakeNative):
         return 0, ""
 
     def pacman(self, rest):
+        if rest[:2] == ["-T", "--"]:
+            package = rest[2]
+            if any(name == package for name, _ in self.owners.values()):
+                return 0, ""
+            return 127, package
         if rest[0] == "-Qqo":
             owner = self.owners.get(rest[1])
             return (0, owner[0]) if owner else (1, "")
@@ -448,6 +466,53 @@ class CoreTests(Harness):
         self.deploy()
         lines = self.plan()
         self.assertTrue(all(line.startswith("=") for line in lines), lines)
+
+    def test_loads_declared_kernel_module_before_a_service_needs_it(self):
+        self.native.unit_modules["libvirtd.socket"] = "br_netfilter"
+        self.deploy()
+        self.assertTrue(self.native.unit("libvirtd.socket")["active"])
+
+    def test_plan_reports_sysctl_after_its_declared_module_loads(self):
+        key = "net.bridge.bridge-nf-call-iptables"
+        self.manifest["sysctl"] = {key: "1"}
+        self.manifest["sysctlModules"] = self.native.sysctl_modules = {
+            key: "br_netfilter"
+        }
+        before = self.snapshot()
+        self.assertIn(
+            f"~ sysctl {key}: set to 1 after loading br_netfilter", self.plan()
+        )
+        self.assertEqual(self.snapshot(), before)
+
+        self.manifest["kernelModules"] = []
+        with self.assertRaisesRegex(Conflict, "sysctl"):
+            self.plan()
+
+    def test_plan_reports_resources_after_their_missing_packages_are_installed(self):
+        self.manifest["units"] = [unit("bluetooth.service", package="bluez")]
+        self.native.unknown.add("bluetooth.service")
+        (self.root / "usr/bin/sunshine").unlink()
+
+        before = self.snapshot()
+        lines = self.plan()
+        self.assertIn(
+            "+ enable and start bluetooth.service after installing bluez", lines
+        )
+        self.assertIn(
+            "+ set cap_sys_admin=p on /usr/bin/sunshine after installing sunshine",
+            lines,
+        )
+        self.assertEqual(self.snapshot(), before)
+
+        self.native.owners["/usr/bin/bluetoothctl"] = ("bluez", "1")
+        with self.assertRaisesRegex(Conflict, "required unit bluetooth.service"):
+            self.plan()
+        self.native.unknown.clear()
+        self.native.owners["/usr/share/sunshine"] = ("sunshine", "1")
+        with self.assertRaisesRegex(
+            Conflict, "executable is missing: /usr/bin/sunshine"
+        ):
+            self.plan()
 
     def test_plan_reports_a_conflict_and_fails(self):
         (self.root / "etc/mkinitcpio.conf").write_text("# BEGIN nix-config modules\n")

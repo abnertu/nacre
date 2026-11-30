@@ -14,6 +14,7 @@ in
   };
   # pwrstatd reads its configuration only when it starts.
   config.systemd.services.pwrstatd = lib.mkIf enable {
+    package = "powerpanel";
     restartTriggers = [ config.environment.etc."pwrstatd.conf".trigger ];
   };
   config.arch = {

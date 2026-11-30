@@ -5,6 +5,7 @@ let
   packages = import ./packages.nix;
   kvm = cfg.enable && cfg.kvm.enable;
   gui = kvm && cfg.kvm.gui.enable;
+  bridgeSysctl = "net.bridge.bridge-nf-call-iptables";
 in
 {
   options.virtualization = import ./options.nix { inherit lib; };
@@ -24,8 +25,9 @@ in
       };
     };
     groups = lib.optional kvm "kvm";
+    sysctlModules.${bridgeSysctl} = lib.mkIf cfg.enable "br_netfilter";
   };
-  config.systemd.units."libvirtd.socket" = lib.mkIf gui { };
+  config.systemd.units."libvirtd.socket" = lib.mkIf gui { package = "libvirt"; };
   # Container and guest networking: bridges, veth pairs and forwarding.
   config.boot = lib.mkIf cfg.enable {
     kernelModules = lib.mkDefault [
@@ -36,7 +38,7 @@ in
     kernel.sysctl = lib.mapAttrs (_: lib.mkDefault) {
       "net.ipv4.ip_forward" = 1;
       "net.ipv6.conf.all.forwarding" = 1;
-      "net.bridge.bridge-nf-call-iptables" = 1;
+      ${bridgeSysctl} = 1;
     };
   };
 }

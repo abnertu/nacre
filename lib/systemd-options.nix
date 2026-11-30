@@ -22,6 +22,11 @@ let
       default = [ ];
       description = "Targets that want an authored unit. Nacre enables and starts an authored unit only when this is set.";
     };
+    package = mkOption {
+      type = types.nullOr (types.strMatching "[a-zA-Z0-9@._+][a-zA-Z0-9@._+-]*");
+      default = null;
+      description = "Declared Arch package that supplies this unit. A plan can preview its unit before installing it.";
+    };
     overrideStrategy = mkOption {
       type = types.enum [
         "asfile"
@@ -216,6 +221,7 @@ in
           overrideStrategy = lib.mkDefault unit.overrideStrategy;
           restartIfChanged = lib.mkDefault unit.restartIfChanged;
           adopt = lib.mkDefault unit.adopt;
+          package = lib.mkDefault unit.package;
           inherit (unit) wantedBy restartTriggers;
           text = lib.mkIf (authored kind unit) (unitText kind unit);
         }

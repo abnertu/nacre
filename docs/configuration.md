@@ -51,7 +51,7 @@ When you disable an Arch feature, Nacre keeps its packages, services, registrati
 
 `packages.hold = [ "ghostty" ];` excludes installed packages from Nacre's pacman and AUR upgrades. Missing held packages still install. Dependency resolution can fail if another package needs a newer version. Manual pacman operations ignore this declaration. Remove the hold to resume upgrades.
 
-Features declare the kernel settings that they need. Virtualization loads `bridge`, `br_netfilter` and `veth` and enables IPv4 and IPv6 forwarding and bridge filtering. The hotspot and Tailscale enable IPv4 forwarding. A machine without these features declares none of them. A service outside Nacre that needs forwarding, such as Docker, needs its own `boot.kernel.sysctl` keys. You can change the kernel settings in these ways:
+Features declare the kernel settings that they need. Nacre loads the declared modules before it starts system units. Bluetooth enables the `bluetooth` module. Virtualization loads `bridge`, `br_netfilter` and `veth` and enables IPv4 and IPv6 forwarding and bridge filtering. The hotspot and Tailscale enable IPv4 forwarding. A service outside Nacre that needs forwarding, such as Docker, needs its own `boot.kernel.sysctl` keys. Change the kernel settings with these options.
 
 - Override a sysctl key.
 - Set a key to `null` to withdraw management.
@@ -126,6 +126,7 @@ A unit without content is a packaged unit. Nacre enables it and keeps it running
 | Option | Behavior |
 | --- | --- |
 | `wantedBy` | Nacre enables and starts an authored unit only when a target wants it. |
+| `package` | Name the declared Arch package that supplies a packaged unit. The plan can show its unit before installation. |
 | `overrideStrategy` | `asDropin` writes `<unit>.d/overrides.conf` over the packaged unit. A drop-in never enables, starts or stops its unit. |
 | `restartTriggers` | A change of these values restarts the running unit once. |
 | `restartIfChanged` | Set it to `false` to keep a running unit when its file changes. |

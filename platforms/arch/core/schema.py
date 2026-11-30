@@ -27,6 +27,7 @@ class UnitEntry(TypedDict):
     """An enabled unit that is not a drop-in."""
 
     name: str
+    package: str | None
     # Enable and keep active: packaged units, and authored units that a target wants.
     start: bool
     # sha256 of restartTriggers, or None without triggers.
@@ -58,6 +59,7 @@ class Restart(TypedDict):
 class FileCapability(TypedDict):
     path: str
     capability: str
+    package: str
 
 
 class Purge(TypedDict):
@@ -96,6 +98,7 @@ class CoreManifest(TypedDict):
     kernelModules: list[str]
     grubKernelParams: list[str]
     sysctl: dict[str, str]
+    sysctlModules: dict[str, str]
     fileCapabilities: list[FileCapability]
     purge: Purge
     extensions: list[Extension]

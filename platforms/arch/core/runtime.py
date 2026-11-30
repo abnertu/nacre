@@ -915,6 +915,7 @@ class Core(BaseAdapter[CoreRequest]):
             self.systemd.daemon_reload()
             self.clear("units")
             self.actions += 1
+        self.converge_modules()
         for unit in d["units"]:
             if unit["start"]:
                 self.start_unit(unit)
@@ -1297,28 +1298,26 @@ class Core(BaseAdapter[CoreRequest]):
             self.actions += 1
         self.restart_units()
         # Compare runtime values too: unchanged files must not conceal drift.
-        self.converge_kernel()
+        self.converge_sysctl()
         self.converge_capabilities()
         self.withdraw_runtime()
         print(
             f"Core runtime converged: 0 files updated, {self.actions} runtime actions."
         )
 
-    def converge_kernel(self) -> None:
-        """Load the declared modules and set the declared sysctl values.
-
-        Each record is saved before its change, so a crash in between still
-        leaves a record that withdrawal reverts.
-        """
-        d = self.desired
-        for module in d["kernelModules"]:
+    def converge_modules(self) -> None:
+        """Load declared modules before the services that use them."""
+        for module in self.desired["kernelModules"]:
             if not (self.root / "sys/module" / module).is_dir():
                 self.record_state(
                     f"module:{module}", {"kind": "module", "name": module}
                 )
                 self.run("modprobe", module)
                 self.actions += 1
-        for key, value in d["sysctl"].items():
+
+    def converge_sysctl(self) -> None:
+        """Record each runtime setting before writing it."""
+        for key, value in self.desired["sysctl"].items():
             current = self.run("sysctl", "-n", key).stdout.strip()
             record = self.state_records.get(f"sysctl:{key}")
             if current != value or record is not None:
@@ -1493,6 +1492,18 @@ class Core(BaseAdapter[CoreRequest]):
         if name in authored and self.state(authored[name]) is None:
             # systemd cannot know a unit whose file convergence writes first.
             return [Change("+", f"enable and start {name}")] if unit["start"] else []
+        if (
+            unit["start"]
+            and (package := unit["package"])
+            and self.package_missing(package)
+        ):
+            state = self.unit(name)
+            if state.get("LoadState") == "not-found" and not state.get(
+                "UnitFileState", ""
+            ).startswith("masked"):
+                return [
+                    Change("+", f"enable and start {name} after installing {package}")
+                ]
         changes = self.plan_unit(name) if unit["start"] else []
         if not self.systemctl_ok("is-active", "--quiet", name):
             return changes
@@ -1516,12 +1527,22 @@ class Core(BaseAdapter[CoreRequest]):
     def plan_kernel(self) -> list[Change]:
         """The kernel modules to load and the sysctl values to set."""
         d = self.desired
-        changes = [
-            Change("~", f"load kernel module {module}")
+        pending = [
+            module
             for module in d["kernelModules"]
             if not (self.root / "sys/module" / module).is_dir()
         ]
+        changes = [Change("~", f"load kernel module {module}") for module in pending]
         for key, value in d["sysctl"].items():
+            module = d["sysctlModules"].get(key)
+            if (
+                module in pending
+                and not (self.root / "proc/sys" / key.replace(".", "/")).exists()
+            ):
+                changes.append(
+                    Change("~", f"sysctl {key}: set to {value} after loading {module}")
+                )
+                continue
             current = self.run("sysctl", "-n", key).stdout.strip()
             if current != value:
                 changes.append(Change("~", f"sysctl {key}: {current} -> {value}"))
@@ -1531,13 +1552,28 @@ class Core(BaseAdapter[CoreRequest]):
         """The file capabilities to set."""
         changes: list[Change] = []
         for entry in self.desired["fileCapabilities"]:
-            target = self.resolve(entry["path"])
-            if (
-                self.run("getcap", target).stdout.strip()
-                != f"{target} {entry['capability']}"
-            ):
-                changes.append(Change("~", f"set {entry['capability']} on {target}"))
+            path, capability, package = (
+                entry["path"],
+                entry["capability"],
+                entry["package"],
+            )
+            if not self.files.path(path).exists(
+                follow_symlinks=False
+            ) and self.package_missing(package):
+                changes.append(
+                    Change(
+                        "+", f"set {capability} on {path} after installing {package}"
+                    )
+                )
+                continue
+            target = self.resolve(path)
+            if self.run("getcap", target).stdout.strip() != f"{target} {capability}":
+                changes.append(Change("~", f"set {capability} on {target}"))
         return changes
+
+    def package_missing(self, package: str) -> bool:
+        result = self.run("pacman", "-T", "--", package, check=False)
+        return result.returncode == 127 and result.stdout.strip() == package
 
     def purge(self) -> None:
         """Uninstall: withdraw every record, then Nacre's own prerequisite state.

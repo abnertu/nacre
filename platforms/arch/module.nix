@@ -99,6 +99,7 @@ let
   }) (lib.filterAttrs (_: entry: entry.enable && entry.kind != null) config.environment.etc);
   managedUnits = lib.mapAttrsToList (name: unit: {
     inherit name;
+    package = if unit.text == null then unit.package else null;
     # A packaged unit always runs; an authored one only when a target wants it.
     start = unit.text == null || unit.wantedBy != [ ];
     triggers =
@@ -163,6 +164,12 @@ in
       apply = lib.unique;
       internal = true;
       description = "Groups the deployment user must belong to.";
+    };
+    sysctlModules = mkOption {
+      type = types.attrsOf types.str;
+      default = { };
+      internal = true;
+      description = "Kernel modules that supply declared sysctl keys.";
     };
     systemUnits = mkOption {
       type = types.listOf types.str;
@@ -295,18 +302,24 @@ in
     (config.networking.networkmanager.enable && config.networking.hotspot.enable)
     || config.services.tailscale.enable
   ) (lib.mkDefault 1);
+  config.boot.kernelModules = lib.mkIf config.hardware.bluetooth.enable (
+    lib.mkDefault [ "bluetooth" ]
+  );
 
   config.systemd = {
     services = {
       NetworkManager = lib.mkIf config.networking.networkmanager.enable {
+        package = "networkmanager";
         restartTriggers = lib.filter (text: text != null) [
           (etcTrigger "NetworkManager/conf.d/main.conf")
           (config.environment.etc."NetworkManager/conf.d/99-tailscale.conf".trigger or null)
         ];
       };
-      bluetooth = lib.mkIf config.hardware.bluetooth.enable { };
-      power-profiles-daemon = lib.mkIf config.services.powerProfilesDaemon.enable { };
-      tailscaled = lib.mkIf config.services.tailscale.enable { };
+      bluetooth = lib.mkIf config.hardware.bluetooth.enable { package = "bluez"; };
+      power-profiles-daemon = lib.mkIf config.services.powerProfilesDaemon.enable {
+        package = "power-profiles-daemon";
+      };
+      tailscaled = lib.mkIf config.services.tailscale.enable { package = "tailscale"; };
       # Autologin on tty1 starts the desktop session. A restart would end it.
       "getty@tty1" = lib.mkIf desktop {
         overrideStrategy = "asDropin";

@@ -94,11 +94,13 @@ let
     ];
     inherit kernelModules grubKernelParams;
     sysctl = lib.mapAttrs (_: toString) sysctl;
+    inherit (arch) sysctlModules;
     fileCapabilities =
       lib.optional (capabilities.desktop.enable && capabilities.programs.sunshine.enable)
         {
           path = "/usr/bin/sunshine";
           capability = "cap_sys_admin=p";
+          package = "sunshine";
         };
     inherit extensions;
     inherit (arch) systemUsers systemGroups;
