@@ -108,8 +108,10 @@ inputs.home-manager.lib.homeManagerConfiguration {
     ../modules/fcitx5/home.nix
   ]
   ++ userNormalized.homeModules
-  ++ map (resolve profileRegistry "profile") (
-    builtins.filter (name: capabilities.desktop.enable || name != "workstation") userNormalized.profiles
+  ++ builtins.filter (module: module != null) (
+    map (resolve profileRegistry "profile") (
+      builtins.filter (name: capabilities.desktop.enable || name != "workstation") userNormalized.profiles
+    )
   )
   ++ map (resolve moduleRegistry "home module") userNormalized.modules;
 }

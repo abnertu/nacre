@@ -144,7 +144,12 @@ Read [GitLab Runner](gitlab-runner.md) before you declare instances under `servi
 
 `deployment.username` selects an existing login account declared in `users.users`. To select another user, change both declarations. Service accounts are [system accounts](#system-accounts) without home composition. Keep Home Manager's `stateVersion` fixed during routine updates.
 
-Shared profiles provide shell, development tools, themes and default application configuration. Personal settings belong in machine-owned home modules:
+Shared profiles provide shell, development tools, themes and default application configuration.
+
+Enable `users.users.<name>.profiles.workstation-tools.enable` for the deployment user to add GIMP, OBS Studio, Qalculate and VLC to a graphical machine.
+Use `packages.exclude` to omit an app from this profile.
+
+Add personal settings with a machine-owned home module:
 
 ```nix
 users.users.alice.homeModules = [ ./homes/alice/home.nix ];

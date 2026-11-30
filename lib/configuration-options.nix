@@ -27,7 +27,9 @@ let
   switches =
     registry:
     lib.mapAttrs (_: entry: {
-      enable = enabledByDefault entry.description;
+      enable = lib.mkEnableOption entry.description // {
+        default = entry.default or true;
+      };
     }) registry;
 
   # A native setting exposed as user options. The field types, defaults and

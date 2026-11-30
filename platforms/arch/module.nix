@@ -462,6 +462,17 @@ in
         "zen-browser-bin"
       ];
     };
+    workstation-tools = {
+      enable =
+        desktop
+        && (config.users.users.${config.deployment.username}.profiles.workstation-tools.enable or false);
+      pacman.defaults = [
+        "gimp"
+        "obs-studio"
+        "qalculate-gtk"
+        "vlc"
+      ];
+    };
     hotspot = {
       enable = config.networking.networkmanager.enable && config.networking.hotspot.enable;
       pacman.required = [ "iw" ];

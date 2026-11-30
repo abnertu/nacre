@@ -1,5 +1,5 @@
-# Home profiles that a login account enables by name. Each entry is the module
-# and the one-line description its enable option shows.
+# Profiles that a login account selects by name. A native-only profile has no
+# Home Manager module.
 {
   base = {
     module = ./base/home.nix;
@@ -12,5 +12,10 @@
   workstation = {
     module = ./workstation/home.nix;
     description = "the desktop application settings; it applies only when the desktop is enabled";
+  };
+  workstation-tools = {
+    module = null;
+    default = false;
+    description = "extra workstation apps for image editing, recording, calculation, and media playback";
   };
 }
