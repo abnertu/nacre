@@ -1,6 +1,6 @@
 # Nacre
 
-Declarative configuration and deployment for existing Arch Linux and Hyprland machines, evaluated with Nix.
+Declarative installation and deployment for Arch Linux and Hyprland workstations, evaluated with Nix.
 
 [![Validate](https://github.com/abnertu/nacre/actions/workflows/validate-deployment.yml/badge.svg?branch=main)](https://github.com/abnertu/nacre/actions/workflows/validate-deployment.yml?query=branch%3Amain)
 [![Release](https://img.shields.io/github/v/release/abnertu/nacre)](https://github.com/abnertu/nacre/releases/latest)
@@ -17,7 +17,8 @@ See the [recording sources](docs/assets/demo/README.md).
 
 ## Install
 
-Start from Arch Linux `x86_64` with network access and an existing login account in `wheel`. Nacre does not install the base operating system.
+Start from the Arch Linux `x86_64` live ISO in UEFI mode, or from an installed Arch system.
+Connect the machine to the internet.
 
 Read [the install script](scripts/install.sh). Then run:
 
@@ -25,7 +26,11 @@ Read [the install script](scripts/install.sh). Then run:
 bash <(curl -fsSL https://github.com/abnertu/nacre/releases/latest/download/install.sh)
 ```
 
-The script installs missing prerequisites, including Nix and yay. Then it runs the newest release of `nacre`:
+On the ISO, the script shows the disk layout and asks you to confirm the target disk.
+It installs Arch and GRUB. Sign in after reboot. Run `nacre-continue`.
+
+On an installed system, run the script as a login user with `sudo` access.
+It installs missing prerequisites, including Nix and yay. Then it selects a command:
 
 - Without a checkout, `nacre install` creates a machine flake at `~/.config/nacre`. It shows a preview of the changes and asks before it deploys.
 - With `NACRE_REPO` set, `nacre install --repo` clones that machine repository instead.

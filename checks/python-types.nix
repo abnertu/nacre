@@ -19,6 +19,7 @@ let
       ../lib
       ../modules
       ../platforms
+      ../scripts
     ];
   };
 in

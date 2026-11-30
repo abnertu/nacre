@@ -1,0 +1,189 @@
+# pyright: standard
+"""Drive the ISO launcher against disposable disk images and synthetic devices."""
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ENTRY = Path(sys.argv.pop()).resolve()
+
+
+def device(name, number, kind="disk", **values):
+    return {
+        "path": f"/dev/{name}",
+        "maj:min": number,
+        "disk-seq": int(number.split(":")[0]),
+        "type": kind,
+        "ro": False,
+        "size": 64 * 1024**3,
+        "model": "Fixture disk",
+        "serial": name,
+        "wwn": None,
+        "mountpoints": [None],
+        "children": [],
+    } | values
+
+
+class IsoGuardTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        (self.root / "etc").mkdir()
+        (self.root / "etc/os-release").write_text("ID=arch\n")
+        (self.root / "etc/passwd").write_text(
+            "root:x:0:0::/root:/bin/sh\nnobody:x:65534:65534::/:/bin/false\n"
+        )
+        (self.root / "etc/group").write_text("wheel:x:998:\n")
+        (self.root / "sys/firmware/efi/efivars").mkdir(parents=True)
+        (self.root / "usr/share/zoneinfo").mkdir(parents=True)
+        (self.root / "usr/share/zoneinfo/UTC").touch()
+        (self.root / "usr/share/i18n").mkdir()
+        (self.root / "usr/share/i18n/SUPPORTED").write_text("en_US.UTF-8 UTF-8\n")
+        self.bin = self.root / "bin"
+        self.bin.mkdir()
+        self.image = self.root / "target.img"
+        self.image.write_bytes(b"synthetic partition table")
+        self.commands = self.root / "commands"
+        self.inventory = [device("sr0", "11:0", "rom"), device("vda", "254:0")]
+        self.env = {
+            "PATH": str(self.bin),
+            "NACRE_YES": "1",
+            "NACRE_FIXTURE_ROOT": str(self.root),
+        }
+        shell = shutil.which("bash")
+        assert shell is not None
+        self.shell = shell
+        self.program(
+            "python3",
+            """import os, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(sys.argv[1]).parent))
+from install_iso import Live, main
+root = Path(os.environ['NACRE_FIXTURE_ROOT'])
+live = Live(root=root, bin_dir=root / 'bin', uid=0)
+raise SystemExit(main(sys.argv[2:], live=live, terminal=os.environ.get('TTY') == '1'))
+""",
+        )
+        self.program(
+            "native",
+            """import os, sys
+from pathlib import Path
+root = Path(os.environ['NACRE_FIXTURE_ROOT'])
+name = Path(sys.argv[0]).name
+with (root / 'commands').open('a') as log:
+    print(name, *sys.argv[1:], file=log)
+if name == 'findmnt':
+    print(os.environ.get('MEDIA', '11:0'))
+elif name == 'lsblk':
+    changed = root / 'inventory-after.json'
+    before = root / 'inventory.json'
+    print(before.read_text())
+    if changed.is_file():
+        changed.replace(before)
+else:
+    (root / 'target.img').write_text('mutated')
+""",
+        )
+        for name in ("findmnt", "lsblk", "sfdisk", "mkfs.ext4", "mkfs.fat"):
+            (self.bin / name).symlink_to("native")
+
+    def program(self, name, text):
+        path = self.bin / name
+        path.write_text(f"#!{sys.executable}\n{text}")
+        path.chmod(0o755)
+
+    def invocation(self, *args, answer="", **env):
+        (self.root / "inventory.json").write_text(
+            json.dumps({"blockdevices": self.inventory})
+        )
+        result = subprocess.run(
+            [self.shell, str(ENTRY), "--iso", *args],
+            env=self.env | env,
+            input=answer,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        self.assertEqual(self.image.read_bytes(), b"synthetic partition table")
+        if self.commands.exists():
+            self.assertTrue(
+                all(
+                    line.startswith(("findmnt ", "lsblk "))
+                    for line in self.commands.read_text().splitlines()
+                )
+            )
+        return result
+
+    def refused(self, reason, *args, **answers):
+        result = self.invocation(*args, **answers)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(reason, result.stderr)
+
+    def test_preview_and_consent_leave_the_disk_alone(self):
+        result = self.invocation("--plan", "--disk", "/dev/vda")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("ext4", result.stdout)
+        self.assertIn("/efi", result.stdout)
+        self.refused("confirmation needs a terminal", "--disk", "/dev/vda")
+        self.refused("cancelled", "--disk", "/dev/vda", TTY="1", answer="cancel\n")
+
+    def test_refuses_in_use_or_backing_devices(self):
+        target = self.inventory[1]
+        for child, media, reason in (
+            (
+                device("vda1", "254:1", "part", mountpoints=["/mnt/foreign"]),
+                "11:0",
+                "in use",
+            ),
+            (device("dm-0", "253:0", "crypt"), "11:0", "in use"),
+            (device("vda1", "254:1", "part"), "254:1", "installation media"),
+        ):
+            with self.subTest(child=child["type"], media=media):
+                target["children"] = [child]
+                self.refused(reason, "--plan", "--disk", "/dev/vda", MEDIA=media)
+
+    def test_refuses_an_unusable_login_or_locale_before_formatting(self):
+        for user, locale, reason in (
+            ("root", "en_US.UTF-8", "choose a regular login user"),
+            ("nobody", "en_US.UTF-8", "choose a regular login user"),
+            ("wheel", "en_US.UTF-8", "choose a regular login user"),
+            ("fixture", "zz_ZZ.UTF-8", "select a supported UTF-8 locale"),
+        ):
+            with self.subTest(user=user, locale=locale):
+                self.refused(
+                    reason,
+                    "--disk",
+                    "/dev/vda",
+                    "--user",
+                    user,
+                    "--hostname",
+                    "fixture",
+                    "--locale",
+                    locale,
+                    TTY="1",
+                    answer="ERASE /dev/vda vda\n",
+                )
+
+    def test_refuses_a_replaced_disk_or_unsupported_firmware(self):
+        after = [self.inventory[0], self.inventory[1] | {"disk-seq": 42}]
+        (self.root / "inventory-after.json").write_text(
+            json.dumps({"blockdevices": after})
+        )
+        self.refused(
+            "identity changed",
+            "--disk",
+            "/dev/vda",
+            TTY="1",
+            answer="ERASE /dev/vda vda\n",
+        )
+        (self.root / "sys/firmware/efi/efivars").rmdir()
+        self.refused("UEFI", "--plan")
+
+
+if __name__ == "__main__":
+    unittest.main()

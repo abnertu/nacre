@@ -5,18 +5,19 @@ requires-python = ">=3.12"
 dependencies = ["rich"]
 
 [tool.pyright]
-include = ["checks", "lib", "modules", "platforms"]
+include = ["checks", "lib", "modules", "platforms", "scripts"]
 typeCheckingMode = "standard"
 useLibraryCodeForTypes = true
 # Adapters import their sibling modules by name, as they run from the store.
 executionEnvironments = [
+  { root = "scripts", extraPaths = ["scripts", "lib/cli/nacre/nacre"] },
   { root = "platforms/arch/core", extraPaths = ["platforms/arch/core"] },
   { root = "platforms/arch/system", extraPaths = ["platforms/arch/system"] },
   { root = "platforms/arch/ai", extraPaths = ["platforms/arch/ai"] },
 ]
 # Production code is strict. Tests drive it through fakes and opt down with a
 # "# pyright: standard" first line.
-strict = ["lib", "modules", "platforms"]
+strict = ["lib", "modules", "platforms", "scripts"]
 
 [tool.ruff]
 line-length = 88

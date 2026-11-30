@@ -9,7 +9,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-usage: install.sh [--help]
+usage: install.sh [--help] [--iso [--plan] [--disk PATH]]
 
 Install or upgrade Nacre on Arch Linux:
   1. When a prerequisite is missing: enable [multilib] and install
@@ -24,13 +24,39 @@ Install or upgrade Nacre on Arch Linux:
 Environment:
   NACRE_REPO  machine repository to clone into a new checkout
   NACRE_DIR   checkout to use
-  NACRE_YES   1: run without questions, also without a terminal
+  NACRE_YES   1: run without questions on an installed Arch system
 EOF
 }
 
 if [[ ${1:-} == "--help" || ${1:-} == "-h" ]]; then
   usage
   exit 0
+fi
+
+if [[ ${1:-} == --iso || -d /run/archiso ]]; then
+  if [[ ${1:-} == --iso ]]; then shift; fi
+  iso_payload=''
+  if [[ -n $iso_payload ]]; then
+    iso_helper=$(mktemp --suffix=.pyz)
+    trap 'rm -f -- "$iso_helper"' EXIT
+    printf '%s' "$iso_payload" | base64 --decode >"$iso_helper"
+    /usr/bin/python3 "$iso_helper" "$@"
+    exit
+  else
+    launcher=${BASH_SOURCE[0]}
+    if [[ $launcher != */* ]]; then launcher=./$launcher; fi
+    exec python3 "${launcher%/*}/install_iso.py" "$@"
+  fi
+fi
+
+prepare_only=0
+if [[ ${1:-} == --prepare-only ]]; then
+  prepare_only=1
+  shift
+fi
+if (($#)); then
+  usage >&2
+  exit 2
 fi
 
 if [[ ! -f /etc/arch-release ]]; then
@@ -41,6 +67,10 @@ fi
 if ((EUID == 0)); then
   printf 'error: run install.sh as your regular login user with sudo privileges, not root\n' >&2
   exit 1
+fi
+
+if ((!prepare_only)) && [[ -x /usr/local/bin/nacre-continue && -f /var/lib/nix-config/bootstrap/request.json && ! -f /var/lib/nix-config/bootstrap/completed ]]; then
+  exec /usr/local/bin/nacre-continue
 fi
 
 login_user=$(id --user --name)
@@ -77,6 +107,12 @@ if ! grep -Fq trusted-users "$nix_conf"; then
   printf '# BEGIN nix-config settings\n# nix-config receipts 1\ntrusted-users = root @wheel %s\n# END nix-config settings\n' \
     "$login_user" | sudo tee -a "$nix_conf" >/dev/null
 fi
+if [[ ! -d /nix/var/nix/daemon-socket ]]; then
+  sudo systemd-tmpfiles --create /usr/lib/tmpfiles.d/nix-daemon.conf
+fi
+if [[ ! -d /nix/store ]]; then
+  sudo nix-store --store local --init
+fi
 sudo systemctl enable --now nix-daemon.service
 
 joined_wheel=0
@@ -91,6 +127,14 @@ if ! command -v yay &>/dev/null; then
   git clone https://aur.archlinux.org/yay-bin.git "$yay_dir"
   (cd "$yay_dir" && makepkg -si --noconfirm)
   rm -rf "$yay_dir"
+fi
+
+if ((prepare_only)); then
+  if ((joined_wheel)); then
+    printf 'You joined wheel. Sign in again before you resume.\n' >&2
+    exit 1
+  fi
+  exit 0
 fi
 
 # 3. The newest release tag, and the checkout.

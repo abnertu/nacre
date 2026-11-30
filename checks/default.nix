@@ -41,6 +41,18 @@
         python ${../lib/cli/nacre/tests}/test_completions.py ${nacre}
         touch "$out"
       '';
+  install-iso-guard =
+    pkgs.runCommand "install-iso-guard"
+      {
+        nativeBuildInputs = [
+          pkgs.bash
+          pkgs.python3
+        ];
+      }
+      ''
+        python ${../scripts}/tests/test_install_iso.py ${../scripts}/install.sh
+        touch "$out"
+      '';
   deployment-ordering =
     pkgs.runCommand "deployment-ordering"
       {

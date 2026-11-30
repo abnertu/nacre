@@ -30,6 +30,7 @@ VALUE_OPTIONS = (
     "--locale",
     "--runner-config",
     "--repo",
+    "--nacre-input",
 )
 # Packaging substitutes the VERSION file and, for Nacre's own #nacre, the
 # source revision; tests override the revision.
@@ -57,8 +58,9 @@ class Installer:
             or "UTC",
             "locale": os.environ.get("LANG", "en_US.UTF-8").replace(".utf8", ".UTF-8"),
         }
-        self.yes = self.force = False
+        self.yes = self.force = self.checkout_only = False
         self.repo = ""
+        self.input_ref = ""
         self.given: set[str] = set()
         self.runner_configs: list[Path] = []
         self.runner_source: Path | None = None
@@ -75,10 +77,13 @@ class Installer:
             elif option == "--force":
                 self.force = True
                 self.given.add("force")
+            elif option == "--checkout-only":
+                self.checkout_only = True
+                self.given.add("checkout-only")
             else:
                 raise Usage
         # A cloned machine brings its own configuration.
-        if self.repo and self.given:
+        if (self.repo and self.given) or (self.input_ref and not self.checkout_only):
             raise Usage
 
     def option(self, name: str, value: str) -> None:
@@ -89,6 +94,10 @@ class Installer:
         self.given.add(name)
         if name == "runner-config":
             self.runner_configs.append(Path(value).absolute())
+        elif name == "nacre-input":
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9:._+/@%?=&-]*", value):
+                raise Refusal("invalid Nacre flake input")
+            self.input_ref = value
         else:
             self.values[name] = value
 
@@ -100,13 +109,17 @@ class Installer:
             return self.apply(interactive)
         # Look the release up first: a failure must stop before any write.
         url = (
-            self.nacre_url() if not (self.machine.flake / "flake.nix").exists() else ""
+            self.input_ref or self.nacre_url()
+            if not (self.machine.flake / "flake.nix").exists()
+            else ""
         )
         if not self.yes and interactive:
             self.ask()
         content = self.render()
         runner = self.capture_runner_files()
         self.write_configuration(content.replace("@runner@", runner), url)
+        if self.checkout_only:
+            return 0
         return self.apply(interactive)
 
     def apply(self, interactive: bool) -> int:

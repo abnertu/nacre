@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import NoReturn
 
-from .common import config_home, state_home
+from .common import Refusal, config_home, state_home
 
 
 def find_flake(explicit: str | None) -> Path | None:
@@ -38,6 +39,14 @@ class Machine:
 
     def __init__(self, flake: Path, verbose: bool, overrides: Sequence[str] = ()):
         self.flake = flake
+        revision = os.environ.get("NACRE_BOOTSTRAP_REVISION")
+        if revision and not re.fullmatch(r"[0-9a-f]{40}", revision):
+            raise Refusal("invalid bootstrap revision")
+        self.reference = (
+            f"git+{flake.absolute().as_uri()}?rev={revision}"
+            if revision
+            else str(flake)
+        )
         self.verbose = verbose
         self.overrides = list(overrides)
         self.log_format = [
@@ -47,13 +56,18 @@ class Machine:
         self.nix_args = [
             "--show-trace",
             "--print-build-logs",
+            *(
+                ["--no-update-lock-file"]
+                if os.environ.get("NACRE_NO_UPDATE_LOCK_FILE") == "1"
+                else []
+            ),
             *(["--verbose"] if verbose else []),
             *self.overrides,
         ]
 
     def target(self, attribute: str) -> str:
         """The flake output `attribute` of this checkout."""
-        return f"{self.flake}#{attribute}"
+        return f"{self.reference}#{attribute}"
 
     def nix(self, command: str, *args: str) -> NoReturn:
         """Replace this process with `nix COMMAND`."""

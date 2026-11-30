@@ -1,0 +1,639 @@
+# pyright: standard
+"""Install and boot temporary Arch virtual machines through the release launcher."""
+
+import argparse
+import base64
+import contextlib
+import functools
+import hashlib
+import http.server
+import os
+import pty
+import selectors
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+ISO_SHA256 = "01bcdcf01af2f7d58f2794899c834770d25c9bfc945bd092b32bb66672a4a216"
+ISO_BOOT = "arch/boot/x86_64"
+ISO_OPTIONS = "archisobasedir=arch archisosearchuuid=2026-11-01-08-42-25-00"
+USER = "fixture"
+PASSWORD = "nacre-disposable-guest-only"
+GIT_AUTH = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
+RESTORE_CORE_VERSION = "0.0.710"
+
+
+def call(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def log_tail(transcript):
+    return (
+        transcript[-6000:]
+        .decode(errors="replace")
+        .replace(PASSWORD, "[fixture password]")
+    )
+
+
+class QuietServer(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        return
+
+    def do_GET(self):
+        if urlsplit(self.path).path.startswith(("/core.git/", "/machine.git/")):
+            self.serve_git()
+        else:
+            super().do_GET()
+
+    def do_POST(self):
+        if urlsplit(self.path).path.startswith(("/core.git/", "/machine.git/")):
+            self.serve_git()
+        else:
+            self.send_error(404)
+
+    def serve_git(self):
+        url = urlsplit(self.path)
+        if (
+            url.path.startswith("/machine.git/")
+            and self.headers.get("Authorization") != GIT_AUTH
+        ):
+            self.send_response(401)
+            self.send_header(
+                "WWW-Authenticate", 'Basic realm="Disposable machine fixture"'
+            )
+            self.end_headers()
+            return
+        size = int(self.headers.get("Content-Length", "0"))
+        env = {
+            **os.environ,
+            "GIT_PROJECT_ROOT": self.directory,
+            "GIT_HTTP_EXPORT_ALL": "1",
+            "PATH_INFO": url.path,
+            "QUERY_STRING": url.query,
+            "REQUEST_METHOD": self.command,
+            "CONTENT_TYPE": self.headers.get("Content-Type", ""),
+            "CONTENT_LENGTH": str(size),
+            "HTTP_GIT_PROTOCOL": self.headers.get("Git-Protocol", ""),
+        }
+        result = call(
+            "git",
+            "http-backend",
+            input=self.rfile.read(size),
+            env=env,
+            stdout=subprocess.PIPE,
+        )
+        header, body = result.stdout.split(b"\r\n\r\n", 1)
+        fields = dict(line.decode().split(": ", 1) for line in header.splitlines())
+        self.send_response(int(fields.pop("Status", "200").split()[0]))
+        for name, value in fields.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+
+@contextlib.contextmanager
+def serve(directory):
+    handler = functools.partial(QuietServer, directory=str(directory))
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield server.server_port
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def git(tree, *args):
+    return output(
+        "git",
+        "-C",
+        tree,
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.test",
+        "-c",
+        "commit.gpgSign=false",
+        "-c",
+        "core.hooksPath=/dev/null",
+        *args,
+    )
+
+
+def commit_fixture(tree):
+    git(tree, "add", "--all")
+    git(tree, "commit", "--quiet", "--message", "Synthetic ISO fixture")
+    return git(tree, "rev-parse", "HEAD")
+
+
+def expose(tree, bare):
+    call("git", "clone", "--quiet", "--mirror", tree, bare)
+
+
+def copy_public_source(repo, core):
+    core.mkdir()
+    names = subprocess.check_output(
+        ["git", "-C", repo, "ls-files", "--deduplicate", "-z"]
+    )
+    for name in names.rstrip(b"\0").split(b"\0"):
+        path = Path(os.fsdecode(name))
+        source = repo / path
+        if name and (source.exists() or source.is_symlink()):
+            (core / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, core / path, follow_symlinks=False)
+
+
+def release_fixture(repo, public, port, release_asset=None):
+    with tempfile.TemporaryDirectory() as staging:
+        core, machine = (Path(staging) / name for name in ("core", "machine"))
+        copy_public_source(repo, core)
+        git(core, "init", "--quiet", "--initial-branch=main")
+        version = core / "VERSION"
+        release_version = version.read_bytes()
+        version.write_text(RESTORE_CORE_VERSION + "\n")
+        restored_core = commit_fixture(core)
+        version.write_bytes(release_version)
+        revision = commit_fixture(core)
+        expose(core, public / "core.git")
+        host_ref = f"git+http://127.0.0.1:{port}/core.git?rev={restored_core}"
+        guest_ref = f"git+http://10.0.2.2:{port}/core.git?rev={revision}"
+        if release_asset:
+            shutil.copyfile(release_asset, public / "install.sh")
+        else:
+            call(
+                sys.executable,
+                core / "scripts/build_install_asset.py",
+                public / "install.sh",
+                "--ref",
+                guest_ref,
+            )
+
+        machine.mkdir()
+        git(machine, "init", "--quiet", "--initial-branch=main")
+        config = machine / "configuration.nix"
+        shutil.copyfile(core / "checks/fixtures/iso-workstation.nix", config)
+        adapter = core / "checks/fixtures/iso-prerequisite.py"
+        if adapter.is_file():
+            shutil.copyfile(adapter, machine / adapter.name)
+        flake = machine / "flake.nix"
+        flake.write_text(
+            '{ inputs.nacre.url = "' + host_ref + '"; '
+            "outputs = { nacre, ... }: nacre.lib.mkFlake { modules = [ ./configuration.nix ]; }; }\n"
+        )
+        git(machine, "add", "--all")
+        call("nix", "flake", "lock", str(machine))
+        lock = machine / "flake.lock"
+        for file in (flake, lock):
+            file.write_text(file.read_text().replace("127.0.0.1", "10.0.2.2"))
+        lock_hash = hashlib.sha256(lock.read_bytes()).hexdigest()
+        selected = commit_fixture(machine)
+        original_flake = flake.read_text()
+        original_lock = lock.read_bytes()
+        flake.write_text(
+            original_flake.replace(
+                "{ inputs.nacre.url",
+                '{ inputs.staleFixture.follows = "nacre"; inputs.nacre.url',
+            )
+        )
+        stale = commit_fixture(machine)
+        flake.write_text(original_flake)
+        lock.unlink()
+        missing_lock = commit_fixture(machine)
+        lock.write_bytes(original_lock)
+        original_config = config.read_text()
+        config.write_text(original_config.replace("/home/fixture", "/home/wrong-home"))
+        wrong_home = commit_fixture(machine)
+        config.write_text(
+            original_config.replace("restored native policy", "wrong machine revision")
+        )
+        failures = {
+            "lock file changes": stale,
+            "restore requires a committed flake.lock": missing_lock,
+            "must declare /home/fixture as the login home": wrong_home,
+        }
+        for revision in (selected, *failures.values()):
+            git(machine, "update-ref", f"refs/nacre-fixture/{revision}", revision)
+        git(machine, "add", "--all")
+        other = git(
+            machine,
+            "commit-tree",
+            git(machine, "write-tree"),
+            "-m",
+            "Synthetic default branch",
+        )
+        git(machine, "update-ref", "refs/heads/main", other)
+        expose(machine, public / "machine.git")
+    return selected, lock_hash, failures
+
+
+class Guest:
+    def __init__(self, command):
+        self.fd, slave = pty.openpty()
+        try:
+            self.process = subprocess.Popen(
+                command, stdin=slave, stdout=slave, stderr=slave
+            )
+        finally:
+            os.close(slave)
+        self.pending = b""
+        self.step = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.process.terminate()
+        self.process.wait(timeout=20)
+        os.close(self.fd)
+
+    def send(self, line):
+        os.write(self.fd, line.encode() + b"\n")
+
+    def interrupt(self):
+        os.write(self.fd, b"\x03")
+
+    def expect(self, message, timeout=180, exited=None):
+        token = message.encode()
+        deadline = time.monotonic() + timeout
+        with selectors.DefaultSelector() as selector:
+            selector.register(self.fd, selectors.EVENT_READ)
+            while token not in self.pending:
+                if exited and exited.encode() in self.pending:
+                    raise RuntimeError(
+                        f"Guest command finished before {message!r}\n{self.tail()}"
+                    )
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not selector.select(remaining):
+                    raise RuntimeError(
+                        f"Timed out waiting for {message!r}\n{self.tail()}"
+                    )
+                try:
+                    block = os.read(self.fd, 32768)
+                except OSError as error:
+                    raise RuntimeError(
+                        f"Guest stopped waiting for {message!r}\n{self.tail()}"
+                    ) from error
+                if not block:
+                    raise RuntimeError(
+                        f"Guest stopped waiting for {message!r}\n{self.tail()}"
+                    )
+                self.pending = (self.pending + block)[-262144:]
+        before, self.pending = self.pending.split(token, 1)
+        return before
+
+    def tail(self):
+        return log_tail(self.pending)
+
+    def shell(self, command, timeout=120):
+        self.step += 1
+        token = f"NACRE_FIXTURE_OK_{self.step}"
+        left, right = token[:10], token[10:]
+        self.send(
+            f"( {command} ); result=$?; printf '\\n%s%s:%s\\n' {left} {right} \"$result\""
+        )
+        transcript = self.expect(token + ":", timeout=timeout)
+        if self.expect("\n").strip() != b"0":
+            raise RuntimeError(log_tail(transcript))
+
+
+def guest_command(case, code, iso=None):
+    command = [
+        "qemu-system-x86_64",
+        "-enable-kvm",
+        "-cpu",
+        "host",
+        "-machine",
+        "q35",
+        "-m",
+        "4096",
+        "-smp",
+        "2",
+        "-display",
+        "none",
+        "-vga",
+        "virtio",
+        "-monitor",
+        "none",
+        "-chardev",
+        "stdio,id=serial,signal=off",
+        "-serial",
+        "chardev:serial",
+        "-nic",
+        "user,model=virtio",
+        "-drive",
+        f"if=pflash,format=raw,readonly=on,file={code}",
+        "-drive",
+        f"if=pflash,format=raw,file={case / 'vars.fd'}",
+        "-drive",
+        f"if=none,id=target,format=qcow2,file={case / 'disk.qcow2'}",
+        "-device",
+        "virtio-blk-pci,drive=target,serial=nacre-fixture",
+    ]
+    if iso:
+        command += [
+            "-cdrom",
+            str(iso),
+            "-kernel",
+            str(case.parent / "vmlinuz"),
+            "-initrd",
+            str(case.parent / "initramfs"),
+            "-append",
+            ISO_OPTIONS + " console=ttyS0,115200",
+        ]
+    return command
+
+
+def install(guest, port, revision, public):
+    guest.expect("archiso login:")
+    guest.send("root")
+    guest.expect("To install")
+    guest.shell("stty -echo")
+    hostname = "iso-restore" if revision else "iso-fresh"
+    options = f"--disk /dev/vda --user {USER} --hostname {hostname}"
+    if revision:
+        options += f" --repo http://10.0.2.2:{port}/machine.git --revision {revision}"
+    guest.send(f"bash <(curl -fsSL http://10.0.2.2:{port}/install.sh) {options}")
+    guest.expect("Type ERASE /dev/vda nacre-fixture")
+    next_asset = public / "next-install.sh"
+    next_asset.write_text("#!/bin/sh\nexit 97\n")
+    next_asset.replace(public / "install.sh")
+    guest.send("ERASE /dev/vda nacre-fixture")
+    guest.expect("New password:", timeout=1200)
+    guest.send(PASSWORD)
+    guest.expect("Retype new password:")
+    guest.send(PASSWORD)
+    guest.expect("Run nacre-continue to finish the workstation.", timeout=240)
+    print(f"Installed base Arch for {hostname}", flush=True)
+    # The serial console and passwordless sudo exist only in the disposable guest.
+    serial = 'GRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200"'
+    guest.shell(
+        "mount /dev/vda2 /mnt && mount /dev/vda1 /mnt/efi && "
+        "install -d /mnt/etc/default/grub.d && "
+        f"printf '%s\\n' {shlex.quote(serial)} > /mnt/etc/default/grub.d/10-fixture-serial.cfg && "
+        "printf '%s\\n' 'Defaults:fixture verifypw=never' '%wheel ALL=(ALL:ALL) NOPASSWD: ALL' "
+        "> /mnt/etc/sudoers.d/99-fixture && "
+        "arch-chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg && umount -R /mnt"
+    )
+    guest.send("poweroff")
+    guest.process.wait(timeout=120)
+
+
+def login(guest, hostname):
+    guest.expect(f"{hostname} login:")
+    guest.send(USER)
+    guest.expect("Password:")
+    guest.send(PASSWORD)
+    guest.expect("type=session")
+    time.sleep(1)
+    guest.shell('test "$(id -un)" = fixture && stty -echo && sudo -n -v')
+
+
+def resume(guest, revision, lock_hash):
+    login(guest, "iso-restore" if revision else "iso-fresh")
+    guest.shell(
+        "test -s /boot/initramfs-linux.img && pacman -Q linux-firmware && findmnt --mountpoint /efi"
+    )
+    if revision:
+        guest.shell(
+            'test "$(uname -r)" != "$(cat ~/.local/state/nix-config/fixture-original-kernel)"'
+        )
+    begin_resume(guest)
+    guest.send("CONTINUE")
+    guest.expect(
+        "Apply this workstation deployment?", timeout=1800, exited="NACRE_RESUME_EXIT"
+    )
+    print("Validated the first deployment plan", flush=True)
+    guest.send("y")
+    finish_resume(guest, status=0, timeout=2700)
+    guest.shell(
+        "test -f /var/lib/nix-config/bootstrap/completed && test -x ~/.nix-profile/bin/nacre && "
+        'generation=$(readlink -e "$HOME/.local/state/nix/profiles/home-manager") && '
+        'printf "%s\\n" "$generation" > "$HOME/.local/state/nix-config/fixture-home-generation"'
+    )
+    print("Completed the Arch and embedded home deployment", flush=True)
+    if revision:
+        guest.shell(
+            f'test "$(git -C ~/.config/nacre rev-parse HEAD)" = {revision} && '
+            f"echo '{lock_hash}  .config/nacre/flake.lock' | sha256sum -c && "
+            f"~/.nix-profile/bin/nacre --version | grep -F 'nacre {RESTORE_CORE_VERSION} (' && "
+            "pacman -Q nano && grep -Fx 'restored native policy' /etc/nacre-iso-fixture && "
+            "grep -Fx 'restored home policy' ~/.config/nacre-iso-fixture"
+        )
+    guest.send("sudo poweroff")
+    guest.process.wait(timeout=120)
+
+
+def start_resume(guest):
+    guest.send(
+        "nacre-continue; result=$?; printf '\\n%s%s:%s\\n' NACRE_RESUME_ EXIT \"$result\""
+    )
+
+
+def finish_resume(guest, status, timeout=120):
+    transcript = guest.expect("NACRE_RESUME_EXIT:", timeout=timeout)
+    if guest.expect("\n").strip() != str(status).encode():
+        raise RuntimeError(f"Expected resume exit {status}\n{log_tail(transcript)}")
+
+
+def begin_resume(guest):
+    start_resume(guest)
+    guest.expect(
+        "type CONTINUE to plan this deployment",
+        timeout=1800,
+        exited="NACRE_RESUME_EXIT",
+    )
+
+
+def verify_recovery(guest, revision, lock_hash, failures):
+    login(guest, "iso-restore")
+    request = "/var/lib/nix-config/bootstrap/request.json"
+    guest.shell(
+        f"git config --global credential.helper cache && sudo cp {request} /tmp/fixture-request.json"
+    )
+    for index, (reason, rejected) in enumerate(failures.items()):
+        guest.shell(
+            f"sudo cp /tmp/fixture-request.json {request} && sudo sed -i 's/{revision}/{rejected}/' {request}"
+        )
+        start_resume(guest)
+        if index == 0:
+            guest.expect("Username for 'http", timeout=900, exited="NACRE_RESUME_EXIT")
+            guest.send(USER)
+            guest.expect("Password for 'http", exited="NACRE_RESUME_EXIT")
+            guest.send(PASSWORD)
+        guest.expect(reason, timeout=900, exited="NACRE_RESUME_EXIT")
+        finish_resume(guest, status=1)
+        guest.shell("test ! -e ~/.config/nacre")
+    guest.shell(f"sudo cp /tmp/fixture-request.json {request}")
+    begin_resume(guest)
+    identity = "lsblk --noheadings --raw --output PTUUID,PARTUUID /dev/vda"
+    checkout = (
+        f'test "$(git -C ~/.config/nacre rev-parse HEAD)" = {revision} && '
+        f"echo '{lock_hash}  .config/nacre/flake.lock' | sha256sum -c && "
+        "test ! -e /var/lib/nix-config/bootstrap/completed"
+    )
+    guest.interrupt()
+    guest.expect("installation interrupted", exited="NACRE_RESUME_EXIT")
+    finish_resume(guest, status=130)
+    record = "~/.local/state/nix-config/fixture-partitions"
+    guest.shell(f"{checkout} && {identity} > {record}")
+    print("Preserved the pinned checkout after interruption", flush=True)
+    begin_resume(guest)
+    guest.send("CONTINUE")
+    guest.expect(
+        "ISO fixture preparation is missing", timeout=1800, exited="NACRE_RESUME_EXIT"
+    )
+    finish_resume(guest, status=1)
+    guest.shell(
+        f"{checkout} && {identity} | cmp - {record} && "
+        "sudo touch /var/lib/nix-config/iso-fixture-ready"
+    )
+    hook = "/etc/pacman.d/hooks/99-nacre-fixture-kernel.hook"
+    helper = "/usr/local/bin/nacre-fixture-kernel-gate"
+    script = (
+        '#!/bin/sh\ndir="/usr/lib/modules/$(uname -r)"\n'
+        '[ ! -d "$dir" ] || mv "$dir" /usr/lib/modules/nacre-fixture-pending\n'
+    )
+    definition = (
+        "[Trigger]\nOperation = Install\nType = Package\nTarget = nano\n\n"
+        f"[Action]\nWhen = PostTransaction\nExec = {helper}\n"
+    )
+    guest.shell(
+        "uname -r > ~/.local/state/nix-config/fixture-original-kernel && "
+        "sudo install -d /etc/pacman.d/hooks && "
+        f"printf %s {shlex.quote(script)} | sudo tee {helper} >/dev/null && "
+        f"sudo chmod 755 {helper} && printf %s {shlex.quote(definition)} | sudo tee {hook} >/dev/null"
+    )
+    begin_resume(guest)
+    guest.send("CONTINUE")
+    guest.expect(
+        "Apply this workstation deployment?", timeout=1800, exited="NACRE_RESUME_EXIT"
+    )
+    guest.send("y")
+    guest.expect(
+        "reboot into the installed kernel, then run nacre-continue again",
+        timeout=2700,
+        exited="NACRE_RESUME_EXIT",
+    )
+    finish_resume(guest, status=1)
+    guest.shell(
+        "if test -d /usr/lib/modules/nacre-fixture-pending; then "
+        'sudo mv /usr/lib/modules/nacre-fixture-pending "/usr/lib/modules/$(uname -r)"; fi && '
+        f"sudo rm {hook} {helper} && pacman -Q nano linux-lts && "
+        f"{checkout} && {identity} | cmp - {record}"
+    )
+    print(
+        "Preserved the pinned checkout and disk through both prerequisite failures",
+        flush=True,
+    )
+    # Boot the newly installed native kernel without changing the machine flake.
+    guest.shell(
+        "sudo mv /boot/vmlinuz-linux /boot/.nacre-fixture-vmlinuz && "
+        "sudo grub-mkconfig -o /boot/grub/grub.cfg && "
+        "sudo mv /boot/.nacre-fixture-vmlinuz /boot/vmlinuz-linux"
+    )
+    guest.send("sudo poweroff")
+    guest.process.wait(timeout=120)
+
+
+def verify_reboot(guest, revision):
+    login(guest, "iso-restore" if revision else "iso-fresh")
+    guest.shell(
+        "test -f /var/lib/nix-config/bootstrap/completed && "
+        "for i in $(seq 60); do pgrep -u fixture -x Hyprland >/dev/null && break; sleep 2; done && "
+        "pgrep -u fixture -x Hyprland && uwsm check is-active && "
+        "systemctl --user is-active graphical-session.target && "
+        'readlink -e "$HOME/.local/state/nix/profiles/home-manager" | '
+        'cmp - "$HOME/.local/state/nix-config/fixture-home-generation"',
+        timeout=180,
+    )
+    if revision:
+        guest.shell(
+            'test "$(tr " " "\\n" < /proc/cmdline | grep -Fxc nacre_fixture=restored)" = 1'
+        )
+        guest.shell(
+            "lsblk --noheadings --raw --output PTUUID,PARTUUID /dev/vda | cmp - ~/.local/state/nix-config/fixture-partitions"
+        )
+    guest.send("sudo poweroff")
+    guest.process.wait(timeout=120)
+
+
+def run(repo, iso, firmware, variables, mode, release_asset):
+    if not os.access("/dev/kvm", os.R_OK | os.W_OK):
+        raise RuntimeError("The installer VM needs access to /dev/kvm")
+    with iso.open("rb") as image:
+        if hashlib.file_digest(image, "sha256").hexdigest() != ISO_SHA256:
+            raise RuntimeError("The Arch ISO does not match the pinned SHA-256")
+    with tempfile.TemporaryDirectory(prefix="nacre-iso-test-") as directory:
+        work = Path(directory)
+        public = work / "release"
+        public.mkdir()
+        for member, name in (
+            ("vmlinuz-linux", "vmlinuz"),
+            ("initramfs-linux.img", "initramfs"),
+        ):
+            with (work / name).open("wb") as file:
+                call("bsdtar", "-xOf", iso, f"{ISO_BOOT}/{member}", stdout=file)
+        with serve(public) as port:
+            selected, lock_hash, failures = release_fixture(
+                repo, public, port, release_asset
+            )
+            install_asset = (public / "install.sh").read_bytes()
+            cases = {"fresh": None, "restore": selected}
+            if mode:
+                cases = {mode: cases[mode]}
+            for name, revision in cases.items():
+                print(f"Install and boot {name} workstation", flush=True)
+                case = work / name
+                case.mkdir()
+                shutil.copyfile(variables, case / "vars.fd")
+                call(
+                    "qemu-img",
+                    "create",
+                    "-q",
+                    "-f",
+                    "qcow2",
+                    case / "disk.qcow2",
+                    "64G",
+                )
+                (public / "install.sh").write_bytes(install_asset)
+                with Guest(guest_command(case, firmware, iso)) as guest:
+                    install(guest, port, revision, public)
+                if revision:
+                    with Guest(guest_command(case, firmware)) as guest:
+                        verify_recovery(guest, revision, lock_hash, failures)
+                with Guest(guest_command(case, firmware)) as guest:
+                    resume(guest, revision, lock_hash)
+                with Guest(guest_command(case, firmware)) as guest:
+                    verify_reboot(guest, revision)
+                (case / "disk.qcow2").unlink()
+                print(f"Verified {name} workstation", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--repo", type=Path, required=True)
+    parser.add_argument("--iso", type=Path, required=True)
+    parser.add_argument("--firmware", type=Path, required=True)
+    parser.add_argument("--variables", type=Path, required=True)
+    parser.add_argument("--mode", choices=("fresh", "restore"))
+    parser.add_argument("--release-asset", type=Path)
+    args = parser.parse_args()
+    run(
+        args.repo,
+        args.iso,
+        args.firmware,
+        args.variables,
+        args.mode,
+        args.release_asset,
+    )

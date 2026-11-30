@@ -1,14 +1,44 @@
 # Install
 
-Nacre needs these items:
+Nacre supports the Arch Linux x86_64 live ISO and installed Arch systems.
+
+## Install from the live ISO
+
+Boot the official Arch Linux ISO directly from its installation media in UEFI mode.
+Connect to the internet. Use a disk of at least 32 GiB.
+The installer creates one ext4 root and a FAT EFI partition mounted at `/efi`.
+It replaces the selected disk's partition table. Back up any files you need first.
+
+At the ISO root prompt, preview the available disks:
+
+```bash
+bash <(curl -fsSL https://github.com/abnertu/nacre/releases/latest/download/install.sh) --plan
+```
+
+Run the same command without `--plan` to install. Select the disk. Type the confirmation shown for that disk.
+Enter the target username and hostname. Set the user's password at the native prompt.
+Reboot from the target disk. Connect the installed system to the network.
+Sign in as the new user. Run `nacre-continue`.
+Review the deployment plan. Confirm the deployment.
+If the installer reports a kernel change, reboot. Then run `nacre-continue` again.
+The generated machine flake follows the release channel of the ISO launcher.
+
+To restore a machine flake, set `NACRE_REPO` and `NACRE_REVISION` before starting the ISO command.
+Use the full commit ID of a machine revision with a committed `flake.lock`.
+The restore revision must declare the selected login user and its home under `/home/<name>`.
+Use a repository URL without credentials. Enter private Git credentials after you sign in to the installed system.
+Restore required external state before you let `nacre-continue` plan the deployment.
+Use the [backup guide](backup.md) for that step.
+
+## Install on a booted system
+
+This path needs these items:
 
 - An installed, booted Arch Linux `x86_64` system.
 - Network access.
 - A login account in `wheel` with a home under `/home/<name>`.
 
-Disk partitioning and base-system installation stay outside Nacre.
-
-## Steps
+### Steps
 
 Read [the install script](../scripts/install.sh). Then run it:
 

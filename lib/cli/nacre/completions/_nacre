@@ -55,7 +55,9 @@ _nacre() {
             '--locale[locale]:locale:_locales' \
             '--repo[clone this machine repository]:url:' \
             '--yes[apply without asking]' \
-            '--force[overwrite uncommitted configuration.nix]' ;;
+            '--force[overwrite uncommitted configuration.nix]' \
+            '--checkout-only[write the checkout without deployment]' \
+            '--nacre-input[select the Nacre input]:flake reference' ;;
         upgrade)
           _arguments -C '1:target:(system self)' '*::option:->option' && return
           [[ $words[1] == self ]] && _arguments '--yes[switch without asking]' ;;

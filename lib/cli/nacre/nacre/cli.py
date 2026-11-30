@@ -27,7 +27,9 @@ Setup
   install [OPTIONS]        write configuration.nix for this machine, then plan and upgrade system
                            --user NAME --hostname NAME --role minimal|workstation|runner
                            --runner-config FILE (repeat for each runner instance)
-                           --timezone ZONE --locale LOCALE --yes --force
+                           --timezone ZONE --locale LOCALE --yes --force --checkout-only
+                           --checkout-only creates the machine checkout without planning or deploying
+                           --nacre-input REF selects the Nacre input with --checkout-only
   install --repo URL [--yes]
                            clone the machine repository, pin the newest Nacre, then plan and upgrade system
 
