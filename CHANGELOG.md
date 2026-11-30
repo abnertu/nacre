@@ -1,5 +1,49 @@
 # Changelog
 
+## 0.13.0 (2026-11-30)
+
+### Features
+
+- **systemd**: Add typed timers, sockets and paths
+- **hotspot**: Create the AP connection with nacre hotspot prepare
+- **etc**: Declare binary files and symlinks
+- **users**: Declare system accounts and groups
+- **users**: Stop when an existing account differs from its declaration
+- **home**: Redesign the default prompt with theme colors
+- **noctalia**: Layer reviewed preferences over bundled defaults
+- **hyprland**: Bundle the default compositor configuration (breaking)
+- **hyprland**: Isolate the live runtime configuration (breaking)
+- **profile**: Add opt-in workstation tools
+- **boot**: Manage arguments for installed Arch GRUB
+- **sunshine**: Offer an opt-in Desktop-only profile
+- **install**: Build and restore workstations from the Arch ISO
+
+### Fixes
+
+- **core**: Plan lost-receipt files as Nacre's
+- **core**: Restart a changed socket with its service
+- **hotspot**: Clean up after every interrupted or failed prepare
+- **etc**: Keep the restart triggers of source entries
+- **etc**: Restore link owners and check every link target
+- **users**: Plan missing accounts and prove each account check
+- **hotspot**: Turn off echo before the password prompt
+- **systemd**: Refuse wantedBy on packaged units and drop-ins
+- **home**: Restore the lean prompt colors
+- **vesktop**: Seed writable preferences during activation
+- **install**: Detect CPU microcode independently of graphics (breaking)
+- **core**: Support plans before native resources are installed
+- **firewall**: Validate UFW before forwarding is enabled
+
+### Refactoring
+
+- **home**: Trim the default prompt to used segments
+- **desktop**: Colocate home integrations with their owners
+- **hyprland**: Consolidate helper settings in Lua
+
+### Documentation
+
+- **hyprland**: Keep only the current configuration layout
+
 ## 0.12.0 (2026-11-26)
 
 ### Features
