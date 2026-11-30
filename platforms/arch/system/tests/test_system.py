@@ -49,6 +49,7 @@ class Fake(FakeNative):
         self.policy_ok = True
         self.logging = "low"
         self.profiles = "skip"
+        self.forwarding = True
         self.disks = [
             {"name": "vda", "type": "disk", "disc-max": 4096, "mountpoints": ["/"]}
         ]
@@ -233,7 +234,7 @@ class Fake(FakeNative):
         logging = "off" if self.logging == "off" else f"on ({self.logging})"
         out = (
             f"Status: active\nLogging: {logging}\n"
-            "Default: deny (incoming), allow (outgoing), deny (routed)\n"
+            f"Default: deny (incoming), allow (outgoing), {'deny' if self.forwarding else 'disabled'} (routed)\n"
             f"New profiles: {self.profiles}\n\nTo Action From\n-- ------ ----\n"
         )
         for port, protocol, v6 in sorted(self.rules):
@@ -1064,6 +1065,21 @@ class SystemTests(unittest.TestCase):
             any(call[0] == "ufw" and call[1] != "status" for call in self.native.calls)
         )
         self.assertIn(("1234", "udp", False), self.native.rules)
+
+    def test_first_firewall_activation_accepts_forwarding_disabled(self):
+        self.firewall()
+        self.native.active = False
+        self.native.forwarding = False
+        self.native.policy_ok = False
+        self.native.unit("ufw.service").update(
+            ActiveState="inactive", UnitFileState="disabled"
+        )
+
+        self.converge()
+
+        self.assertTrue(self.native.policy_ok)
+        self.assertTrue(self.native.active)
+        self.assertFalse(self.files.pending("firewall"))
 
     def test_firewall_adds_missing_ipv6_and_repairs_kernel_drift(self):
         self.firewall()

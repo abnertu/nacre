@@ -10,6 +10,8 @@ The system adapter owns locale, timezone, console, hostname, firewall, hotspot a
 
 Preflight checks files, ownership, commands and units before mutations. Missing interfaces or resources, conflicting providers and failed queries stop the core stage. Before the first adoption, inspect current ownership from a local session that permits recovery. Examine UFW, networking, time sync, storage discard and console settings carefully. See [hotspot](hotspot.md) to create the AP connection with `nacre hotspot prepare`.
 
+UFW reports `disabled (routed)` while forwarding is off. Nacre requires a default drop policy on both kernel forwarding chains.
+
 When a setting goes away, Nacre returns it to its state before Nacre. The system receipt `/var/lib/nix-config/arch/receipts/system.json` records each change:
 
 - A drop-in goes away. systemd reloads and the service restarts. logind changes apply after the next boot.

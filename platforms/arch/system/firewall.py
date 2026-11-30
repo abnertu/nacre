@@ -431,9 +431,12 @@ class Firewall:
         self.system.service("ufw.service", "firewall")
 
         final = self.snapshot()
+        # UFW displays disabled routing while forwarding is off. The native
+        # policy check still requires FORWARD DROP for both protocol families.
         if (
             not final["active"]
-            or final["policy"] != ("deny", "allow", "deny")
+            or final["policy"]
+            not in {("deny", "allow", "deny"), ("deny", "allow", "disabled")}
             or final["logging"] != logging
             or final["profiles"] != profiles
             or not expected <= final["rules"]
