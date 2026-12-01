@@ -7,6 +7,14 @@
 
   config = lib.mkIf (config.desktop.enable && config.programs.sunshine.enable) {
     arch.lizardbyte = [ "sunshine" ];
-    arch.userServices = [ "app-dev.lizardbyte.app.Sunshine.service" ];
+    systemd.user.enabledUnits = [ "app-dev.lizardbyte.app.Sunshine.service" ];
+    # Sunshine captures the display through KMS.
+    security.fileCapabilities = [
+      {
+        path = "/usr/bin/sunshine";
+        capability = "cap_sys_admin=p";
+        package = "sunshine";
+      }
+    ];
   };
 }

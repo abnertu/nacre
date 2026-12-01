@@ -99,25 +99,29 @@ let
   override = evaluate [ overrideModule ];
   headlessHome = fixtures.home [ { desktop.enable = false; } ] "fixture";
   overriddenHome = (fixtures.flake [ overrideModule ]).homeConfigurations."fixture@overridden";
+  # Switch paths of a configuration value; `options` is the matching option
+  # tree, or null inside a submodule value.
   enablePaths =
-    path: value:
-    # A derived package, such as the configured runnerctl, holds no switch.
-    if builtins.isAttrs value && !lib.isDerivation value then
+    path: options: value:
+    if builtins.isAttrs value then
       lib.concatLists (
         lib.mapAttrsToList (
           name: child:
+          let
+            option = if options == null then null else options.${name} or null;
+          in
           if name == "enable" && child then
             [ (path ++ [ name ]) ]
-          # Home configuration and the derived, internal arch tree are not switches.
-          else if name == "home" || (path == [ ] && name == "arch") then
+          # Home configuration and internal, derived options are not switches.
+          else if name == "home" || (lib.isOption option && option.internal or false) then
             [ ]
           else
-            enablePaths (path ++ [ name ]) child
+            enablePaths (path ++ [ name ]) (if lib.isOption option then null else option) child
         ) value
       )
     else
       [ ];
-  allSwitches = enablePaths [ ] base.config;
+  allSwitches = enablePaths [ ] base.options base.config;
   switchesWork = lib.all (
     path:
     let
@@ -164,13 +168,8 @@ let
     }
   ];
   valid = module: (builtins.tryEval (evaluate [ module ]).checked).success;
-  # The system settings that the Arch platform derives from a configuration.
-  settingsOf =
-    evaluated:
-    import ../lib/system-settings.nix {
-      inherit lib;
-      config = evaluated.checked;
-    };
+  # The system settings that platforms realize.
+  settingsOf = evaluated: evaluated.checked.system.settings;
   hotspotOff = evaluate [ { networking.hotspot.enable = false; } ];
   hotspotParentOff = evaluate [
     {
@@ -186,11 +185,14 @@ let
       };
     }
   ];
-  # environment.etc: the failed assertion messages, and the manifest entries.
+  # environment.etc: the failed assertion messages, sorted because shared and
+  # platform modules both own assertions, and the manifest entries.
   etcFailed =
     module:
-    map (check: check.message) (
-      lib.filter (check: !check.assertion) (evaluate [ module ]).config.assertions
+    lib.sort lib.lessThan (
+      map (check: check.message) (
+        lib.filter (check: !check.assertion) (evaluate [ module ]).config.assertions
+      )
     );
   etcFile = text: builtins.toFile "etc-entry" text;
   etcText =
@@ -574,6 +576,69 @@ assert
 assert (settingsOf hotspotOverride).hotspot.channel == 149;
 assert (settingsOf hotspotOff).hotspot == null;
 assert (settingsOf hotspotParentOff).hotspot == null;
+# The system settings' cross-field rules apply only while a setting is managed.
+assert lib.all ({ module, message }: etcFailed module == [ message ]) [
+  {
+    module.networking.hotspot.address = "192.0.2.0/24";
+    message = "hotspot requires a usable host address";
+  }
+  {
+    module.networking.hotspot.address = "192.0.2.255/24";
+    message = "hotspot requires a usable host address";
+  }
+  {
+    module.networking.hotspot.uplink = "wifi0";
+    message = "hotspot and uplink must differ";
+  }
+  {
+    module.networking.hotspot.band = "bg";
+    message = "hotspot channel does not match band";
+  }
+  {
+    module.i18n = {
+      generated = [ "en_US.UTF-8" ];
+      lang = "zh_TW.UTF-8";
+    };
+    message = "LANG must be generated";
+  }
+  {
+    module.i18n.generated = [
+      "en_US.UTF-8"
+      "en_US.UTF-8"
+    ];
+    message = "duplicate generated locales";
+  }
+  {
+    module.services.logind = {
+      powerKey = null;
+      lidSwitch = null;
+    };
+    message = "power must select an event";
+  }
+  {
+    module.networking.firewall.rules = [
+      {
+        protocol = "tcp";
+        fromPort = 22;
+        toPort = 1;
+      }
+    ];
+    message = "invalid firewall port range";
+  }
+  {
+    module.networking.firewall.rules = lib.replicate 2 {
+      protocol = "tcp";
+      fromPort = 22;
+    };
+    message = "duplicate firewall rules";
+  }
+];
+# An unmanaged hotspot is not checked.
+assert
+  etcFailed {
+    networking.networkmanager.enable = false;
+    networking.hotspot.uplink = "wifi0";
+  } == [ ];
 assert switchesWork;
 assert lib.all evaluates (outputValues (fixtures.flake [ ]));
 assert lib.all (value: !evaluates value) (

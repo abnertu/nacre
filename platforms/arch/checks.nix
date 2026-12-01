@@ -2,6 +2,7 @@
 # interface, the firewall VM test, AI tools and the arch-switch tests.
 {
   pkgs,
+  inputs,
   arch-switch,
   extensionPurgeSwitch,
   runnerManifest,
@@ -58,11 +59,11 @@ in
         touch "$out"
       '';
   system-firewall-integration = import ./system/tests/firewall-vm.nix {
-    inherit pkgs adapterPython;
+    inherit pkgs adapterPython inputs;
   };
   system-settings-interface =
     assert import ./system/tests/interface.nix {
-      inherit pkgs;
+      inherit pkgs inputs;
       inherit (pkgs) lib;
     };
     pkgs.writeText "system-settings-interface" "passed";

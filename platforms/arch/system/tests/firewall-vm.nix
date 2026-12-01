@@ -2,6 +2,7 @@
 # converges UFW and its hotspot rules against real netfilter.
 {
   pkgs,
+  inputs,
   adapterPython ? pkgs.python3,
 }:
 let
@@ -26,34 +27,50 @@ let
     Firewall(System(desired)).converge()
   '';
   ufw = import ./package.nix { inherit pkgs; };
+  fixtures = import ../../../../checks/lib.nix {
+    inherit inputs;
+    inherit (pkgs) lib;
+  };
   inherit
     (
       (import ../default.nix {
         inherit pkgs;
         inherit (pkgs) lib;
         hostName = "fixture";
-        config = import ../../../../lib/system-settings.nix {
-          inherit (pkgs) lib;
-          raw.firewall.rules = [
+        config =
+          (fixtures.evaluate [
             {
-              protocol = "tcp";
-              fromPort = 7777;
+              # Only the firewall is managed; the hotspot case adds its own manifest.
+              networking.hostname.enable = false;
+              networking.hotspot.enable = false;
+              i18n.enable = false;
+              time.enable = false;
+              console.enable = false;
+              services.timesyncd.enable = false;
+              services.journald.enable = false;
+              services.logind.enable = false;
+              services.fstrim.enable = false;
+              networking.firewall.rules = [
+                {
+                  protocol = "tcp";
+                  fromPort = 7777;
+                }
+                {
+                  protocol = "udp";
+                  fromPort = 7777;
+                }
+                {
+                  protocol = "tcp";
+                  fromPort = 47990;
+                }
+                {
+                  protocol = "udp";
+                  fromPort = 27031;
+                  toPort = 27036;
+                }
+              ];
             }
-            {
-              protocol = "udp";
-              fromPort = 7777;
-            }
-            {
-              protocol = "tcp";
-              fromPort = 47990;
-            }
-            {
-              protocol = "udp";
-              fromPort = 27031;
-              toPort = 27036;
-            }
-          ];
-        };
+          ]).checked.system.settings;
       })
     )
     manifest

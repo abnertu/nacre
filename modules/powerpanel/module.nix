@@ -17,11 +17,9 @@ in
     package = "powerpanel";
     restartTriggers = [ config.environment.etc."pwrstatd.conf".trigger ];
   };
-  config.arch = {
-    inventory.powerpanel = {
-      inherit enable;
-      aur.required = [ "powerpanel" ];
-    };
-    groups = lib.optional enable "power";
+  config.arch.inventory.powerpanel = {
+    inherit enable;
+    aur.required = [ "powerpanel" ];
   };
+  config.deployment.groups = lib.optional enable "power";
 }

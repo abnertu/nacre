@@ -175,7 +175,7 @@
         archDeployment = machinePackages.deployment;
       })
       // (import ./platforms/arch/checks.nix {
-        inherit pkgs adapterPython;
+        inherit pkgs adapterPython inputs;
         inherit (machinePackages)
           arch-switch
           llama-prepare

@@ -48,7 +48,13 @@ let
         extra
       ];
     };
-  archFor = extra: (evaluate extra).config.arch;
+  # The Arch contributions with the deployment user's feature groups.
+  archFor =
+    extra:
+    let
+      inherit (evaluate extra) config;
+    in
+    config.arch // { inherit (config.deployment) groups; };
   virtualization = raw: archFor { virtualization = raw; };
   validConfig = module: (builtins.tryEval (evaluate module).checked).success;
   validAi =

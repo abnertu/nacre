@@ -1,12 +1,11 @@
 # Shared options of every Nacre machine: host identity, native settings,
-# packages, hardware, desktop switches and login accounts. Feature options
+# packages, boot, initramfs and login accounts. Feature options
 # live in each feature's module.nix; cross-field rules live in
 # configuration-assertions.nix.
 { lib }:
 let
   inherit (lib) mkOption types;
 
-  system = import ./system-settings-options.nix { inherit lib; };
   profileRegistry = import ../profiles;
   homeModuleRegistry = import ../modules/home;
 
@@ -31,47 +30,6 @@ let
         default = entry.default or true;
       };
     }) registry;
-
-  # A native setting exposed as user options. The field types, defaults and
-  # descriptions come from system-settings-options.nix, the one owner of these
-  # types; `defaults` overrides field defaults and `enable` withdraws management.
-  systemSection =
-    {
-      setting,
-      description,
-      defaults ? { },
-    }:
-    let
-      fields = builtins.removeAttrs (setting.type.nestedTypes.elemType.getSubOptions [ ]) [
-        "_module"
-      ];
-      copied = [
-        "type"
-        "default"
-        "defaultText"
-        "description"
-        "example"
-        "apply"
-      ];
-      field =
-        name: original:
-        mkOption (
-          lib.filterAttrs (key: _: builtins.elem key copied) original
-          // lib.optionalAttrs (defaults ? ${name}) { default = defaults.${name}; }
-        );
-    in
-    mkOption {
-      type = types.submodule {
-        options = {
-          enable = lib.mkEnableOption "management of the ${description}" // {
-            default = defaults.enable or true;
-          };
-        }
-        // lib.mapAttrs field (builtins.removeAttrs fields [ "enable" ]);
-      };
-      default = { };
-      description = "Management of the ${description}.";
-    };
 
   user = types.submodule {
     options = {
@@ -160,17 +118,6 @@ in
         description = "Host identity and deployment output prefix.";
       };
     };
-    networkmanager.enable = enabledByDefault "NetworkManager";
-    # Needs a prepared NetworkManager AP, so hosts opt in.
-    hotspot = systemSection {
-      setting = system.hotspot;
-      description = "NetworkManager access point";
-      defaults.enable = false;
-    };
-    firewall = systemSection {
-      setting = system.firewall;
-      description = "UFW firewall";
-    };
   };
 
   boot = {
@@ -194,6 +141,38 @@ in
       };
       description = "Kernel parameters applied at boot and at runtime; null withdraws a default.";
     };
+    kernel.sysctlModules = mkOption {
+      type = types.attrsOf moduleName;
+      default = { };
+      example = {
+        "net.bridge.bridge-nf-call-iptables" = "br_netfilter";
+      };
+      description = "The kernel module that supplies each declared sysctl key.";
+    };
+  };
+
+  security.fileCapabilities = mkOption {
+    type = types.listOf (
+      types.submodule {
+        options = {
+          path = mkOption {
+            type = absolute;
+            description = "Absolute path of the native executable.";
+          };
+          capability = mkOption {
+            type = types.str;
+            example = "cap_sys_admin=p";
+            description = "Capability set in `setcap` syntax.";
+          };
+          package = mkOption {
+            type = packageName;
+            description = "Native package that installs the executable.";
+          };
+        };
+      }
+    );
+    default = [ ];
+    description = "File capabilities that deployment sets on native executables.";
   };
 
   packages = {
@@ -268,29 +247,15 @@ in
       type = named;
       description = "Existing administrator to deploy.";
     };
+    groups = mkOption {
+      type = types.listOf named;
+      default = [ ];
+      apply = lib.unique;
+      description = "Groups that the deployment user joins for features.";
+    };
   };
 
   hardware = {
-    cpu.microcode = mkOption {
-      type = types.nullOr (
-        types.enum [
-          "amd"
-          "intel"
-        ]
-      );
-      default = null;
-      description = "CPU vendor for the native microcode package. Null leaves microcode unmanaged.";
-    };
-    graphics = mkOption {
-      type = types.enum [
-        "amd"
-        "generic"
-      ];
-      default = "generic";
-      description = "Declared graphics hardware; amd enables the ROCm and Vulkan paths.";
-    };
-    openrazer.enable = lib.mkEnableOption "OpenRazer";
-    bluetooth.enable = enabledByDefault "Bluetooth";
     initramfs = {
       enable = enabledByDefault "managed initramfs module addition";
       modules = mkOption {
@@ -303,66 +268,6 @@ in
         description = "Expected native /boot initramfs images.";
       };
     };
-  };
-
-  i18n = systemSection {
-    setting = system.locale;
-    description = "locales and the system language";
-    defaults = {
-      generated = [ "en_US.UTF-8" ];
-      lang = "en_US.UTF-8";
-    };
-  };
-
-  time = {
-    enable = enabledByDefault "time zone management";
-    timeZone = mkOption {
-      type = system.timeZone.type.nestedTypes.elemType;
-      default = "UTC";
-      description = "Native zoneinfo name.";
-    };
-  };
-
-  console = systemSection {
-    setting = system.console;
-    description = "virtual console keymap and font";
-    defaults.keymap = "us";
-  };
-
-  services = {
-    timesyncd = systemSection {
-      setting = system.timeSync;
-      description = "systemd-timesyncd time synchronization";
-    };
-    journald = systemSection {
-      setting = system.journal;
-      description = "systemd-journald storage and retention";
-      defaults.storage = "auto";
-    };
-    logind = systemSection {
-      setting = system.power;
-      description = "systemd-logind power key and lid actions";
-      defaults = {
-        powerKey = "poweroff";
-        lidSwitch = "suspend";
-      };
-    };
-    fstrim.enable = enabledByDefault "the native no-catch-up TRIM timer";
-    powerProfilesDaemon.enable = enabledByDefault "power-profiles-daemon";
-    tailscale.enable = enabledByDefault "Tailscale";
-  };
-
-  # Off by default; the workstation role enables them.
-  programs = {
-    vesktop.enable = lib.mkEnableOption "the Vesktop Discord client";
-    vicinae.enable = lib.mkEnableOption "the Vicinae launcher";
-  };
-
-  desktop = {
-    enable = lib.mkEnableOption "the graphical home composition";
-    hyprpolkitagent.enable = enabledByDefault "the Hyprland Polkit authentication agent";
-    overview.enable = enabledByDefault "the Quickshell workspace overview";
-    tailscaleTray.enable = enabledByDefault "the Tailscale tray icon";
   };
 
   users.users = mkOption {

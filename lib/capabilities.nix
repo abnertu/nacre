@@ -1,4 +1,4 @@
-# The feature switches that homes and the Arch platform read as `capabilities`.
+# The feature switches that homes read as `capabilities`.
 { config }:
 {
   inherit (config) desktop programs;

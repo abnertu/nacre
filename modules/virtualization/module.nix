@@ -24,9 +24,8 @@ in
         pacman.required = packages.podman;
       };
     };
-    groups = lib.optional kvm "kvm";
-    sysctlModules.${bridgeSysctl} = lib.mkIf cfg.enable "br_netfilter";
   };
+  config.deployment.groups = lib.optional kvm "kvm";
   config.systemd.units."libvirtd.socket" = lib.mkIf gui { package = "libvirt"; };
   # Container and guest networking: bridges, veth pairs and forwarding.
   config.boot = lib.mkIf cfg.enable {
@@ -40,5 +39,6 @@ in
       "net.ipv6.conf.all.forwarding" = 1;
       ${bridgeSysctl} = 1;
     };
+    kernel.sysctlModules.${bridgeSysctl} = "br_netfilter";
   };
 }

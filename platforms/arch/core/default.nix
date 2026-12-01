@@ -3,18 +3,18 @@
 {
   lib,
   pkgs,
-  username,
-  deploymentUser,
-  hardware,
-  capabilities,
-  arch,
-  sysctl ? { },
-  kernelModules ? [ ],
-  grubKernelParams ? [ ],
-  nixSettings ? { },
+  # The checked configuration.
+  config,
   extensions ? [ ],
 }:
 let
+  inherit (config) arch;
+  inherit (config.deployment) username;
+  deploymentUser = config.users.users.${username};
+  inherit (config.hardware) initramfs;
+  grubKernelParams = config.boot.grub.kernelParams;
+  nixSettings = config.nix.settings;
+  sysctl = lib.filterAttrs (_: value: value != null) config.boot.kernel.sysctl;
   files = ../files;
   read = name: builtins.readFile (files + "/${name}");
   grub = import ./grub.nix {
@@ -70,7 +70,7 @@ let
   initramfsBlock = {
     path = "/etc/mkinitcpio.conf";
     name = "modules";
-    text = "MODULES+=(${lib.concatMapStrings (module: " ${module}") hardware.initramfsModules} )\n";
+    text = "MODULES+=(${lib.concatMapStrings (module: " ${module}") initramfs.modules} )\n";
     action = "initramfs";
     create = false;
   };
@@ -79,10 +79,10 @@ let
     etc = arch.etc ++ lib.optional (grubKernelParams != [ ]) grub;
     inherit repository;
     inherit (arch) units;
-    blocks = lib.optional capabilities.initramfs initramfsBlock ++ [ nixBlock ];
-    initramfsImages = lib.optionals capabilities.initramfs hardware.initramfsImages;
+    blocks = lib.optional initramfs.enable initramfsBlock ++ [ nixBlock ];
+    initramfsImages = lib.optionals initramfs.enable initramfs.images;
     groups = lib.unique (
-      arch.groups ++ deploymentUser.groups ++ lib.optional deploymentUser.admin "wheel"
+      config.deployment.groups ++ deploymentUser.groups ++ lib.optional deploymentUser.admin "wheel"
     );
     # The nix.conf block restarts nix-daemon; units restart by their triggers.
     restarts = [
@@ -92,21 +92,16 @@ let
         onlyIfActive = false;
       }
     ];
-    inherit kernelModules grubKernelParams;
+    inherit (config.boot) kernelModules;
+    inherit grubKernelParams;
     sysctl = lib.mapAttrs (_: toString) sysctl;
-    inherit (arch) sysctlModules;
-    fileCapabilities =
-      lib.optional (capabilities.desktop.enable && capabilities.programs.sunshine.enable)
-        {
-          path = "/usr/bin/sunshine";
-          capability = "cap_sys_admin=p";
-          package = "sunshine";
-        };
+    inherit (config.boot.kernel) sysctlModules;
+    inherit (config.security) fileCapabilities;
     inherit extensions;
     inherit (arch) systemUsers systemGroups;
     purge = {
       # Uninstall removes the initramfs block too, then rebuilds the images.
-      blocks = lib.optional capabilities.initramfs initramfsBlock ++ [ nixBlock ];
+      blocks = lib.optional initramfs.enable initramfsBlock ++ [ nixBlock ];
     };
   };
 in

@@ -3,22 +3,16 @@
 {
   lib,
   pkgs,
-  deploymentUser,
-  username,
-  # Merged native contributions: the evaluated configuration's `arch` option.
-  arch,
-  hardware,
-  capabilities,
+  # The checked configuration; `arch` holds the merged native contributions.
+  config,
   systemSettings,
   aiConfig ? null,
   aiArtifacts ? null,
-  sysctl ? { },
-  kernelModules ? [ ],
-  grubKernelParams ? [ ],
-  nixSettings ? { },
   adapterPython ? pkgs.python3,
 }:
 let
+  inherit (config) arch;
+  inherit (config.deployment) username;
   source =
     name:
     lib.fileset.toSource {
@@ -29,19 +23,7 @@ let
       )) (lib.fileset.maybeMissing (./. + "/${name}/tests"));
     };
   core = import ./core {
-    inherit
-      lib
-      pkgs
-      username
-      deploymentUser
-      hardware
-      capabilities
-      arch
-      sysctl
-      kernelModules
-      grubKernelParams
-      nixSettings
-      ;
+    inherit lib pkgs config;
     # What each extension ran with, so core can retire it after it goes away.
     extensions = lib.mapAttrsToList (name: extension: {
       inherit name;
@@ -60,7 +42,7 @@ let
         inherit lib pkgs;
         config = aiConfig;
         artifacts = aiArtifacts;
-        inherit (capabilities) tailscale;
+        tailscale = config.services.tailscale.enable;
       };
   # One manifest per adapter; checks validate them against the Python schemas.
   manifests = {
@@ -122,7 +104,7 @@ in
         aur
         hold
         ;
-      inherit (arch) userServices;
+      userServices = config.systemd.user.enabledUnits;
     };
     passAsFile = [ "config" ];
   }

@@ -207,6 +207,13 @@ in
       default = { };
       description = "System units by full name, such as `demo.service` or `libvirtd.socket`.";
     };
+    user.enabledUnits = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      apply = lib.unique;
+      example = [ "openrazer-daemon.service" ];
+      description = "Packaged user units to enable for the deployment user.";
+    };
   }
   // lib.mapAttrs (kind: _: typed kind) kinds;
 

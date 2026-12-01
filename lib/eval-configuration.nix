@@ -55,10 +55,7 @@ let
       inherit lib;
       raw = cfg.programs.ai;
     };
-    systemSettings = import ./system-settings.nix {
-      inherit lib;
-      config = cfg;
-    };
+    inherit (cfg.system) settings;
     powerpanel = cfg.services.powerpanel;
     users = lib.mapAttrs (_: user: builtins.removeAttrs user [ "home" ]) cfg.users.users;
   };

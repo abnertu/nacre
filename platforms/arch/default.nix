@@ -25,8 +25,6 @@ let
     })
   ) config.users.users;
   inherit (checked.deployment) username;
-  deploymentUser = checked.users.users.${username} or (throw "unknown deployment user: ${username}");
-  capabilities = import ../../lib/capabilities.nix { config = checked; };
   nacre = import ../../lib/cli/nacre { inherit lib pkgs; };
   adapterPython = inputs.nix-adapter.packages.${system}.adapterPython;
   aiConfig = import ../../modules/ai/interface.nix {
@@ -46,10 +44,7 @@ let
       gh = pkgs.gh.src;
     };
   };
-  systemSettingsConfig = import ../../lib/system-settings.nix {
-    inherit lib;
-    config = checked;
-  };
+  systemSettingsConfig = checked.system.settings;
   systemSettings = import ./system {
     inherit lib pkgs;
     config = systemSettingsConfig;
@@ -59,24 +54,11 @@ let
     inherit
       lib
       pkgs
-      username
-      deploymentUser
-      capabilities
       systemSettings
       adapterPython
       aiConfig
       ;
-    inherit (checked) arch;
-    hardware = {
-      inherit (checked.hardware) graphics;
-      openrazer = checked.hardware.openrazer.active;
-      initramfsModules = checked.hardware.initramfs.modules;
-      initramfsImages = checked.hardware.initramfs.images;
-    };
-    sysctl = lib.filterAttrs (_: value: value != null) checked.boot.kernel.sysctl;
-    inherit (checked.boot) kernelModules;
-    grubKernelParams = checked.boot.grub.kernelParams;
-    nixSettings = checked.nix.settings;
+    config = checked;
     aiArtifacts = ai.artifacts;
   };
   llama-prepare = import ../../modules/ai/package.nix {

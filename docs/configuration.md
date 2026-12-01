@@ -205,7 +205,15 @@ Nacre writes `/etc/sysusers.d/60-nix-config.conf` and runs `systemd-sysusers` on
 
 ## Machine extensions
 
-Features and machine modules contribute native resources through `arch`. A machine can add packages, group memberships and user units through `arch.pacman`, `arch.aur`, `arch.groups` and `arch.userServices`. Declare system units with [`systemd.units` and `systemd.services`](#system-units). Register privileged adapters under `arch.extensions`:
+Features and machine modules state native requirements through platform-neutral options:
+
+- `packages.extra.pacman` and `packages.extra.aur` add packages.
+- `deployment.groups` adds groups of the deployment user.
+- `systemd.user.enabledUnits` enables packaged user units for the deployment user.
+- `boot.kernel.sysctlModules` names the kernel module that supplies a sysctl key.
+- `security.fileCapabilities` sets file capabilities on native executables.
+
+Declare system units with [`systemd.units` and `systemd.services`](#system-units). Register privileged adapters under `arch.extensions`:
 
 ```nix
 { my-service }:
@@ -213,7 +221,7 @@ Features and machine modules contribute native resources through `arch`. A machi
 {
   options.services.myService.enable = lib.mkEnableOption "my service";
   config = lib.mkIf config.services.myService.enable {
-    arch.pacman = [ "podman" ];
+    packages.extra.pacman = [ "podman" ];
     arch.extensions.my-service = {
       label = "my-service";
       adapter = ./adapter.py;

@@ -6,50 +6,17 @@ let
   user = users.${deployment.username} or null;
   homes = map (value: value.homeDirectory) (builtins.attrValues users);
   etcNames = builtins.attrNames (lib.filterAttrs (_: entry: entry.enable) config.environment.etc);
-  reserved = config.arch.etcReserved;
-  isReserved =
-    name:
-    lib.any (
-      path: if lib.hasSuffix "/" path then lib.hasPrefix path name || name + "/" == path else name == path
-    ) reserved;
   badName =
     name:
     name == ""
     || lib.hasPrefix "/" name
     || lib.hasSuffix "/" name
     || lib.any (part: part == "" || part == "." || part == "..") (lib.splitString "/" name);
-  # Paths that authored units and drop-ins render to, relative to /etc.
-  unitPath =
-    name: unit:
-    if unit.overrideStrategy == "asDropin" then
-      "systemd/system/${name}.d/overrides.conf"
-    else
-      "systemd/system/${name}";
-  authoredUnits = lib.filterAttrs (_: unit: unit.enable && unit.text != null) config.systemd.units;
-  unitAssertions =
-    lib.mapAttrsToList (name: unit: {
-      assertion = !isReserved (unitPath name unit);
-      message = "systemd.units.\"${name}\" renders a path that another Nacre owner writes";
-    }) authoredUnits
-    # Only an authored unit file carries wantedBy into [Install].
-    ++ lib.mapAttrsToList (name: unit: {
-      assertion = unit.wantedBy == [ ] || (unit.text != null && unit.overrideStrategy != "asDropin");
-      message = "systemd.units.\"${name}\".wantedBy needs an authored unit; a packaged unit or drop-in keeps its own [Install]";
-    }) (lib.filterAttrs (_: unit: unit.enable) config.systemd.units)
-    ++
-      lib.mapAttrsToList
-        (name: unit: {
-          assertion = builtins.elem unit.package (
-            config.arch.pacman ++ config.arch.aur ++ config.arch.lizardbyte
-          );
-          message = "systemd.units.\"${name}\".package must be in the Arch package inventory";
-        })
-        (
-          lib.filterAttrs (
-            _: unit:
-            unit.enable && unit.text == null && unit.overrideStrategy != "asDropin" && unit.package != null
-          ) config.systemd.units
-        );
+  # Only an authored unit file carries wantedBy into [Install].
+  unitAssertions = lib.mapAttrsToList (name: unit: {
+    assertion = unit.wantedBy == [ ] || (unit.text != null && unit.overrideStrategy != "asDropin");
+    message = "systemd.units.\"${name}\".wantedBy needs an authored unit; a packaged unit or drop-in keeps its own [Install]";
+  }) (lib.filterAttrs (_: unit: unit.enable) config.systemd.units);
   unitPaths = lib.mapAttrsToList (
     name: unit:
     if unit.overrideStrategy == "asDropin" then
@@ -58,10 +25,8 @@ let
       "systemd/system/${name}"
   ) (lib.filterAttrs (_: unit: unit.enable && unit.text != null) config.systemd.units);
   inherit (builtins) storeDir;
-  underTextPath =
-    name: lib.any (path: name == path || lib.hasPrefix "${path}/" name) config.arch.textPaths;
   # A source is a Nix path to a regular file, or a string with store context;
-  # a target is an absolute native path. Neither may hide text that adapters read.
+  # a target is an absolute native path.
   kindAssertions =
     name: entry:
     let
@@ -87,19 +52,7 @@ let
         assertion = entry.mode == "0644" && entry.group == "root";
         message = "${label} is a symlink; it keeps the default mode and group";
       }
-    ]
-    ++
-      lib.optionals
-        (builtins.elem entry.kind [
-          "source"
-          "target"
-        ])
-        [
-          {
-            assertion = !underTextPath name;
-            message = "${label} is at or under a path that an adapter reads as text; declare it with text";
-          }
-        ];
+    ];
   etcAssertions = lib.concatMap (
     name:
     [
@@ -110,10 +63,6 @@ let
       {
         assertion = !badName name;
         message = "environment.etc.\"${name}\" must be a relative path without empty, . or .. components";
-      }
-      {
-        assertion = badName name || !isReserved name;
-        message = "environment.etc.\"${name}\" names a path that another Nacre owner writes";
       }
       {
         assertion = !lib.any (other: lib.hasPrefix "${name}/" other) etcNames;
@@ -150,39 +99,11 @@ let
         }
       ]) systemUsers
     );
-  inventories = builtins.attrValues config.arch.inventory;
-  requiredBy =
-    name:
-    lib.attrNames (
-      lib.filterAttrs (
-        _: inventory:
-        inventory.enable && builtins.elem name (inventory.pacman.required ++ inventory.aur.required)
-      ) config.arch.inventory
-    );
-  offered = lib.concatMap (
-    inventory: inventory.pacman.defaults ++ inventory.aur.defaults
-  ) inventories;
-  extra = config.packages.extra.pacman ++ config.packages.extra.aur;
-  excludeAssertions = lib.concatMap (name: [
-    {
-      assertion = requiredBy name == [ ];
-      message = "packages.exclude names ${name}, which ${lib.concatStringsSep ", " (requiredBy name)} requires";
-    }
-    {
-      assertion = requiredBy name != [ ] || builtins.elem name offered;
-      message = "packages.exclude names ${name}, which no Nacre inventory offers as a default";
-    }
-    {
-      assertion = !builtins.elem name extra;
-      message = "packages.exclude and packages.extra both name ${name}";
-    }
-  ]) config.packages.exclude;
 in
 {
   assertions =
     etcAssertions
     ++ unitAssertions
-    ++ excludeAssertions
     ++ [
       {
         assertion =
