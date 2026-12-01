@@ -26,7 +26,8 @@ nacre purge               # withdraw managed Arch state without home activation
 | --- | --- |
 | `build` | Build without activation, then print the deployment artifact path. |
 | `status` | Show checkout revision, last recorded switch, active home and pending markers |
-| `checkhealth` | Report revision drift, pending work and missing kernel modules. Report failed or unstarted units, uncaptured Noctalia preferences and backup files beside managed home files. Exit 1 on findings. |
+| `checkhealth` | Report revision drift, pending work and missing kernel modules. Report failed or unstarted units, uncaptured Noctalia preferences, backup files beside managed home files and packages that two managers install. Exit 1 on findings. |
+| `packages` | List each declared package with its manager and state, then unmanaged and duplicate packages. See [packages](packages.md#inspect-packages). |
 | `changes [--since TIME]` | Read package changes from the pacman log since the start of the last update, or since an explicit ISO date/time |
 | `generations` | List previous home generations |
 | `rollback [N]` | Activate a previous home again. Arch packages and native files do not change. |
@@ -184,6 +185,6 @@ nacre --dir ~/machine plan
 
 1. Restore the necessary dotfiles with `git show v0.4.0:files/home/...`.
 2. Project them through [home modules](configuration.md#users-and-homes).
-3. Declare applications that the baseline removed in `packages.extra`.
+3. Declare applications that the baseline removed with [`packages.<name>`](packages.md).
 4. Replace the old checkout with the machine flake.
 5. Run `nacre switch`.

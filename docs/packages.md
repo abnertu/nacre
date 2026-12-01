@@ -1,0 +1,112 @@
+# Packages
+
+Nacre declares each package by a logical name, such as `gh` or `ripgrep`.
+The distribution or Nix installs each package.
+The [package reference](reference/packages.md) lists each package in the catalog and the inventories.
+
+## Declare packages
+
+Declare packages under `packages` in the machine's `configuration.nix`:
+
+```nix
+packages = {
+  remmina = { };                          # add a distribution package
+  onlyoffice.arch.aur = "onlyoffice-bin"; # add an AUR package
+  yq.source = "nix";                      # add a Nix package to every home
+  ripgrep.source = "native";              # change the source of a Nix default to native
+  yt-dlp.enable = false;                  # withdraw a default package
+  ghostty.hold = true;                    # keep the installed version through upgrades
+  linux = { manage = false; hold = true; }; # hold a package that Nacre does not install
+};
+```
+
+Each entry has these fields:
+
+| Field | Default | Effect |
+| --- | --- | --- |
+| `enable` | `true` | `false` withdraws a default package. |
+| `manage` | `true` | `false` installs nothing and keeps only `hold`. |
+| `source` | The source of the inventory entry, else `native` | `native` selects the distribution. `nix` selects Home Manager. |
+| `hold` | `false` | `nacre upgrade system` keeps the installed native package at its version, as pacman's `--ignore` does. |
+| `arch` | The catalog name, else the logical name | A pacman name, or `{ aur = <name>; }`. `aur = true` selects the AUR package of the logical name. |
+| `nix` | The catalog path, else the logical name | An attribute path in nixpkgs. |
+
+A machine `arch` or `nix` field replaces the catalog mapping completely.
+
+## Sources
+
+A `native` package comes from the distribution.
+On Arch, pacman installs repository and LizardByte packages.
+yay installs AUR packages.
+
+A `nix` package comes from nixpkgs through Home Manager.
+A feature entry reaches every home, unless its inventory names a profile.
+A profile entry reaches only the homes that select the profile.
+The workstation profile also needs the desktop.
+A machine entry for a name that no enabled inventory lists reaches every home.
+
+Some packages accept only one source:
+
+- A distribution-only (`distroOnly`) package accepts only `native`. GUI applications, fonts, themes and desktop components are distribution-only.
+- A Nix-only package accepts only `nix`. No distribution package provides it, as with `nix-output-monitor`.
+
+## Required and default packages
+
+Each feature and profile lists its packages in an inventory.
+A required package is one that a Nacre unit, session, alias or configuration file starts or loads.
+A machine cannot withdraw a required package, change its source or change its platform names.
+A machine can withdraw a default package or change its source.
+
+## Limits
+
+- Nacre never removes an installed package. A withdrawn package or an old source only leaves management.
+- Only `nacre upgrade system` and `nacre install` install and upgrade native packages.
+- `hold` applies only to native packages. The flake lock pins Nix packages.
+- `hold = true` alone also installs the package. Add `manage = false` to hold a package that Nacre does not install.
+- Dependency resolution can fail when another package needs a newer version of a held package.
+- Manual pacman operations ignore `hold`.
+
+These declarations fail evaluation. The message names the package:
+
+- Withdrawing a required package, or changing its source or platform names.
+- `manage = false` without `hold`, or with source `nix`.
+- `enable = false` for a name that no inventory lists.
+- `hold = true` with source `nix`.
+- Two logical names that select the same Arch package.
+- Source `nix` for a distribution-only package, or source `native` for a Nix-only package.
+- A `nix` path that nixpkgs does not provide as a package.
+
+## Inspect packages
+
+Run `nacre packages` to list each declared package. It changes nothing.
+
+| Column | Value |
+| --- | --- |
+| `SOURCE` | `native` or `nix` |
+| `NATIVE` | The Arch package name, or `-` for a Nix-only package or Nacre's own home packages |
+| `MANAGER` | pacman, AUR, LizardByte or Nix |
+| `OWNER` | The inventories that list it, such as `desktop` or `profile-base`, or `machine` |
+| `KIND` | `required`, `default`, `machine` or `hold-only`. A held package that Nacre does not install is `hold-only`. |
+| `STATE` | For a native package: `installed` or `missing`. For a Nix package: `in this home`, `pending` or `not in this home`. |
+
+A Nix package is `pending` when this account will receive it with the next home activation.
+The state compares logical names with the active home generation, so a lock update does not change it.
+
+After the table, `nacre packages` lists two groups:
+
+- Unmanaged: explicitly installed native packages that no entry declares. A withdrawn package that stays installed and has no hold is unmanaged.
+- Duplicates: declared packages that another manager also installs explicitly.
+
+A Nix package in this home is a duplicate when pacman lists its Arch package as explicitly installed.
+An AUR entry installed from a sync repository is a duplicate too.
+A pacman entry installed as a foreign package is a duplicate too.
+
+`nacre checkhealth` reports all duplicates in one `warn` line.
+For each duplicate, the line gives the `pacman -Rns` command when no other package requires the native copy.
+Otherwise it names the packages that require the native copy.
+
+## Change Nacre's packages
+
+The header of [`modules/packages/catalog.nix`](../modules/packages/catalog.nix) tells you how to add and withdraw a package in Nacre, and how to change its default source.
+Run `just docs` after each change to the catalog or an inventory.
+The `docs-reference` check fails while the package reference is stale.

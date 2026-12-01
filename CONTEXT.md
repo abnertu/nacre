@@ -1,5 +1,7 @@
 # Composition model
 
+Nacre manages Arch Linux machines from one typed policy. NixOS support is planned. Other distributions are out of scope.
+
 Nacre evaluates machine policy into a fixed deployment with the selected Home Manager generation. Arch adapters reconcile native state first. Then that exact home activates.
 
 | Boundary | Owner | Contract |
@@ -7,13 +9,15 @@ Nacre evaluates machine policy into a fixed deployment with the selected Home Ma
 | Public policy | `lib/configuration-options.nix`, `modules/*/module.nix` | Typed options, defaults, assertions and native contributions |
 | Role | `roles/` | `minimal`, `runner` and `workstation` baselines at priority 1100 |
 | Machine | A separate flake based on `templates/machine/` | Identity, existing login accounts, hardware, features and personal home modules |
-| Platform | `platforms/arch/` | Native packages, files, system accounts and privileged adapters |
-| Home | `profiles/`, `lib/home/`, the home parts in `modules/default.nix` | Shared user packages, static configuration and user services |
+| Packages | `modules/packages/` | The `packages.<name>` option, the catalog, the inventory option and the platform-neutral resolution |
+| Package inventories | Each feature module, `profiles/*/packages.nix` | The logical names that a feature or profile lists as required or default |
+| Platform | `platforms/arch/` | Arch package names and managers, files, system accounts and privileged adapters |
+| Home | `profiles/`, `lib/home/`, the home parts in `modules/default.nix` | Nix packages from the package resolution, static configuration and user services |
 | Runtime preparation | Operator and feature preparation commands | Credentials, mutable data, native builds and model downloads |
 
 `lib/mk-flake.nix` gives each machine fixed output names, including `#deployment`, `#nacre` and `lib.configuration`. Nacre applies it to `checks/fixtures`. The fixture enables features without the data of a real machine.
 
-`lib/eval-configuration.nix` combines the explicit feature registry, each platform module and the machine modules. A platform module applies only when `deployment.platform` selects it. The result is checked only after all cross-field assertions hold. Feature modules state group memberships, units, kernel modules and file capabilities through platform-neutral options. Their package inventories stay Arch-specific under `arch.inventory`. `lib/mk-flake.nix` takes the outputs from `platforms/<deployment.platform>/default.nix`, which reads the checked configuration. Each resource has one owner.
+`lib/eval-configuration.nix` combines the explicit feature registry, each platform module and the machine modules. A platform module applies only when `deployment.platform` selects it. The result is checked only after all cross-field assertions hold. Feature modules state group memberships, units, kernel modules and file capabilities through platform-neutral options. Their package inventories name logical packages through `packageInventory`. The package feature resolves them with the machine's `packages` entries into one platform-neutral result. The Arch platform maps that result to pacman, AUR and LizardByte. `lib/mk-flake.nix` takes the outputs from `platforms/<deployment.platform>/default.nix`, which reads the checked configuration. Each resource has one owner.
 
 `modules/default.nix` is the one feature registry. An entry names its policy module, its per-account switches and its home parts. Each home part is imported always, with an account switch and the desktop, or with a profile. `lib/mk-home-configuration.nix` composes each home from the registry and `profiles/`. Home modules read the machine through `nacreConfig` and the account through `user`.
 

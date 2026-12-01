@@ -6,6 +6,8 @@ Declarative installation and deployment for Arch Linux and Hyprland workstations
 [![Release](https://img.shields.io/github/v/release/abnertu/nacre)](https://github.com/abnertu/nacre/releases/latest)
 [![Arch Linux](https://img.shields.io/badge/Arch_Linux-1793D1?logo=archlinux&logoColor=white)](https://archlinux.org/)
 
+Nacre manages Arch Linux machines from one typed policy. NixOS support is planned. Other distributions are out of scope.
+
 [Nix](https://nixos.org/) validates typed policy and builds a fixed deployment with its [Home Manager](https://github.com/nix-community/home-manager) generation. Arch adapters converge native state before that exact home activates. Keep machine policy in a separate flake that follows Nacre. Credentials and mutable application data stay outside Git and the Nix store.
 
 ![Desktop preview](docs/assets/preview.png)
@@ -46,6 +48,7 @@ nacre switch          # converge Arch and activate the built home
 nacre upgrade system  # also upgrade declared pacman and AUR packages
 nacre upgrade self    # adopt the newest Nacre, plan, then switch
 nacre checkhealth     # report drift and pending work
+nacre packages        # list packages, their managers and their state
 ```
 
 A routine `switch` installs no packages. `nacre upgrade self` follows the channel of the machine flake's `nacre` input:
@@ -86,6 +89,7 @@ The machine flake supplies identity, existing login accounts, hardware, optional
 | --- | --- |
 | [Install](docs/install.md) | Bootstrap and create a machine flake |
 | [Configuration](docs/configuration.md) | Roles, options, users and extensions |
+| [Packages](docs/packages.md) | Add, withdraw and hold packages, and change their source |
 | [Deployment](docs/deployment.md) | Commands, diagnostics, migration and recovery |
 | [System settings](docs/system-settings.md) | Native ownership and pending changes |
 | [Desktop session](docs/desktop-session.md) | Startup, themes and local development |

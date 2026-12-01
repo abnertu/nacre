@@ -40,8 +40,7 @@ A deployment has the name `<hostname>-<role>`. It is also available as `#deploym
 | Kernel modules and sysctl | `boot.kernelModules`, `boot.kernel.sysctl` |
 | Arguments for an installed GRUB menu | `boot.grub.kernelParams` |
 | Managed Nix daemon block | `nix.settings` |
-| Additional native packages | `packages.extra.pacman`, `packages.extra.aur` |
-| Held upgrades | `packages.hold` |
+| Packages, their sources and holds | `packages.<name>` |
 | Desktop and home programs | `desktop`, `programs`, `users.users.<name>.home` |
 
 Set `hardware.cpu.microcode` to `"amd"` or `"intel"` to manage the native CPU microcode package.
@@ -49,9 +48,7 @@ An existing AMD host that used the graphics setting to select microcode needs a 
 
 When you disable an Arch feature, Nacre keeps its packages, services, registrations and data. It withdraws the feature's [files under /etc](#files-under-etc). Home Manager still activates the newly declared home.
 
-`packages.exclude = [ "yt-dlp" ];` stops Nacre from installing a default package. Each feature lists required and default packages. A required package is one that a Nacre unit, session or configuration file starts or loads. Excluding a required package, a name that no feature offers as a default, or a name in `packages.extra` fails evaluation. Exclusion never removes an installed package; run `pacman -Rns` for that.
-
-`packages.hold = [ "ghostty" ];` excludes installed packages from Nacre's pacman and AUR upgrades. Missing held packages still install. Dependency resolution can fail if another package needs a newer version. Manual pacman operations ignore this declaration. Remove the hold to resume upgrades.
+Declare packages by logical name under `packages`. [Packages](packages.md) describes how to add, withdraw and hold them, and how to change their source.
 
 Features declare the kernel settings that they need. Nacre loads the declared modules before it starts system units. Bluetooth enables the `bluetooth` module. Virtualization loads `bridge`, `br_netfilter` and `veth` and enables IPv4 and IPv6 forwarding and bridge filtering. The hotspot and Tailscale enable IPv4 forwarding. A service outside Nacre that needs forwarding, such as Docker, needs its own `boot.kernel.sysctl` keys. Change the kernel settings with these options.
 
@@ -154,7 +151,7 @@ Read [GitLab Runner](gitlab-runner.md) before you declare instances under `servi
 Shared profiles provide shell, development tools, themes and default application configuration.
 
 Enable `users.users.<name>.profiles.workstation-tools.enable` for the deployment user to add GIMP, OBS Studio, Qalculate and VLC to a graphical machine.
-Use `packages.exclude` to omit an app from this profile.
+Set `packages.<name>.enable = false` to withdraw an app of this profile.
 
 Add personal settings with a machine-owned home module:
 
@@ -233,7 +230,7 @@ Nacre writes `/etc/sysusers.d/60-nix-config.conf` and runs `systemd-sysusers` on
 
 Features and machine modules state native requirements through platform-neutral options:
 
-- `packages.extra.pacman` and `packages.extra.aur` add packages.
+- `packages.<name>` adds a [package](packages.md).
 - `deployment.groups` adds groups of the deployment user.
 - `systemd.user.enabledUnits` enables packaged user units for the deployment user.
 - `boot.kernel.sysctlModules` names the kernel module that supplies a sysctl key.
@@ -247,7 +244,7 @@ Declare system units with [`systemd.units` and `systemd.services`](#system-units
 {
   options.services.myService.enable = lib.mkEnableOption "my service";
   config = lib.mkIf config.services.myService.enable {
-    packages.extra.pacman = [ "podman" ];
+    packages.podman = { };
     arch.extensions.my-service = {
       label = "my-service";
       adapter = ./adapter.py;

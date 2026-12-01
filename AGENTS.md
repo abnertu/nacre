@@ -85,7 +85,7 @@ Nacre builds typed machine policy into a fixed Arch deployment with an embedded 
 
 ## Ownership
 
-Assign one owner to each resource. Feature modules state requirements through platform-neutral options, and package inventories through `arch.inventory`. The platform consumes the merged result.
+Assign one owner to each resource. Feature modules state requirements through platform-neutral options, and package inventories through `packageInventory`. The platform consumes the merged result.
 
 - Register each feature once in `modules/default.nix`: its policy module, its per-account switches and its gated home parts.
 - Home modules read the machine through `nacreConfig` and the account through `user`.
