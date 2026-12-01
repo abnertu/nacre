@@ -12,6 +12,7 @@ from pathlib import Path
 from .common import ROOT, config_home, pending_work, query, revision
 from .generations import current_generation, link
 from .machine import Machine, record_path
+from .packages import ManifestError, State, duplicates, load_manifest
 
 # Home Manager and editors leave these beside a file that was in the way.
 BACKUP_SUFFIXES = (".bak", ".backup", ".orig", ".old")
@@ -39,6 +40,7 @@ def checkhealth(machine: Machine) -> int:
         check_idle_units,
         check_noctalia,
         check_backups,
+        check_packages,
     ]
     problems = 0
     for check in checks:
@@ -124,6 +126,35 @@ def check_backups(_: Machine) -> Finding:
         f"backups beside managed files: {' '.join(leftovers)}" if leftovers else None
     )
     return Finding("leftover", problem, "no backups beside managed files")
+
+
+def check_packages(machine: Machine) -> Finding:
+    """Whether two managers install one declared package."""
+    try:
+        rows = load_manifest(machine, capture=True)
+    except ManifestError as error:
+        return Finding("packages", f"cannot read the package manifest: {error}", "")
+    found = duplicates(rows, State.probe())
+    natives = {row["name"]: row["native"] for row in rows}
+    advice = [f"{name} ({removal(natives[name] or name)})" for name, _ in sorted(found)]
+    problem = (
+        f"installed by two managers: {'; '.join(advice)}; see nacre packages"
+        if advice
+        else None
+    )
+    return Finding("packages", problem, "no package has two managers")
+
+
+def removal(native: str) -> str:
+    """The command that removes the native copy, or the packages that need it."""
+    info = query("pacman", "-Qi", native) or ""
+    required: list[str] = []
+    for line in info.splitlines():
+        if line.startswith("Required By"):
+            required = line.split(":", 1)[1].split()
+    if not required or required == ["None"]:
+        return f"pacman -Rns {native}"
+    return f"{native} is required by {' '.join(required)}"
 
 
 def units(*selection: str) -> list[str]:

@@ -22,6 +22,7 @@ _nacre() {
     'forget:leave one drifted record unmanaged; changes no file'
     'status:checkout, last switch, home generation, pending work'
     'checkhealth:report problems that need attention; changes nothing'
+    'packages:list declared, unmanaged and duplicate packages'
     'changes:package changes since the last update'
     'generations:list home generations'
     'rollback:activate an earlier home generation'

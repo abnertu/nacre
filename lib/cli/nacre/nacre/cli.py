@@ -14,6 +14,7 @@ from .deploy import MODES, deploy, forget
 from .generations import list_generations, rollback
 from .install import Installer
 from .machine import Machine, find_flake
+from .packages import packages
 from .status import changes, status
 from .upgrade import upgrade_self
 
@@ -44,6 +45,7 @@ Deployment
 Inspection
   status                   checkout, last switch, home generation, pending work
   checkhealth              report problems that need attention; changes nothing
+  packages                 list declared, unmanaged and duplicate packages; changes nothing
   changes [--since TIME]   package changes since the last update (or TIME)
   generations              list home generations
   rollback [GENERATION]    activate an earlier home generation (Arch is not rolled back)
@@ -240,6 +242,7 @@ COMMANDS: dict[str, Callable[[Machine, list[str]], int]] = {
     "build": no_arguments(build),
     "status": no_arguments(status),
     "checkhealth": no_arguments(checkhealth),
+    "packages": no_arguments(packages),
     "changes": changes_command,
     "generations": no_arguments(lambda _: list_generations()),
     "rollback": rollback_command,

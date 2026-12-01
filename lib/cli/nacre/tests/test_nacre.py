@@ -58,6 +58,10 @@ class NacreTests(unittest.TestCase):
             '  [[ -z ${FAKE_LOCK:-} ]] || cp "$FAKE_LOCK" "$dir/flake.lock"\n'
             '  exit "${FAKE_UPDATE_STATUS:-0}"\n'
             "fi\n"
+            'if [[ " $* " == *" eval "* && -n ${FAKE_EVAL:-} ]]; then\n'
+            '  [[ -z ${FAKE_EVAL_ERROR:-} ]] || { echo "$FAKE_EVAL_ERROR" >&2; exit 1; }\n'
+            '  cat "$FAKE_EVAL"; exit 0\n'
+            "fi\n"
             '[[ -z ${NIX_STATUS:-} ]] || exit "$NIX_STATUS"\n'
             f'[[ " $* " != *" --print-out-paths "* ]] || echo {self.root / "artifact"}',
         )
@@ -206,7 +210,8 @@ class NacreTests(unittest.TestCase):
         # checkhealth reports after an update; the update's status stays the result.
         self.assertEqual(result.returncode, 3)
         self.assertRegex(result.stdout, r"(?m)^(ok|warn) +pending ")
-        self.assertEqual(self.recorded()[-1], "deploy --update --verbose")
+        deployments = [call for call in self.recorded() if call.startswith("deploy")]
+        self.assertEqual(deployments[-1], "deploy --update --verbose")
         self.assertFalse(state.exists())
 
     def test_input_overrides_reach_every_nix_call(self):
@@ -305,7 +310,11 @@ class NacreTests(unittest.TestCase):
         self.assertIn("before", result.stdout)
 
     def test_doctor_reports_what_needs_attention(self):
-        env = {"NACRE_ROOT": str(self.root)}
+        (self.root / "manifest.json").write_text("[]")
+        env = {
+            "NACRE_ROOT": str(self.root),
+            "FAKE_EVAL": str(self.root / "manifest.json"),
+        }
         bin_dir = self.root / "bin"
         self.script(bin_dir / "uname", 'echo "${KERNEL:-7.2.11-arch1-1}"')
         (self.root / "usr/lib/modules/7.2.11-arch1-1").mkdir(parents=True)
@@ -380,6 +389,188 @@ class NacreTests(unittest.TestCase):
         self.assertIn("broken.service", warnings["failed"])
         self.assertIn("watch.path", warnings["started"])
         self.assertIn("~/.config/kitty/kitty.conf.bak", warnings["leftover"])
+
+    def packages_fixture(self):
+        """A package manifest, pacman state and an active home generation."""
+        user = pwd.getpwuid(os.getuid()).pw_name
+
+        def row(name, source, native, manager, owner, kind, homes=()):
+            return {
+                "name": name,
+                "source": source,
+                "native": native,
+                "manager": manager,
+                "owner": owner,
+                "kind": kind,
+                "hold": kind == "hold-only",
+                "homes": list(homes),
+            }
+
+        manifest = [
+            row("ripgrep", "native", "ripgrep", "pacman", "machine", "machine"),
+            row("zsh", "native", "zsh", "pacman", "base", "required"),
+            row(
+                "zen-browser", "native", "zen-browser-bin", "aur", "desktop", "default"
+            ),
+            row("sunshine", "native", "sunshine", "lizardbyte", "sunshine", "required"),
+            row("linux", "native", "linux", "pacman", "machine", "hold-only"),
+            row("onlyoffice", "native", "onlyoffice-bin", "aur", "machine", "machine"),
+            row("fixture-app", "native", "fixture-app", "pacman", "machine", "machine"),
+            row("gh", "nix", "github-cli", "nix", "profile-dev", "default", [user]),
+            row("bat", "nix", "bat", "nix", "profile-base", "default", [user]),
+            row("jq", "nix", "jq", "nix", "profile-base", "default", [user]),
+            row("yq", "nix", "yq", "nix", "machine", "machine", ["someone-else"]),
+            row("nacre", "nix", None, "nix", "nacre", "required", [user]),
+        ]
+        (self.root / "manifest.json").write_text(json.dumps(manifest))
+        pacman = self.root / "pacman"
+        pacman.mkdir()
+        # -Qqe: explicit; -Qqm: foreign; -Qq: all installed.
+        explicit = [
+            "zsh",
+            "linux",
+            "sunshine",
+            "onlyoffice-bin",
+            "fixture-app",
+            "github-cli",
+            "jq",
+            "vim",
+        ]
+        (pacman / "e").write_text("\n".join(explicit) + "\n")
+        (pacman / "m").write_text("fixture-app\nzen-browser-bin\n")
+        (pacman / "all").write_text("\n".join([*explicit, "bat"]) + "\n")
+        self.script(
+            self.root / "bin/pacman",
+            f'case "$*" in\n'
+            f"  -Qqe) cat {pacman / 'e'} ;;\n"
+            f"  -Qqm) cat {pacman / 'm'} ;;\n"
+            f"  -Qq) cat {pacman / 'all'} ;;\n"
+            '  "-Qi onlyoffice-bin") echo "Required By     : fixture-suite  fixture-viewer" ;;\n'
+            '  "-Qi "*) echo "Required By     : None" ;;\n'
+            "  *) exit 1 ;;\n"
+            "esac",
+        )
+        generation = self.root / "generation-3"
+        generation.mkdir()
+        (generation / "nacre-packages.json").write_text(
+            json.dumps(["bat", "gh", "nacre"])
+        )
+        profiles = self.home / ".local/state/nix/profiles"
+        profiles.mkdir(parents=True)
+        (profiles / "home-manager-3-link").symlink_to(generation)
+        (profiles / "home-manager").symlink_to("home-manager-3-link")
+        return {"FAKE_EVAL": str(self.root / "manifest.json")}
+
+    def test_packages_lists_each_package_with_its_manager_and_state(self):
+        result = self.run_nacre("packages", **self.packages_fixture())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = {
+            line.split()[0]: line.split()
+            for line in result.stdout.split("\n\n")[0].splitlines()[1:]
+        }
+        self.assertEqual(
+            rows["ripgrep"],
+            ["ripgrep", "native", "ripgrep", "pacman", "machine", "machine", "missing"],
+        )
+        self.assertEqual(rows["zsh"][-1], "installed")
+        self.assertEqual(rows["zen-browser"][2:4], ["zen-browser-bin", "AUR"])
+        self.assertEqual(rows["sunshine"][3], "LizardByte")
+        self.assertEqual(rows["linux"][-2:], ["hold-only", "installed"])
+        self.assertEqual(
+            rows["gh"],
+            [
+                "gh",
+                "nix",
+                "github-cli",
+                "Nix",
+                "profile-dev",
+                "default",
+                "in",
+                "this",
+                "home",
+            ],
+        )
+        self.assertEqual(rows["jq"][-1], "pending")
+        self.assertEqual(rows["yq"][-4:], ["not", "in", "this", "home"])
+        self.assertEqual(rows["nacre"][1:6], ["nix", "-", "Nix", "nacre", "required"])
+        self.assertEqual(len(rows), 12)
+
+    def test_packages_reports_unmanaged_and_duplicate_packages(self):
+        result = self.run_nacre("packages", **self.packages_fixture())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        sections = {
+            block.splitlines()[0].split()[0]: block.splitlines()[1:]
+            for block in result.stdout.split("\n\n")[1:]
+        }
+        self.assertEqual([line.split()[0] for line in sections["Unmanaged"]], ["vim"])
+        self.assertEqual(
+            sorted(line.split()[0] for line in sections["Duplicates"]),
+            ["fixture-app", "gh", "onlyoffice"],
+        )
+
+    def test_packages_reads_the_fixture_manifest_and_home_generation(self):
+        # The fixture machine's real manifest and home generation.
+        manifest = os.environ["NACRE_FIXTURE_MANIFEST"]
+        generation = os.environ["NACRE_FIXTURE_GENERATION"]
+        profiles = self.home / ".local/state/nix/profiles"
+        profiles.mkdir(parents=True)
+        (profiles / "home-manager-1-link").symlink_to(generation)
+        (profiles / "home-manager").symlink_to("home-manager-1-link")
+        self.script(self.root / "bin/pacman", "exit 0")
+        result = self.run_nacre("packages", FAKE_EVAL=manifest)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = {
+            line.split()[0]: line.split()
+            for line in result.stdout.split("\n\n")[0].splitlines()[1:]
+        }
+        for name in ("nacre", "noctalia-config", "neovim", "gh"):
+            with self.subTest(name):
+                self.assertEqual(rows[name][3], "Nix")
+                self.assertEqual(rows[name][6:], ["in", "this", "home"])
+        self.assertEqual(rows["nacre"][2], "-")
+        self.assertEqual(rows["nix-output-monitor"][2], "-")
+        self.assertEqual(rows["sunshine"][3], "LizardByte")
+        self.assertEqual(rows["zsh"][-1], "missing")
+
+    def test_checkhealth_reports_duplicate_managers(self):
+        env = self.packages_fixture() | {"NACRE_ROOT": str(self.root)}
+        result = self.run_nacre("checkhealth", **env)
+        self.assertEqual(result.returncode, 1)
+        found = [
+            line
+            for line in result.stdout.splitlines()
+            if line.split()[1:2] == ["packages"]
+        ]
+        self.assertEqual(len(found), 1, result.stdout)
+        self.assertTrue(found[0].startswith("warn"))
+        self.assertIn("gh", found[0])
+        self.assertIn("pacman -Rns github-cli", found[0])
+        self.assertIn("pacman -Rns fixture-app", found[0])
+        self.assertIn("onlyoffice", found[0])
+        self.assertIn("fixture-suite fixture-viewer", found[0])
+        self.assertNotIn("pacman -Rns onlyoffice-bin", found[0])
+
+        env["FAKE_EVAL_ERROR"] = "error: fixture evaluation failure"
+        result = self.run_nacre("checkhealth", **env)
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("Traceback", result.stderr)
+        found = [
+            line
+            for line in result.stdout.splitlines()
+            if line.split()[1:2] == ["packages"]
+        ]
+        self.assertEqual(len(found), 1, result.stdout)
+        self.assertTrue(found[0].startswith("warn"))
+        self.assertIn("fixture evaluation failure", found[0])
+
+    def test_packages_reports_a_manifest_that_does_not_evaluate(self):
+        env = self.packages_fixture() | {
+            "FAKE_EVAL_ERROR": "error: fixture evaluation failure"
+        }
+        result = self.run_nacre("packages", **env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("error: fixture evaluation failure", result.stderr)
+        self.assertEqual(result.stdout, "")
 
     def prepare_install(self, wheel="alice"):
         (self.flake / "configuration.nix").write_text("# shipped example\n")

@@ -173,6 +173,10 @@
         inherit (machinePackages) arch-switch;
         inherit (machine.lib) deploymentName;
         archDeployment = machinePackages.deployment;
+        packageManifest = pkgs.writeText "package-manifest.json" (
+          builtins.toJSON machine.lib.packageManifest
+        );
+        homeGeneration = home.activationPackage;
       })
       // (import ./platforms/arch/checks.nix {
         inherit pkgs adapterPython inputs;

@@ -609,6 +609,76 @@ assert
   && (homeOf "fixture").programs.zsh.shellAliases.v == "nvim"
   && !((homeOf "second").programs.zsh.shellAliases ? v)
   && overridden == "vim";
+# lib.packageManifest: each row's kind, owner and homes, Nacre's own home
+# packages, and a withdrawn package that stays held.
+assert
+  let
+    manifest =
+      (fixtures.flake [
+        {
+          desktop.enable = false;
+          packages.yq.source = "nix";
+          packages.yt-dlp = {
+            enable = false;
+            hold = true;
+          };
+          users.users.second = fixtures.login {
+            homeDirectory = "/home/second";
+            profiles = [ "base" ];
+          };
+        }
+      ]).lib.packageManifest;
+    row = name: lib.findFirst (entry: entry.name == name) null manifest;
+  in
+  row "gh" == {
+    name = "gh";
+    source = "nix";
+    native = "github-cli";
+    manager = "nix";
+    owner = "profile-dev";
+    kind = "default";
+    hold = false;
+    homes = [ "fixture" ];
+  }
+  &&
+    row "yq" == {
+      name = "yq";
+      source = "nix";
+      native = "yq";
+      manager = "nix";
+      owner = "machine";
+      kind = "machine";
+      hold = false;
+      homes = [
+        "fixture"
+        "second"
+      ];
+    }
+  &&
+    row "nacre" == {
+      name = "nacre";
+      source = "nix";
+      native = null;
+      manager = "nix";
+      owner = "nacre";
+      kind = "required";
+      hold = false;
+      homes = [
+        "fixture"
+        "second"
+      ];
+    }
+  &&
+    row "yt-dlp" == {
+      name = "yt-dlp";
+      source = "native";
+      native = "yt-dlp";
+      manager = "pacman";
+      owner = "base";
+      kind = "hold-only";
+      hold = true;
+      homes = [ ];
+    };
 assert
   etcFailed { packages.lsd.source = "native"; } == [
     "packages.lsd.source changes the source of lsd, which profile-base requires"

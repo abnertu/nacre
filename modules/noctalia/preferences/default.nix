@@ -34,6 +34,7 @@ in
   };
   config = lib.mkIf (builtins.elem "noctalia-config" user.modules) {
     xdg.configFile."noctalia/config.toml".source = "${preferences}/config.toml";
+    nacre.packages.noctalia-config = "noctalia";
     home.packages = [
       (import ./package.nix {
         inherit pkgs adapterPython;

@@ -6,6 +6,9 @@
   arch-switch,
   archDeployment,
   deploymentName,
+  # The fixture's package manifest and home generation, for the nacre CLI.
+  packageManifest,
+  homeGeneration,
 }:
 {
   home-source-assets = import ./assets.nix { inherit pkgs; };
@@ -37,7 +40,8 @@
         ];
       }
       ''
-        python ${../lib/cli/nacre/tests/test_nacre.py} ${nacre}/bin/nacre ${../lib/cli/nacre/nacre}
+        NACRE_FIXTURE_MANIFEST=${packageManifest} NACRE_FIXTURE_GENERATION=${homeGeneration} \
+          python ${../lib/cli/nacre/tests/test_nacre.py} ${nacre}/bin/nacre ${../lib/cli/nacre/nacre}
         python ${../lib/cli/nacre/tests}/test_completions.py ${nacre}
         touch "$out"
       '';

@@ -30,6 +30,8 @@ lib.recursiveUpdate extraOutputs {
     configuration = checked;
     configurations.${config.networking.hostname.name} = checked;
     deploymentName = builtins.seq checked platform.deploymentName;
+    # Each declared package; `nacre packages` reads it.
+    inherit (platform) packageManifest;
     # Each login account as its home sees it.
     accounts = builtins.mapAttrs (
       username: _:
