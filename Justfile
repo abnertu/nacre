@@ -22,6 +22,14 @@ check-fast:
       .#checks.x86_64-linux.python-types \
       .#checks.x86_64-linux.system-settings-interface
 
+# Regenerate the references under docs/reference.
+docs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=$(nix build --no-link --print-out-paths .#docs)
+    mkdir -p docs/reference
+    install -m 644 "$out"/reference/*.md docs/reference/
+
 # Query remote Arch, LizardByte, and AUR inventories.
 check-arch:
     #!/usr/bin/env bash

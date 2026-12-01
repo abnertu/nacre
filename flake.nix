@@ -92,6 +92,18 @@
           ./checks/container/withdrawn.nix
         ];
       };
+      # Generated references; `just docs` copies them under docs/.
+      docs = pkgs.runCommand "nacre-docs" { } ''
+        mkdir -p "$out/reference"
+        cp ${
+          pkgs.writeText "packages.md" (
+            import ./modules/packages/reference.nix {
+              inherit lib;
+              inherit (configuration) config;
+            }
+          )
+        } "$out/reference/packages.md"
+      '';
       extensionPurge = mkFlake {
         modules = [
           fixture
@@ -112,7 +124,7 @@
       packages.${system} = {
         container-deployment = container.packages.${system}.deployment;
         container-withdrawn-deployment = containerWithdrawn.packages.${system}.deployment;
-        inherit nacre;
+        inherit nacre docs;
       };
       apps.${system} = {
         # `nix run github:abnertu/nacre/<tag>#nacre -- install` runs this app.
@@ -156,6 +168,14 @@
         };
         capabilities = import ./checks/capabilities.nix { inherit lib pkgs inputs; };
         source-format = import ./checks/format.nix { inherit lib pkgs; };
+        # A committed reference that differs from its generator is stale.
+        docs-reference = pkgs.runCommand "docs-reference" { } ''
+          if ! diff -ru ${./docs/reference} ${docs}/reference; then
+            echo "docs/reference is stale; run just docs" >&2
+            exit 1
+          fi
+          touch "$out"
+        '';
         source-lint = import ./checks/lint.nix { inherit lib pkgs; };
         option-descriptions = import ./checks/option-descriptions.nix {
           inherit lib pkgs;
