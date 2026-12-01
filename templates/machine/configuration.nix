@@ -4,7 +4,7 @@
 { ... }:
 {
   role = "@role@";
-@runner@
+  # @runner@
   networking.hostname.name = "@hostname@";
   time.timeZone = "@timezone@";
   i18n = {
@@ -13,7 +13,7 @@
   };
 
   deployment.username = "@username@";
-  users.users.@username@ = {
+  users.users."@username@" = {
     description = "@description@";
     homeDirectory = "/home/@username@";
     stateVersion = "26.05";
@@ -22,6 +22,7 @@
 
   hardware = {
     graphics = "@graphics@";
-@microcode@    initramfs.images = [ @images@ ];
+    # @microcode@
+    initramfs.images = [ "@images@" ];
   };
 }

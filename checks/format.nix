@@ -14,7 +14,7 @@ let
       ../checks
       ../roles
       ../scripts
-      ../templates/machine/flake.nix
+      ../templates
     ];
   };
 in

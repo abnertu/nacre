@@ -117,7 +117,7 @@ class Installer:
             self.ask()
         content = self.render()
         runner = self.capture_runner_files()
-        self.write_configuration(content.replace("@runner@", runner), url)
+        self.write_configuration(content.replace("  # @runner@", runner), url)
         if self.checkout_only:
             return 0
         return self.apply(interactive)
@@ -399,16 +399,21 @@ class Installer:
             )
         microcode = hardware.cpu_microcode(self.root)
         template = (TEMPLATES / "configuration.nix").read_text()
+        # The template keeps each placeholder in a string or a comment line,
+        # so it stays valid Nix. Replace the quoted and whole-line forms first.
         replacements = {
+            'users.users."@username@"': f"users.users.{v['user']}",
+            '"@images@"': " ".join(map(json.dumps, images)),
+            "    # @microcode@\n": (
+                f'    cpu.microcode = "{microcode}";\n' if microcode else ""
+            ),
             "@role@": v["role"],
             "@hostname@": v["hostname"],
             "@timezone@": v["timezone"],
             "@locale@": v["locale"],
             "@description@": description,
             "@graphics@": "amd" if hardware.amd_graphics(self.root) else "generic",
-            "@microcode@": f'    cpu.microcode = "{microcode}";\n' if microcode else "",
             "@username@": v["user"],
-            "@images@": " ".join(map(json.dumps, images)),
         }
         for placeholder, value in replacements.items():
             template = template.replace(placeholder, value)

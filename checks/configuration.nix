@@ -57,14 +57,14 @@ let
         builtins.replaceStrings
           [
             "@role@"
-            "@runner@"
+            "  # @runner@"
             "@hostname@"
             "@timezone@"
             "@locale@"
             "@username@"
             "@description@"
             "@graphics@"
-            "@microcode@"
+            "    # @microcode@\n"
             "@images@"
           ]
           [
@@ -77,7 +77,7 @@ let
             "Alice"
             "generic"
             ""
-            ''"/boot/initramfs-linux.img"''
+            "/boot/initramfs-linux.img"
           ]
           (builtins.readFile ../templates/machine/configuration.nix)
       ))
