@@ -5,16 +5,12 @@ rec {
   evaluate =
     extra:
     import ../lib/eval-configuration.nix {
-      inherit lib;
+      inherit lib inputs;
       modules = modules extra;
     };
-  deploy =
-    extra:
-    import ../lib/mk-deployment.nix {
-      inherit inputs;
-      modules = modules extra;
-    };
-  home = extra: username: (deploy extra).homes."${username}@fixture";
+  # The machine flake outputs of the fixture with extra modules.
+  flake = extra: (import ../lib/mk-flake.nix { inherit inputs; }) { modules = modules extra; };
+  home = extra: username: (flake extra).homeConfigurations."${username}@fixture";
   # A second login account with only the named profiles and home modules.
   login =
     {

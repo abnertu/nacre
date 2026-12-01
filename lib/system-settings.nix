@@ -1,14 +1,36 @@
-# Evaluate raw native settings against system-settings-options.nix.
+# Evaluate raw native settings against system-settings-options.nix. A
+# configuration supplies them from its managed settings.
 {
   lib,
-  raw ? { },
+  config ? null,
+  raw ? null,
 }:
 let
+  setting = value: if value.enable then builtins.removeAttrs value [ "enable" ] else null;
+  fromConfiguration = cfg: {
+    hostname.enable = cfg.networking.hostname.enable;
+    firewall = setting cfg.networking.firewall;
+    hotspot = if cfg.networking.networkmanager.enable then setting cfg.networking.hotspot else null;
+    locale = setting cfg.i18n;
+    timeZone = if cfg.time.enable then cfg.time.timeZone else null;
+    console = setting cfg.console;
+    timeSync = setting cfg.services.timesyncd;
+    journal = setting cfg.services.journald;
+    power = setting cfg.services.logind;
+    trim = if cfg.services.fstrim.enable then { enable = true; } else null;
+  };
   result =
     (lib.evalModules {
       modules = [
         { options = import ./system-settings-options.nix { inherit lib; }; }
-        raw
+        (
+          if raw != null then
+            raw
+          else if config != null then
+            fromConfiguration config
+          else
+            { }
+        )
       ];
     }).config;
   hotspotAddressValid =

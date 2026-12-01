@@ -35,7 +35,7 @@ let
   disabled = evaluate [ disabledModule ];
   packages = disabled.config.arch;
   # Every optional capability off still builds a deployment and a minimal home.
-  minimal = fixtures.deploy [
+  minimal = fixtures.flake [
     disabledModule
     (
       { lib, ... }:
@@ -50,8 +50,7 @@ let
   ];
   home = fixtures.home [ disabledModule ] "fixture";
   # What `nacre install` writes for a new machine, without this host's defaults.
-  freshInstall = import ../lib/mk-deployment.nix {
-    inherit inputs;
+  freshInstall = (import ../lib/mk-flake.nix { inherit inputs; }) {
     modules = [
       (builtins.toFile "configuration.nix" (
         builtins.replaceStrings
@@ -84,7 +83,7 @@ let
     ];
   };
   # The minimal role alone drops the graphical session; host defaults beat roles.
-  minimalRole = fixtures.deploy [ { role = "minimal"; } ];
+  minimalRole = fixtures.flake [ { role = "minimal"; } ];
   roleBelowHost = evaluate [ { desktop.enable = lib.mkDefault false; } ];
   overrideModule =
     { lib, ... }:
@@ -99,10 +98,11 @@ let
     };
   override = evaluate [ overrideModule ];
   headlessHome = fixtures.home [ { desktop.enable = false; } ] "fixture";
-  overriddenHome = (fixtures.deploy [ overrideModule ]).homes."fixture@overridden";
+  overriddenHome = (fixtures.flake [ overrideModule ]).homeConfigurations."fixture@overridden";
   enablePaths =
     path: value:
-    if builtins.isAttrs value then
+    # A derived package, such as the configured runnerctl, holds no switch.
+    if builtins.isAttrs value && !lib.isDerivation value then
       lib.concatLists (
         lib.mapAttrsToList (
           name: child:
@@ -139,7 +139,7 @@ let
     in
     lib.getAttrFromPath path base.config
     && !(lib.getAttrFromPath path result.config)
-    && builtins.deepSeq result.host true
+    && builtins.seq result.checked true
   ) allSwitches;
   merged = evaluate [
     {
@@ -163,7 +163,14 @@ let
       ];
     }
   ];
-  valid = module: (builtins.tryEval (builtins.deepSeq (evaluate [ module ]).host true)).success;
+  valid = module: (builtins.tryEval (evaluate [ module ]).checked).success;
+  # The system settings that the Arch platform derives from a configuration.
+  settingsOf =
+    evaluated:
+    import ../lib/system-settings.nix {
+      inherit lib;
+      config = evaluated.checked;
+    };
   hotspotOff = evaluate [ { networking.hotspot.enable = false; } ];
   hotspotParentOff = evaluate [
     {
@@ -199,12 +206,27 @@ let
   kernelOf =
     extra:
     let
-      inherit (evaluate [ (disabledModule // extra) ]) host;
+      inherit (evaluate [ (disabledModule // extra) ]) checked;
+      sysctl = lib.filterAttrs (_: value: value != null) checked.boot.kernel.sysctl;
     in
     {
-      keys = lib.filter (key: builtins.elem key forwarding) (builtins.attrNames host.sysctl);
-      modules = host.kernelModules;
+      keys = lib.filter (key: builtins.elem key forwarding) (builtins.attrNames sysctl);
+      modules = checked.boot.kernelModules;
     };
+  # Each output value of a machine fails when one assertion fails.
+  outputValues =
+    machine:
+    lib.mapAttrsToList (_: package: package.drvPath) machine.packages.x86_64-linux
+    ++ lib.mapAttrsToList (_: app: app.program) machine.apps.x86_64-linux
+    ++ lib.mapAttrsToList (_: home: home.activationPackage.drvPath) machine.homeConfigurations
+    ++ [
+      machine.lib.deploymentName
+      (builtins.seq machine.lib.configuration true)
+    ]
+    ++ map (configuration: builtins.seq configuration true) (
+      builtins.attrValues machine.lib.configurations
+    );
+  evaluates = value: (builtins.tryEval (builtins.deepSeq value true)).success;
   # A machine home module overrides the defaults of Nacre's home modules.
   homeWith = config: (fixtures.home [ { users.users.fixture.home = config; } ] "fixture").config;
   plainAndDefault =
@@ -549,24 +571,30 @@ assert
   etcFailed { systemd.services.llama-swap.serviceConfig.ExecStart = "/usr/bin/true"; } == [
     "systemd.units.\"llama-swap.service\" renders a path that another Nacre owner writes"
   ];
-assert hotspotOverride.host.systemSettings.hotspot.channel == 149;
-assert hotspotOff.host.systemSettings.hotspot == null;
-assert hotspotParentOff.host.systemSettings.hotspot == null;
+assert (settingsOf hotspotOverride).hotspot.channel == 149;
+assert (settingsOf hotspotOff).hotspot == null;
+assert (settingsOf hotspotParentOff).hotspot == null;
 assert switchesWork;
-assert minimalRole.deploymentName == "fixture-minimal";
-assert !minimalRole.configuration.config.desktop.enable;
-assert !(minimalRole.homes."fixture@fixture".config.home.file ? ".zprofile");
+assert lib.all evaluates (outputValues (fixtures.flake [ ]));
+assert lib.all (value: !evaluates value) (
+  outputValues (fixtures.flake [ { packages.exclude = [ "not-a-package" ]; } ])
+);
+assert minimalRole.lib.deploymentName == "fixture-minimal";
+assert !minimalRole.lib.configuration.desktop.enable;
+assert !(minimalRole.homeConfigurations."fixture@fixture".config.home.file ? ".zprofile");
 assert !roleBelowHost.config.desktop.enable;
-assert builtins.length merged.host.systemSettings.firewall.rules == 2;
-assert override.host.name == "overridden" && override.host.systemSettings.timeZone == "UTC";
-assert override.host.systemSettings.firewall.rules == [ ];
-assert !disabled.host.powerpanel.enable;
+assert builtins.length (settingsOf merged).firewall.rules == 2;
+assert
+  override.checked.networking.hostname.name == "overridden"
+  && (settingsOf override).timeZone == "UTC";
+assert (settingsOf override).firewall.rules == [ ];
+assert !disabled.checked.services.powerpanel.enable;
 assert !overriddenHome.config.programs.git.enable;
 assert builtins.elem pkgs.hello overriddenHome.config.home.packages;
 assert headlessHome.config.systemd.user.services == { };
 assert !(headlessHome.config.home.file ? ".zprofile");
 assert !(headlessHome.config.xdg.configFile ? "noctalia/storage.toml");
-assert lib.all (name: disabled.host.systemSettings.${name} == null) [
+assert lib.all (name: (settingsOf disabled).${name} == null) [
   "firewall"
   "locale"
   "timeZone"
@@ -645,15 +673,15 @@ assert lib.all (module: !(valid module)) [
 pkgs.linkFarm "configuration-fixtures" [
   {
     name = "minimal";
-    path = minimal.deployment;
+    path = minimal.packages.x86_64-linux.deployment;
   }
   {
     name = "minimal-role-home";
-    path = minimalRole.homes."fixture@fixture".activationPackage;
+    path = minimalRole.homeConfigurations."fixture@fixture".activationPackage;
   }
   {
     name = "fresh-install";
-    path = freshInstall.deployment;
+    path = freshInstall.packages.x86_64-linux.deployment;
   }
   {
     name = "headless-home";

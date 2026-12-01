@@ -89,7 +89,9 @@ Assign one owner to each resource. Feature modules contribute native resources t
 
 - Put shared options in `lib/configuration-options.nix`. Put feature options in the feature's `module.nix`.
 - Express single-value rules as option types.
-- Express cross-field rules as entries in `lib/configuration-assertions.nix`. For derived values, use a feature `interface.nix`.
+- Express cross-field rules as entries in `lib/configuration-assertions.nix`.
+- Declare each derived value as a read-only internal option in the feature module that owns it. Homes and platforms read it from the configuration.
+- Use a feature `interface.nix` only when the feature needs a separate validation evaluation, as AI does.
 - Use `lib.mkDefault` for baselines. Ordinary user definitions override them. Never use import order for precedence.
 - Keep registries explicit. Package and service inventories live in their owning Nix source.
 - Declare each Arch adapter manifest as a `TypedDict` in `schema.py` or in the single-file adapter.

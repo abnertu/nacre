@@ -2,20 +2,35 @@
 # modules, AI home files and the account's own modules.
 { inputs }:
 {
-  system,
-  hostName,
-  platform,
-  hardware,
-  capabilities,
+  # The checked configuration.
+  config,
   username,
-  user,
-  ai ? {
-    enable = false;
-  },
   # Packages every home on this host receives, such as the operator command.
   packages ? [ ],
 }:
 let
+  inherit (inputs.nixpkgs) lib;
+  system = config.nixpkgs.hostPlatform;
+  hostName = config.networking.hostname.name;
+  inherit (config.deployment) platform;
+  capabilities = import ./capabilities.nix { inherit config; };
+  hardware = {
+    inherit (config.hardware) graphics;
+    openrazer = config.hardware.openrazer.active;
+    initramfsModules = config.hardware.initramfs.modules;
+    initramfsImages = config.hardware.initramfs.images;
+  };
+  ai = import ../modules/ai/interface.nix {
+    inherit lib;
+    raw = config.programs.ai;
+  };
+  selected = values: builtins.attrNames (lib.filterAttrs (_: value: value.enable) values);
+  account = config.users.users.${username};
+  user = (builtins.removeAttrs account [ "home" ]) // {
+    profiles = selected account.profiles;
+    modules = lib.optionals config.desktop.enable (selected account.modules);
+    homeConfig = account.home;
+  };
   pkgs = import inputs.nixpkgs {
     inherit system;
     config.allowUnfree = true;
@@ -39,7 +54,7 @@ let
     };
   };
 in
-assert inputs.nixpkgs.lib.assertMsg (platform == "arch") "unsupported platform: ${platform}";
+assert lib.assertMsg (platform == "arch") "unsupported platform: ${platform}";
 inputs.home-manager.lib.homeManagerConfiguration {
   inherit pkgs;
 
@@ -68,7 +83,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
   ]
   ++ [
     (import ../modules/ai {
-      lib = inputs.nixpkgs.lib;
+      inherit lib;
       config = ai;
       skillSources = {
         inherit (inputs)

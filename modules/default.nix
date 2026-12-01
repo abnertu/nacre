@@ -4,6 +4,7 @@
   ./ai/module.nix
   ./gitlab-runner/module.nix
   ./noctalia/module.nix
+  ./openrazer/module.nix
   ./powerpanel/module.nix
   ./sunshine/module.nix
   ./virtualization/module.nix

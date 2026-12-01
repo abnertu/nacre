@@ -19,6 +19,8 @@ nix eval .#lib.configuration.networking.hostname.name
 nix eval --json .#lib.configuration.networking.firewall
 ```
 
+`lib.configuration` fails on an invalid configuration, as each build does. The error lists each failed assertion.
+
 ## Roles
 
 `minimal` supplies the core system, shell and development tools. `workstation`, the default, adds Hyprland, Sunshine, Vesktop and Vicinae. Role baselines yield to machine defaults and ordinary overrides.

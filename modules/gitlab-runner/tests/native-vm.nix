@@ -20,21 +20,25 @@ let
             stream.write(str(command) + "\n")
     os.execv("${lib.getExe' controller "runnerctl"}", ["runnerctl", *sys.argv[1:]])
   '';
-  deployment = import ../../../lib/mk-deployment.nix {
-    inputs = inputs // {
-      gitlab-runner.packages.x86_64-linux.runnerctl = audited;
-    };
-    modules = [
-      ../../../checks/fixtures/configuration.nix
+  machine =
+    (import ../../../lib/mk-flake.nix {
+      inputs = inputs // {
+        gitlab-runner.packages.x86_64-linux.runnerctl = audited;
+      };
+    })
       {
-        role = "runner";
-        services.gitlabRunner.configFiles = [
-          ../../../checks/fixtures/runner-native/frontend.toml
-          ../../../checks/fixtures/runner-native/dotnet.toml
+        modules = [
+          ../../../checks/fixtures/configuration.nix
+          {
+            role = "runner";
+            services.gitlabRunner.configFiles = [
+              ../../../checks/fixtures/runner-native/frontend.toml
+              ../../../checks/fixtures/runner-native/dotnet.toml
+            ];
+          }
         ];
-      }
-    ];
-  };
+      };
+  deployment = machine.packages.x86_64-linux;
   fixture = pkgs.writeScriptBin "native-fixture" ''
     #!${pkgs.python3}/bin/python3
     import sys

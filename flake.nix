@@ -50,18 +50,23 @@
     inputs:
     let
       mkFlake = import ./lib/mk-flake.nix { inherit inputs; };
-      mkDeployment = import ./lib/mk-deployment.nix;
+      inherit (inputs.nixpkgs) lib;
+      system = "x86_64-linux";
+      pkgs = inputs.nixpkgs.legacyPackages.${system};
+      nixAdapter = inputs.nix-adapter.packages.${system}.nix-adapter;
+      adapterPython = inputs.nix-adapter.packages.${system}.adapterPython;
       # Checks and the container test use the fixture machine, which enables
       # every feature, so they never depend on any real machine's configuration.
       fixture = ./checks/fixtures/configuration.nix;
       # The fixture also supplies this flake's machine outputs (#nacre,
       # #deployment): the shape every machine flake has, and what CI builds.
       machine = mkFlake { modules = [ fixture ]; };
-      d = mkDeployment {
-        inherit inputs;
+      machinePackages = machine.packages.${system};
+      home = machine.homeConfigurations."fixture@fixture";
+      configuration = import ./lib/eval-configuration.nix {
+        inherit lib inputs;
         modules = [ fixture ];
       };
-      inherit (d) lib pkgs system;
       # Nacre's own nacre embeds its source revision, so install can tell a
       # release build; machine flakes keep the revision-free home package.
       nacre = import ./lib/cli/nacre {
@@ -69,28 +74,25 @@
         revision = inputs.self.rev or "";
       };
       runnerFixture = import ./modules/gitlab-runner/tests/integration.nix {
-        inherit inputs pkgs;
-        inherit (d) adapterPython;
+        inherit inputs pkgs adapterPython;
       };
       # Disables hardware and kernel features a rootless container cannot provide.
-      container = mkDeployment {
-        inherit inputs;
+      container = mkFlake {
         modules = [
           fixture
           ./checks/container/configuration.nix
         ];
       };
+      containerConfiguration = container.lib.configuration;
       # The container configuration with some declarations withdrawn.
-      containerWithdrawn = mkDeployment {
-        inherit inputs;
+      containerWithdrawn = mkFlake {
         modules = [
           fixture
           ./checks/container/configuration.nix
           ./checks/container/withdrawn.nix
         ];
       };
-      extensionPurge = mkDeployment {
-        inherit inputs;
+      extensionPurge = mkFlake {
         modules = [
           fixture
           { arch.extensions.fixture.purge = true; }
@@ -100,16 +102,16 @@
     lib.recursiveUpdate machine {
       lib = {
         inherit mkFlake;
-        container = {
-          username = container.host.deployment.username;
-          hostname = container.host.name;
-          inherit (container.deploymentUser) homeDirectory;
+        container = rec {
+          inherit (containerConfiguration.deployment) username;
+          hostname = containerConfiguration.networking.hostname.name;
+          inherit (containerConfiguration.users.users.${username}) homeDirectory;
         };
       };
 
       packages.${system} = {
-        container-deployment = container.deployment;
-        container-withdrawn-deployment = containerWithdrawn.deployment;
+        container-deployment = container.packages.${system}.deployment;
+        container-withdrawn-deployment = containerWithdrawn.packages.${system}.deployment;
         inherit nacre;
       };
       apps.${system} = {
@@ -131,7 +133,7 @@
           (pkgs.python3.withPackages (pythonPackages: [
             pythonPackages.jinja2
             pythonPackages.rich
-            d.nixAdapter
+            nixAdapter
           ]))
           pkgs.pyright
           pkgs.ruff
@@ -157,35 +159,38 @@
         source-lint = import ./checks/lint.nix { inherit lib pkgs; };
         option-descriptions = import ./checks/option-descriptions.nix {
           inherit lib pkgs;
-          nacreOptions = d.configuration.options;
-          homeOptions = d.homes.${d.homeConfigurationName}.options;
+          nacreOptions = configuration.options;
+          homeOptions = home.options;
         };
         python-types = import ./checks/python-types.nix {
           inherit lib pkgs;
-          inherit (d) nixAdapter;
+          inherit nixAdapter;
         };
-        arch-home = d.homes.${d.homeConfigurationName}.activationPackage;
+        arch-home = home.activationPackage;
       }
       // (import ./checks {
         inherit lib pkgs;
-        inherit (d) arch-switch deploymentName;
-        archDeployment = d.deployment;
+        inherit (machinePackages) arch-switch;
+        inherit (machine.lib) deploymentName;
+        archDeployment = machinePackages.deployment;
       })
       // (import ./platforms/arch/checks.nix {
-        inherit pkgs;
-        inherit (d)
+        inherit pkgs adapterPython;
+        inherit (machinePackages)
           arch-switch
           llama-prepare
           hotspot-prepare
-          adapterPython
           ;
-        extensionPurgeSwitch = extensionPurge.arch-switch;
+        extensionPurgeSwitch = extensionPurge.packages.${system}.arch-switch;
         runnerManifest = runnerFixture.enabled.packages.${system}.arch-switch.manifests.gitlab-runner;
       })
       // (import ./modules/home/checks.nix {
-        inherit pkgs inputs;
-        inherit (d) adapterPython;
-        home = d.homes.${d.homeConfigurationName};
+        inherit
+          pkgs
+          inputs
+          adapterPython
+          home
+          ;
       });
 
       formatter.${system} = pkgs.nixfmt;

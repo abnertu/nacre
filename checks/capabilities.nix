@@ -42,7 +42,7 @@ let
   evaluate =
     extra:
     import ../lib/eval-configuration.nix {
-      inherit lib;
+      inherit lib inputs;
       modules = [
         ./fixtures/configuration.nix
         extra
@@ -50,7 +50,7 @@ let
     };
   archFor = extra: (evaluate extra).config.arch;
   virtualization = raw: archFor { virtualization = raw; };
-  validConfig = module: (builtins.tryEval (builtins.deepSeq (evaluate module).host true)).success;
+  validConfig = module: (builtins.tryEval (evaluate module).checked).success;
   validAi =
     raw:
     (builtins.tryEval (

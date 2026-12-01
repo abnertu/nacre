@@ -1,12 +1,16 @@
-# Evaluate machine modules against the shared options and assertions, and
-# derive the host description that deployment reads.
+# Evaluate machine modules against the shared options and assertions.
+# `config` is unchecked: message tests read its assertions. `checked` is the
+# same configuration once every assertion holds and every value that
+# deployment serializes is forced, so each output that reads it fails alike.
 {
   lib,
+  inputs,
   modules,
 }:
 let
   evaluated = lib.evalModules {
     class = "nixConfig";
+    specialArgs = { inherit inputs; };
     modules = [
       { options = import ./configuration-options.nix { inherit lib; }; }
       ./environment-options.nix
@@ -14,89 +18,56 @@ let
       ./configuration-assertions.nix
       ../roles
       ../platforms/arch/module.nix
-      {
-        # Throughput defaults; features add the keys they need. Override individual keys.
-        boot.kernel.sysctl = lib.mapAttrs (_: lib.mkDefault) {
-          "net.core.default_qdisc" = "fq";
-          "net.ipv4.tcp_congestion_control" = "bbr";
-        };
-      }
+      (
+        { config, ... }:
+        {
+          # Lazy, as in NixOS: only a value that builds something reads it.
+          _module.args.pkgs = inputs.nixpkgs.legacyPackages.${config.nixpkgs.hostPlatform};
+          # Throughput defaults; features add the keys they need. Override individual keys.
+          boot.kernel.sysctl = lib.mapAttrs (_: lib.mkDefault) {
+            "net.core.default_qdisc" = "fq";
+            "net.ipv4.tcp_congestion_control" = "bbr";
+          };
+        }
+      )
     ]
     ++ import ../modules
     ++ modules;
   };
   cfg = evaluated.config;
   failed = map (check: check.message) (lib.filter (check: !check.assertion) cfg.assertions);
-  selected = values: builtins.attrNames (lib.filterAttrs (_: value: value.enable) values);
-  setting = value: if value.enable then builtins.removeAttrs value [ "enable" ] else null;
-  host = {
-    name = cfg.networking.hostname.name;
-    inherit (cfg) role;
-    system = cfg.nixpkgs.hostPlatform;
-    platform = cfg.deployment.platform;
-    deployment = builtins.removeAttrs cfg.deployment [ "platform" ];
-    hardware = {
-      graphics = cfg.hardware.graphics;
-      openrazer = cfg.hardware.openrazer.enable && cfg.desktop.enable;
-      initramfsModules = cfg.hardware.initramfs.modules;
-      initramfsImages = cfg.hardware.initramfs.images;
-    };
-    sysctl = lib.filterAttrs (_: value: value != null) cfg.boot.kernel.sysctl;
+  # Home Manager modules can contain recursive package sets. Their own
+  # evaluator checks those definitions; force everything else deployment reads.
+  serialized = {
+    inherit (cfg)
+      role
+      deployment
+      virtualization
+      arch
+      ;
+    inherit (cfg.networking.hostname) name;
+    inherit (cfg.hardware) graphics openrazer initramfs;
+    inherit (cfg.boot) kernelModules;
+    sysctl = cfg.boot.kernel.sysctl;
     grubKernelParams = cfg.boot.grub.kernelParams;
-    kernelModules = cfg.boot.kernelModules;
     nixSettings = cfg.nix.settings;
-    # Feature interfaces add cross-field validation and derived values.
     ai = import ../modules/ai/interface.nix {
       inherit lib;
       raw = cfg.programs.ai;
     };
-    inherit (cfg) virtualization;
     systemSettings = import ./system-settings.nix {
       inherit lib;
-      raw = {
-        hostname.enable = cfg.networking.hostname.enable;
-        firewall = setting cfg.networking.firewall;
-        hotspot = if cfg.networking.networkmanager.enable then setting cfg.networking.hotspot else null;
-        locale = setting cfg.i18n;
-        timeZone = if cfg.time.enable then cfg.time.timeZone else null;
-        console = setting cfg.console;
-        timeSync = setting cfg.services.timesyncd;
-        journal = setting cfg.services.journald;
-        power = setting cfg.services.logind;
-        trim = if cfg.services.fstrim.enable then { enable = true; } else null;
-      };
+      config = cfg;
     };
     powerpanel = cfg.services.powerpanel;
-    inherit (cfg) arch;
-    users = lib.mapAttrs (
-      _: user:
-      (builtins.removeAttrs user [ "home" ])
-      // {
-        profiles = selected user.profiles;
-        modules = lib.optionals cfg.desktop.enable (selected user.modules);
-        homeConfig = user.home;
-      }
-    ) cfg.users.users;
-  };
-  capabilities = {
-    inherit (cfg) desktop programs;
-    networking = cfg.networking.networkmanager.enable;
-    bluetooth = cfg.hardware.bluetooth.enable;
-    power = cfg.services.powerProfilesDaemon.enable;
-    tailscale = cfg.services.tailscale.enable;
-    initramfs = cfg.hardware.initramfs.enable;
+    users = lib.mapAttrs (_: user: builtins.removeAttrs user [ "home" ]) cfg.users.users;
   };
 in
 {
   inherit (evaluated) options config;
-  inherit capabilities;
-  # Home Manager modules can contain recursive package sets. Their own evaluator
-  # checks those definitions; force only the serializable Host interface here.
-  host =
+  checked =
     if failed != [ ] then
       throw ("invalid configuration:\n" + lib.concatMapStrings (message: "- ${message}\n") failed)
     else
-      builtins.deepSeq (
-        host // { users = lib.mapAttrs (_: user: builtins.removeAttrs user [ "homeConfig" ]) host.users; }
-      ) host;
+      builtins.deepSeq serialized cfg;
 }
