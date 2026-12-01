@@ -14,26 +14,6 @@ in
 
   home.sessionPath = [ "$HOME/.local/bin" ];
 
-  home.packages = with pkgs; [
-    bat
-    bc
-    btop
-    chafa
-    curl
-    fastfetch
-    fd
-    gum
-    jq
-    just
-    lsd
-    p7zip
-    ripgrep
-    rsync
-    tldr
-    unzip
-    wget
-  ];
-
   # Apply defaults to individual options: submodules and initialization fragments
   # must still merge with Home Manager's generated definitions.
   programs = {
@@ -73,7 +53,6 @@ in
         la = baseline "lsd -a";
         ll = baseline "lsd -al";
         lt = baseline "lsd --tree";
-        v = baseline "nvim";
       };
       oh-my-zsh = {
         enable = baseline true;

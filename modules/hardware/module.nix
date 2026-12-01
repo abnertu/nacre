@@ -25,18 +25,25 @@ in
       description = "Declared graphics hardware; amd enables the ROCm and Vulkan paths.";
     };
   };
-  config.arch.inventory = {
-    cpu-microcode = {
-      enable = microcode != null;
-      pacman.required = lib.optional (microcode != null) "${microcode}-ucode";
+  # Package inventory of logical names. modules/packages/catalog.nix maps them
+  # and tells you how to change them. `required` lists the packages that a Nacre
+  # unit, session, alias or configuration file starts or loads.
+  config.packageInventory = {
+    cpu-microcode-amd = {
+      enable = microcode == "amd";
+      required = [ "amd-ucode" ];
+    };
+    cpu-microcode-intel = {
+      enable = microcode == "intel";
+      required = [ "intel-ucode" ];
     };
     amd-graphics = {
       enable = config.hardware.graphics == "amd";
-      pacman.required = [
+      required = [
         "lib32-vulkan-radeon"
         "vulkan-radeon"
       ];
-      pacman.defaults = [ "amdgpu_top" ];
+      defaults = [ "amdgpu_top" ];
     };
   };
 }

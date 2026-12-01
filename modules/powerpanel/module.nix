@@ -17,9 +17,12 @@ in
     package = "powerpanel";
     restartTriggers = [ config.environment.etc."pwrstatd.conf".trigger ];
   };
-  config.arch.inventory.powerpanel = {
+  # Package inventory of logical names. modules/packages/catalog.nix maps them
+  # and tells you how to change them. `required` lists the packages that a Nacre
+  # unit, session, alias or configuration file starts or loads.
+  config.packageInventory.powerpanel = {
     inherit enable;
-    aur.required = [ "powerpanel" ];
+    required = [ "powerpanel" ];
   };
   config.deployment.groups = lib.optional enable "power";
 }

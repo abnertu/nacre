@@ -23,30 +23,41 @@ in
         "-/sbin/agetty --autologin ${config.deployment.username} --noclear %I $TERM"
       ];
     };
-    arch.inventory = {
+    # Package inventory of logical names. modules/packages/catalog.nix maps them
+    # and tells you how to change them. `required` lists the packages that a Nacre
+    # unit, session, alias or configuration file starts or loads.
+    packageInventory = {
       desktop = {
         enable = desktop;
-        # The session, its portals, input method, terminal and themes engines.
-        pacman.required = [
+        # The session, its portals, input method, terminal, theme engines and themes,
+        # and the tools that the bundled Hyprland bindings start.
+        required = [
           "fcitx5"
           "fcitx5-chewing"
           "fcitx5-gtk"
           "fcitx5-qt"
           "ghostty"
+          "grim"
           "hyprland"
           "hyprpolkitagent"
+          "libnotify"
           "pipewire"
           "pipewire-pulse"
           "qt5ct"
           "qt6-5compat"
           "qt6ct"
           "quickshell"
+          "slurp"
+          "swappy"
+          "thunar"
           "uwsm"
           "wireplumber"
+          "wl-clipboard"
           "xdg-desktop-portal-gtk"
           "xdg-desktop-portal-hyprland"
+          "yad"
         ];
-        pacman.defaults = [
+        defaults = [
           "adobe-source-code-pro-fonts"
           "adw-gtk-theme"
           "adwaita-cursors"
@@ -58,7 +69,6 @@ in
           "ddcutil"
           "fcitx5-configtool"
           "ffmpegthumbnailer"
-          "grim"
           "gvfs"
           "gvfs-mtp"
           "hypridle"
@@ -66,7 +76,6 @@ in
           "hyprsunset"
           "imagemagick"
           "inter-font"
-          "libnotify"
           "loupe"
           "mpv"
           "noto-fonts"
@@ -79,9 +88,6 @@ in
           "pipewire-alsa"
           "pipewire-audio"
           "playerctl"
-          "slurp"
-          "swappy"
-          "thunar"
           "thunar-archive-plugin"
           "thunar-volman"
           "ttf-droid"
@@ -91,26 +97,22 @@ in
           "ttf-jetbrains-mono"
           "ttf-jetbrains-mono-nerd"
           "tumbler"
-          "wl-clipboard"
           "xarchiver"
           "xdotool"
           "xdg-user-dirs"
-          "yad"
-        ];
-        aur.defaults = [
-          "bibata-cursor-theme-bin"
+          "bibata-cursor-theme"
           "mpv-mpris"
           "mpvpaper"
           "noto-fonts-tc-vf"
           "ttf-victor-mono"
-          "zen-browser-bin"
+          "zen-browser"
         ];
       };
       workstation-tools = {
         enable =
           desktop
           && (config.users.users.${config.deployment.username}.profiles.workstation-tools.enable or false);
-        pacman.defaults = [
+        defaults = [
           "gimp"
           "obs-studio"
           "qalculate-gtk"

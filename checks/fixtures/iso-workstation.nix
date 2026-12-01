@@ -6,10 +6,10 @@
   networking.hotspot.enable = false;
   programs.sunshine.enable = false;
   environment.etc."nacre-iso-fixture".text = "restored native policy\n";
-  packages.extra.pacman = [
-    "linux-lts"
-    "nano"
-  ];
+  packages = {
+    linux-lts = { };
+    nano = { };
+  };
   arch.extensions.iso-fixture = {
     label = "iso-fixture";
     adapter = ./iso-prerequisite.py;

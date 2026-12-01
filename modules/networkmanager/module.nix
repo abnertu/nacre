@@ -24,15 +24,18 @@ in
         (config.environment.etc."NetworkManager/conf.d/99-tailscale.conf".trigger or null)
       ];
     };
-    arch.inventory = {
+    # Package inventory of logical names. modules/packages/catalog.nix maps them
+    # and tells you how to change them. `required` lists the packages that a Nacre
+    # unit, session, alias or configuration file starts or loads.
+    packageInventory = {
       networkmanager = {
         inherit enable;
         # main.conf selects dnsmasq for DNS.
-        pacman.required = [
+        required = [
           "networkmanager"
           "dnsmasq"
         ];
-        pacman.defaults = [
+        defaults = [
           "network-manager-applet"
           "networkmanager-openconnect"
           "networkmanager-openvpn"
@@ -41,7 +44,7 @@ in
       };
       hotspot = {
         enable = hotspot;
-        pacman.required = [ "iw" ];
+        required = [ "iw" ];
       };
     };
   };

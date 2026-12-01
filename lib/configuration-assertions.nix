@@ -1,5 +1,10 @@
 # Invariants spanning several options; option types check single values.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   users = config.users.users;
   inherit (config) deployment;
@@ -24,6 +29,86 @@ let
     else
       "systemd/system/${name}"
   ) (lib.filterAttrs (_: unit: unit.enable && unit.text != null) config.systemd.units);
+  resolvedPackages = builtins.attrValues config.resolvedPackages;
+  # Rules of the package registry; each message names the package and the owner.
+  packageAssertions =
+    lib.concatMap (
+      entry:
+      let
+        inherit (entry) name;
+        machine = config.packages.${name} or null;
+        label = "packages.${name}";
+        requiredBy = "${lib.concatStringsSep ", " entry.requiredBy} requires";
+      in
+      lib.optionals (machine != null) (
+        lib.optionals (entry.requiredBy != [ ]) [
+          {
+            assertion = machine.enable && machine.manage;
+            message = "${label} withdraws ${name}, which ${requiredBy}";
+          }
+          {
+            assertion = machine.source == null || machine.source == entry.inventorySource;
+            message = "${label}.source changes the source of ${name}, which ${requiredBy}";
+          }
+          {
+            assertion = machine.arch == null && machine.nix == null;
+            message = "${label} changes the platform name of ${name}, which ${requiredBy}";
+          }
+        ]
+        ++ [
+          {
+            assertion = machine.manage || machine.hold;
+            message = "${label}.manage = false needs hold = true";
+          }
+          {
+            assertion = machine.manage || entry.source != "nix";
+            message = "${label}.manage = false needs a native source";
+          }
+          {
+            assertion = machine.enable || entry.offeredBy != [ ];
+            message = "${label}.enable = false names ${name}, which no Nacre inventory offers";
+          }
+          {
+            assertion = !machine.hold || entry.source != "nix";
+            message = "${label}.hold applies only to native packages; the flake lock pins Nix packages";
+          }
+        ]
+      )
+      ++ [
+        {
+          assertion = !entry.distroOnly || entry.source != "nix";
+          message = "${label}.source cannot be nix: only the distribution installs ${name}";
+        }
+        {
+          assertion = !entry.nixOnly || entry.source != "native";
+          message = "${label}.source cannot be native: no distribution package provides ${name}";
+        }
+        {
+          assertion = builtins.length entry.inventorySources <= 1;
+          message = "inventories ${lib.concatStringsSep ", " entry.offeredBy} give ${name} different sources";
+        }
+      ]
+    ) resolvedPackages
+    # tryEval turns a nixpkgs throw alias into a failed rule.
+    ++ map (entry: {
+      assertion =
+        let
+          path = lib.splitString "." entry.nix;
+          found = builtins.tryEval (
+            lib.hasAttrByPath path pkgs && lib.isDerivation (lib.getAttrFromPath path pkgs)
+          );
+        in
+        found.success && found.value;
+      message = "packages.${entry.name}.nix: nixpkgs has no package ${entry.nix}${
+        lib.optionalString (entry.owners != [ ]) ", which ${lib.concatStringsSep ", " entry.owners} offers"
+      }";
+    }) (lib.filter (entry: entry.install && entry.source == "nix") resolvedPackages)
+    ++ lib.mapAttrsToList (archName: entries: {
+      assertion = builtins.length entries == 1;
+      message = "packages ${
+        lib.concatMapStringsSep " and " (entry: entry.name) entries
+      } resolve to one Arch package, ${archName}";
+    }) (lib.groupBy (entry: entry.arch.name) (lib.filter (entry: entry.install) resolvedPackages));
   inherit (builtins) storeDir;
   # A source is a Nix path to a regular file, or a string with store context;
   # a target is an absolute native path.
@@ -152,5 +237,6 @@ in
         message = "initramfs images must stay under /boot";
       }
     ]
-    ++ accountAssertions;
+    ++ accountAssertions
+    ++ packageAssertions;
 }

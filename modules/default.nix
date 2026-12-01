@@ -33,12 +33,15 @@
       }
     ];
   };
-  neovim.home = [
-    {
-      profile = "dev";
-      module = ./neovim/home.nix;
-    }
-  ];
+  neovim = {
+    module = ./neovim/module.nix;
+    home = [
+      {
+        profile = "dev";
+        module = ./neovim/home.nix;
+      }
+    ];
+  };
   networkmanager.module = ./networkmanager/module.nix;
   noctalia = {
     module = ./noctalia/module.nix;
@@ -56,6 +59,7 @@
     ];
   };
   openrazer.module = ./openrazer/module.nix;
+  packages.module = ./packages/module.nix;
   power-profiles.module = ./power-profiles/module.nix;
   powerpanel.module = ./powerpanel/module.nix;
   sunshine = {

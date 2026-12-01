@@ -19,9 +19,12 @@ in
     # Tailscale routes subnets.
     boot.kernel.sysctl."net.ipv4.ip_forward" = lib.mkIf enable (lib.mkDefault 1);
     systemd.services.tailscaled = lib.mkIf enable { package = "tailscale"; };
-    arch.inventory.tailscale = {
+    # Package inventory of logical names. modules/packages/catalog.nix maps them
+    # and tells you how to change them. `required` lists the packages that a Nacre
+    # unit, session, alias or configuration file starts or loads.
+    packageInventory.tailscale = {
       inherit enable;
-      pacman.required = [ "tailscale" ];
+      required = [ "tailscale" ];
     };
   };
 }

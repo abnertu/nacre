@@ -1,5 +1,5 @@
 # Invariants that read the Arch realization: reserved and text paths under
-# /etc, the package inventory of packaged units and package exclusions.
+# /etc and the Arch packages of packaged units.
 { config, lib, ... }:
 let
   etcNames = builtins.attrNames (lib.filterAttrs (_: entry: entry.enable) config.environment.etc);
@@ -65,36 +65,9 @@ let
             unit.enable && unit.text == null && unit.overrideStrategy != "asDropin" && unit.package != null
           ) config.systemd.units
         );
-  inventories = builtins.attrValues config.arch.inventory;
-  requiredBy =
-    name:
-    lib.attrNames (
-      lib.filterAttrs (
-        _: inventory:
-        inventory.enable && builtins.elem name (inventory.pacman.required ++ inventory.aur.required)
-      ) config.arch.inventory
-    );
-  offered = lib.concatMap (
-    inventory: inventory.pacman.defaults ++ inventory.aur.defaults
-  ) inventories;
-  extra = config.packages.extra.pacman ++ config.packages.extra.aur;
-  excludeAssertions = lib.concatMap (name: [
-    {
-      assertion = requiredBy name == [ ];
-      message = "packages.exclude names ${name}, which ${lib.concatStringsSep ", " (requiredBy name)} requires";
-    }
-    {
-      assertion = requiredBy name != [ ] || builtins.elem name offered;
-      message = "packages.exclude names ${name}, which no Nacre inventory offers as a default";
-    }
-    {
-      assertion = !builtins.elem name extra;
-      message = "packages.exclude and packages.extra both name ${name}";
-    }
-  ]) config.packages.exclude;
 in
 {
   config = lib.mkIf (config.deployment.platform == "arch") {
-    assertions = etcAssertions ++ unitAssertions ++ excludeAssertions;
+    assertions = etcAssertions ++ unitAssertions;
   };
 }

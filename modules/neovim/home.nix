@@ -3,7 +3,6 @@
   config,
   inputs,
   lib,
-  pkgs,
   user ? { },
   ...
 }:
@@ -30,9 +29,5 @@ in
       }
   );
 
-  home.packages = with pkgs; [
-    lazygit
-    neovim
-    tree-sitter
-  ];
+  programs.zsh.shellAliases.v = baseline "nvim";
 }

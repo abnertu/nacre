@@ -17,14 +17,17 @@ in
   config = {
     hardware.openrazer.active = config.hardware.openrazer.enable && config.desktop.enable;
     systemd.user.enabledUnits = lib.mkIf active [ "openrazer-daemon.service" ];
-    arch.inventory.openrazer = {
+    # Package inventory of logical names. modules/packages/catalog.nix maps them
+    # and tells you how to change them. `required` lists the packages that a Nacre
+    # unit, session, alias or configuration file starts or loads.
+    packageInventory.openrazer = {
       enable = active;
-      pacman.required = [
+      required = [
         "openrazer-daemon"
         "openrazer-driver-dkms"
         "linux-headers"
       ];
-      aur.defaults = [ "polychromatic" ];
+      defaults = [ "polychromatic" ];
     };
   };
 }

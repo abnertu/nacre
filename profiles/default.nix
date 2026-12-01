@@ -1,16 +1,19 @@
 # Profiles that a login account selects by name. A native-only profile has no
-# Home Manager module.
+# Home Manager module. `packages` names the profile's Nix package inventory.
 {
   base = {
     module = ./base/home.nix;
+    packages = ./base/packages.nix;
     description = "the base shell, Git and command-line tools";
   };
   dev = {
     module = ./dev/home.nix;
+    packages = ./dev/packages.nix;
     description = "the development tools: Neovim, GitHub CLI, Node.js and pass";
   };
   workstation = {
     module = ./workstation/home.nix;
+    packages = ./workstation/packages.nix;
     description = "the desktop application settings; it applies only when the desktop is enabled";
   };
   workstation-tools = {

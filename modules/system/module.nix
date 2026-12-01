@@ -91,10 +91,13 @@ in
         }
       ];
 
-    arch.inventory = {
+    # Package inventory of logical names. modules/packages/catalog.nix maps them
+    # and tells you how to change them. `required` lists the packages that a Nacre
+    # unit, session, alias or configuration file starts or loads.
+    packageInventory = {
       base = {
         enable = true;
-        pacman.required = [
+        required = [
           "base-devel"
           "ca-certificates"
           "ca-certificates-utils"
@@ -108,7 +111,7 @@ in
           "util-linux"
           "zsh"
         ];
-        pacman.defaults = [
+        defaults = [
           "hostapd"
           "i2c-tools"
           "inxi"
@@ -129,19 +132,19 @@ in
       };
       firewall = {
         enable = config.networking.firewall.enable;
-        pacman.required = [ "ufw" ];
+        required = [ "ufw" ];
       };
       locale = {
         enable = config.i18n.enable;
-        pacman.required = [ "glibc" ];
+        required = [ "glibc" ];
       };
       time-zone = {
         enable = config.time.enable;
-        pacman.required = [ "tzdata" ];
+        required = [ "tzdata" ];
       };
       console = {
         enable = config.console.enable;
-        pacman.required = [ "kbd" ];
+        required = [ "kbd" ];
       };
     };
   };

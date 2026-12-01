@@ -9,20 +9,21 @@ let
 in
 {
   options.virtualization = import ./options.nix { inherit lib; };
-  config.arch = {
-    inventory = {
-      kvm = {
-        enable = kvm;
-        pacman.required = packages.kvm;
-      };
-      virt-manager = {
-        enable = gui;
-        pacman.required = packages.gui;
-      };
-      podman = {
-        enable = cfg.enable && cfg.podman.enable;
-        pacman.required = packages.podman;
-      };
+  # Package inventory of logical names. modules/packages/catalog.nix maps them
+  # and tells you how to change them. `required` lists the packages that a Nacre
+  # unit, session, alias or configuration file starts or loads.
+  config.packageInventory = {
+    kvm = {
+      enable = kvm;
+      required = packages.kvm;
+    };
+    virt-manager = {
+      enable = gui;
+      required = packages.gui;
+    };
+    podman = {
+      enable = cfg.enable && cfg.podman.enable;
+      required = packages.podman;
     };
   };
   config.deployment.groups = lib.optional kvm "kvm";

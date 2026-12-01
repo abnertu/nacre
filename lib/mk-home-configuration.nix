@@ -22,6 +22,15 @@ let
   gated = gate: name: map (part: part.module) (lib.filter (part: part.${gate} or null == name) parts);
   # The workstation profile applies only with the desktop.
   profiles = builtins.filter (name: config.desktop.enable || name != "workstation") user.profiles;
+  # The Nix packages of the registry that reach this home.
+  registryPackages = map (entry: lib.getAttrFromPath (lib.splitString "." entry.nix) pkgs) (
+    lib.filter (
+      entry:
+      entry.install
+      && entry.source == "nix"
+      && (entry.profiles == null || lib.any (name: builtins.elem name profiles) entry.profiles)
+    ) (builtins.attrValues config.resolvedPackages)
+  );
   profileModules = lib.concatMap (
     name:
     if builtins.hasAttr name profileRegistry then
@@ -48,7 +57,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
       };
 
       programs.home-manager.enable = true;
-      home.packages = packages;
+      home.packages = packages ++ registryPackages;
     }
   ]
   ++ map (part: part.always) (lib.filter (part: part ? always) parts)

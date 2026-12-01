@@ -14,18 +14,21 @@ in
     })
   ];
   options.programs.ai = import ./options.nix { inherit lib; };
-  config.arch.inventory = {
+  # Package inventory of logical names. modules/packages/catalog.nix maps them
+  # and tells you how to change them. `required` lists the packages that a Nacre
+  # unit, session, alias or configuration file starts or loads.
+  config.packageInventory = {
     codex = {
       enable = cfg.enable && cfg.codex.enable;
-      aur.required = packages.codex;
+      required = packages.codex;
     };
     claude = {
       enable = cfg.enable && cfg.claude.enable;
-      aur.required = packages.claude;
+      required = packages.claude;
     };
     claude-desktop = {
       enable = cfg.enable && cfg.claudeDesktop.enable && config.desktop.enable;
-      aur.required = packages.claudeDesktop;
+      required = packages.claudeDesktop;
     };
   };
 }

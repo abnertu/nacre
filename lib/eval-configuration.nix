@@ -46,6 +46,7 @@ let
       deployment
       virtualization
       arch
+      resolvedPackages
       ;
     inherit (cfg.networking.hostname) name;
     inherit (cfg.hardware) graphics openrazer initramfs;

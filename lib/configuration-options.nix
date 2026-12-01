@@ -178,40 +178,6 @@ in
     description = "File capabilities that deployment sets on native executables.";
   };
 
-  packages = {
-    exclude = mkOption {
-      type = types.listOf packageName;
-      default = [ ];
-      apply = lib.unique;
-      example = [ "yt-dlp" ];
-      description = ''
-        Default packages that Nacre does not install on this machine.
-        A required package cannot be excluded. Exclusion never removes an installed package.
-      '';
-    };
-    hold = mkOption {
-      type = types.listOf packageName;
-      default = [ ];
-      apply = lib.unique;
-      example = [ "ghostty" ];
-      description = "Installed packages that update leaves at their current version, as with pacman's --ignore; missing ones still install.";
-    };
-    extra = {
-      pacman = mkOption {
-        type = types.listOf packageName;
-        default = [ ];
-        example = [ "obsidian" ];
-        description = "Additional Arch repository packages for this machine.";
-      };
-      aur = mkOption {
-        type = types.listOf packageName;
-        default = [ ];
-        example = [ "onlyoffice-bin" ];
-        description = "Additional AUR packages for this machine, installed through yay as the login user.";
-      };
-    };
-  };
-
   nix.settings = mkOption {
     type = types.attrsOf (
       types.oneOf [

@@ -504,21 +504,211 @@ assert
     keys = [ "net.ipv4.ip_forward" ];
     modules = [ ];
   };
+# modules/packages: machine entries add, withdraw, switch and hold packages.
 assert
-  !builtins.elem "yt-dlp" (evaluate [ { packages.exclude = [ "yt-dlp" ]; } ]).config.arch.pacman;
+  let
+    arch =
+      (evaluate [
+        {
+          packages = {
+            remmina = { };
+            onlyoffice.arch.aur = "onlyoffice-bin";
+            mpv-mpris.enable = false;
+            yt-dlp.enable = false;
+            gh = {
+              source = "native";
+              hold = true;
+            };
+            gimp = { };
+          };
+        }
+      ]).checked.arch;
+  in
+  lib.all (name: builtins.elem name arch.pacman) [
+    "remmina"
+    "github-cli"
+    "gimp"
+  ]
+  && !builtins.elem "yt-dlp" arch.pacman
+  && builtins.elem "onlyoffice-bin" arch.aur
+  && !builtins.elem "mpv-mpris" arch.aur
+  && arch.hold == [ "github-cli" ];
+# A hold-only entry holds a package that Nacre does not install.
 assert
-  etcFailed { packages.exclude = [ "hyprland" ]; } == [
-    "packages.exclude names hyprland, which desktop requires"
+  let
+    arch =
+      (evaluate [
+        {
+          packages.linux = {
+            manage = false;
+            hold = true;
+          };
+        }
+      ]).checked.arch;
+  in
+  arch.hold == [ "linux" ] && !builtins.elem "linux" arch.pacman;
+# Machine entries switch packages between the distribution and every home.
+assert
+  let
+    machine = fixtures.flake [
+      {
+        packages = {
+          ripgrep.source = "native";
+          jq.source = "native";
+          yq.source = "nix";
+          yt-dlp.source = "nix";
+          gh.source = "native";
+        };
+      }
+    ];
+    inherit (machine.lib.configuration) arch;
+    names = map lib.getName machine.homeConfigurations."fixture@fixture".config.home.packages;
+  in
+  builtins.elem "ripgrep" arch.pacman
+  && builtins.elem "jq" arch.pacman
+  && !builtins.elem "yt-dlp" arch.pacman
+  && lib.all (name: !builtins.elem name names) [
+    "ripgrep"
+    "jq"
+    "gh"
+  ]
+  && builtins.elem "yq" names
+  && builtins.elem "yt-dlp" names;
+# Profile packages reach only the homes that select the profile; machine Nix
+# entries reach every home.
+assert
+  let
+    machine = fixtures.flake [
+      {
+        desktop.enable = false;
+        packages.yq.source = "nix";
+        users.users.second = fixtures.login {
+          homeDirectory = "/home/second";
+          profiles = [ "base" ];
+        };
+      }
+    ];
+    homeOf = name: machine.homeConfigurations."${name}@fixture".config;
+    names = name: map lib.getName (homeOf name).home.packages;
+    overridden =
+      (fixtures.home [
+        { users.users.fixture.home.programs.zsh.shellAliases.v = "vim"; }
+      ] "fixture").config.programs.zsh.shellAliases.v;
+  in
+  lib.all (name: builtins.elem name (names "fixture")) [
+    "gh"
+    "neovim"
+    "yq"
+  ]
+  && lib.all (name: !builtins.elem name (names "second")) [
+    "gh"
+    "neovim"
+  ]
+  && builtins.elem "yq" (names "second")
+  && !builtins.elem "cava" (names "fixture" ++ names "second")
+  && (homeOf "fixture").programs.zsh.shellAliases.v == "nvim"
+  && !((homeOf "second").programs.zsh.shellAliases ? v)
+  && overridden == "vim";
+assert
+  etcFailed { packages.lsd.source = "native"; } == [
+    "packages.lsd.source changes the source of lsd, which profile-base requires"
   ];
 assert
-  etcFailed { packages.exclude = [ "not-a-package" ]; } == [
-    "packages.exclude names not-a-package, which no Nacre inventory offers as a default"
+  etcFailed { packages.neovim.enable = false; } == [
+    "packages.neovim withdraws neovim, which neovim requires"
+  ];
+assert
+  etcFailed { packages.nix-output-monitor.source = "native"; } == [
+    "packages.nix-output-monitor.source cannot be native: no distribution package provides nix-output-monitor"
   ];
 assert
   etcFailed {
-    packages.exclude = [ "yt-dlp" ];
-    packages.extra.pacman = [ "yt-dlp" ];
-  } == [ "packages.exclude and packages.extra both name yt-dlp" ];
+    packages = {
+      fixture-missing.source = "nix";
+      fixture-set = {
+        source = "nix";
+        nix = "lib";
+      };
+      fixture-alias = {
+        source = "nix";
+        nix = "AusweisApp2";
+      };
+    };
+  } == [
+    "packages.fixture-alias.nix: nixpkgs has no package AusweisApp2"
+    "packages.fixture-missing.nix: nixpkgs has no package fixture-missing"
+    "packages.fixture-set.nix: nixpkgs has no package lib"
+  ];
+assert
+  etcFailed { packages.hyprland.enable = false; } == [
+    "packages.hyprland withdraws hyprland, which desktop requires"
+  ];
+assert
+  etcFailed {
+    packages.zsh = {
+      manage = false;
+      hold = true;
+    };
+  } == [ "packages.zsh withdraws zsh, which base requires" ];
+assert
+  etcFailed { packages.zsh.source = "nix"; } == [
+    "packages.zsh.source changes the source of zsh, which base requires"
+  ];
+assert
+  etcFailed { packages.zsh.arch = "zsh-git"; } == [
+    "packages.zsh changes the platform name of zsh, which base requires"
+  ];
+assert
+  etcFailed { packages.nano.manage = false; } == [ "packages.nano.manage = false needs hold = true" ];
+assert
+  etcFailed {
+    packages.nano = {
+      manage = false;
+      hold = true;
+      source = "nix";
+    };
+  } == [
+    "packages.nano.hold applies only to native packages; the flake lock pins Nix packages"
+    "packages.nano.manage = false needs a native source"
+  ];
+assert
+  etcFailed {
+    packages.gh = { };
+    packages.github-cli = { };
+  } == [ "packages gh and github-cli resolve to one Arch package, github-cli" ];
+assert
+  etcFailed { packages.gimp.source = "nix"; } == [
+    "packages.gimp.source cannot be nix: only the distribution installs gimp"
+  ];
+assert
+  etcFailed { packages.not-a-package.enable = false; } == [
+    "packages.not-a-package.enable = false names not-a-package, which no Nacre inventory offers"
+  ];
+assert
+  etcFailed {
+    packages.jq = {
+      source = "nix";
+      hold = true;
+    };
+  } == [ "packages.jq.hold applies only to native packages; the flake lock pins Nix packages" ];
+assert
+  etcFailed {
+    packageInventory = {
+      fixture-a = {
+        enable = true;
+        defaults = [ "fixture-tool" ];
+      };
+      fixture-b = {
+        enable = false;
+        defaults = [
+          {
+            name = "fixture-tool";
+            source = "nix";
+          }
+        ];
+      };
+    };
+  } == [ "inventories fixture-a, fixture-b give fixture-tool different sources" ];
 assert
   etcFailed {
     boot.grub.kernelParams = [ "fbcon=nodefer" ];
@@ -642,7 +832,7 @@ assert
 assert switchesWork;
 assert lib.all evaluates (outputValues (fixtures.flake [ ]));
 assert lib.all (value: !evaluates value) (
-  outputValues (fixtures.flake [ { packages.exclude = [ "not-a-package" ]; } ])
+  outputValues (fixtures.flake [ { packages.not-a-package.enable = false; } ])
 );
 assert minimalRole.lib.deploymentName == "fixture-minimal";
 assert !minimalRole.lib.configuration.desktop.enable;

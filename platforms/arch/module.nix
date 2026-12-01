@@ -5,28 +5,16 @@
 let
   inherit (lib) mkOption types optionals;
   baseline = lib.mkOverride 1100;
-  packageSet = source: {
-    required = mkOption {
-      type = types.listOf types.str;
-      default = [ ];
-      description = "${source} packages that the inventory's feature needs; exclusion fails.";
-    };
-    defaults = mkOption {
-      type = types.listOf types.str;
-      default = [ ];
-      description = "${source} packages that `packages.exclude` may withdraw.";
-    };
-  };
-  # The packages of one source from the enabled inventories, without exclusions.
-  derived =
-    source: extra:
-    lib.unique (
-      extra
-      ++ lib.concatMap (
-        inventory:
-        inventory.${source}.required
-        ++ lib.filter (name: !builtins.elem name config.packages.exclude) inventory.${source}.defaults
-      ) (lib.filter (inventory: inventory.enable) (builtins.attrValues config.arch.inventory))
+  resolved = builtins.attrValues config.resolvedPackages;
+  # The Arch names of one manager among the installed native packages.
+  installed =
+    manager:
+    lib.sort lib.lessThan (
+      map (entry: entry.arch.name) (
+        lib.filter (
+          entry: entry.install && entry.source == "native" && entry.arch.manager == manager
+        ) resolved
+      )
     );
   # Paths that other owners write; environment.etc must not name them.
   # A trailing slash reserves a directory and everything under it.
@@ -110,51 +98,29 @@ in
   imports = [ ./assertions.nix ];
 
   options.arch = {
-    inventory = mkOption {
-      type = types.attrsOf (
-        types.submodule {
-          options = {
-            enable = mkOption {
-              type = types.bool;
-              description = "Whether the feature of this inventory is enabled.";
-            };
-            pacman = packageSet "Arch repository";
-            aur = packageSet "AUR";
-          };
-        }
-      );
-      default = { };
-      internal = true;
-      description = ''
-        Package inventories by owner, registered whether or not they are enabled.
-        A required package is one that a Nacre unit, session or file starts or loads.
-      '';
-    };
     pacman = mkOption {
       type = types.listOf types.str;
       internal = true;
       readOnly = true;
-      description = "Arch repository packages, derived from the enabled inventories.";
+      description = "Arch repository packages, derived from the package resolution.";
     };
     aur = mkOption {
       type = types.listOf types.str;
       internal = true;
       readOnly = true;
-      description = "AUR packages, installed through yay as the login user; derived from the inventories.";
+      description = "AUR packages, installed through yay as the login user; derived from the package resolution.";
     };
     lizardbyte = mkOption {
       type = types.listOf types.str;
-      default = [ ];
-      apply = lib.unique;
       internal = true;
-      description = "Packages from the managed LizardByte repository.";
+      readOnly = true;
+      description = "Packages from the managed LizardByte repository, derived from the package resolution.";
     };
     hold = mkOption {
       type = types.listOf types.str;
-      default = [ ];
-      apply = lib.unique;
       internal = true;
-      description = "Installed packages update must not upgrade.";
+      readOnly = true;
+      description = "Installed native packages that update must not upgrade.";
     };
     systemUnits = mkOption {
       type = types.listOf types.str;
@@ -291,9 +257,12 @@ in
       etcReserved =
         reservedPaths
         ++ lib.concatMap (extension: extension.reservedPaths) (builtins.attrValues config.arch.extensions);
-      inherit (config.packages) hold;
-      pacman = derived "pacman" config.packages.extra.pacman;
-      aur = derived "aur" config.packages.extra.aur;
+      pacman = installed "pacman";
+      aur = installed "aur";
+      lizardbyte = installed "lizardbyte";
+      hold = lib.sort lib.lessThan (
+        map (entry: entry.arch.name) (lib.filter (entry: entry.hold && entry.source == "native") resolved)
+      );
     };
   };
 }

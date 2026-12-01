@@ -42,12 +42,15 @@ in
       ).packages.${pkgs.stdenv.hostPlatform.system}.runnerctl;
   };
 
+  # Package inventory of logical names. modules/packages/catalog.nix maps them
+  # and tells you how to change them. `required` lists the packages that a Nacre
+  # unit, session, alias or configuration file starts or loads.
+  # Shared container packages remain with virtualization.
+  config.packageInventory.gitlab-runner = {
+    inherit (cfg) enable;
+    required = [ "slirp4netns" ];
+  };
   config.arch = lib.mkIf cfg.enable {
-    # Shared container packages remain with virtualization.
-    inventory.gitlab-runner = {
-      enable = true;
-      pacman.required = [ "slirp4netns" ];
-    };
     extensions.gitlab-runner = {
       label = "GitLab Runner";
       adapter = ./adapter.py;
