@@ -54,7 +54,7 @@ let
     runtime = runtime // settings;
   };
 in
-rec {
+{
   source = {
     repository = "https://github.com/ggml-org/llama.cpp.git";
     revision = "434ddbbc0e30522e897670681e503b797c12b7c1";
