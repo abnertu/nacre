@@ -14,7 +14,7 @@
   workstation = {
     module = ./workstation/home.nix;
     packages = ./workstation/packages.nix;
-    description = "the desktop application settings; it applies only when the desktop is enabled";
+    description = "the desktop application settings. They apply only when the desktop is enabled";
   };
   workstation-tools = {
     module = null;

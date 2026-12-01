@@ -46,7 +46,7 @@ let
       };
       stateVersion = mkOption {
         type = types.strMatching "[0-9]{2}\\.[0-9]{2}";
-        description = "Home Manager compatibility version; keep it fixed through routine updates.";
+        description = "Home Manager compatibility version. Keep it fixed through routine updates.";
       };
       admin = mkOption {
         type = types.bool;
@@ -73,7 +73,7 @@ let
               default = null;
               # Normalize sources to strings instead of traversing flake inputs.
               apply = source: if source == null then null else "${source}";
-              description = "Neovim configuration source projected into ~/.config; null uses Nacre's pinned input.";
+              description = "Neovim configuration source projected into ~/.config. Null uses Nacre's pinned input.";
             };
             hyprland = mkOption {
               type = types.nullOr types.path;
@@ -142,7 +142,7 @@ in
       example = {
         "vm.swappiness" = 10;
       };
-      description = "Kernel parameters applied at boot and at runtime; null withdraws a default.";
+      description = "Kernel parameters applied at boot and at runtime. Null withdraws a default.";
     };
     kernel.sysctlModules = mkOption {
       type = types.attrsOf moduleName;
@@ -197,24 +197,24 @@ in
       max-substitution-jobs = 64;
       http-connections = 50;
     };
-    description = "Settings for the managed block in /etc/nix/nix.conf; trusted-users is added for the deployment user.";
+    description = "Settings of the managed block in /etc/nix/nix.conf. Nacre sets `trusted-users` to root, `@wheel` and the deployment user.";
   };
 
   nixpkgs.hostPlatform = mkOption {
     type = types.enum [ "x86_64-linux" ];
     default = "x86_64-linux";
-    description = "Nix build platform.";
+    description = "Platform that Nix builds for, such as `x86_64-linux`.";
   };
 
   deployment = {
     platform = mkOption {
       type = types.enum [ "arch" ];
       default = "arch";
-      description = "Native realization platform.";
+      description = "Platform that realizes the configuration on the host.";
     };
     username = mkOption {
       type = named;
-      description = "Existing administrator to deploy.";
+      description = "Existing administrator account that runs the deployment.";
     };
     groups = mkOption {
       type = types.listOf named;
@@ -257,7 +257,7 @@ in
         options = {
           group = mkOption {
             type = types.str;
-            description = "Primary group of the system account; a `users.groups` entry.";
+            description = "Primary group of the system account. It must be a `users.groups` entry.";
           };
           description = mkOption {
             # No character that ends or extends a sysusers.d field.

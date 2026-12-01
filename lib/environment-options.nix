@@ -47,7 +47,7 @@ let
           type = types.bool;
           default = false;
           description = ''
-            Replace an existing file that differs and that Nacre does not record.
+            Whether Nacre replaces an existing file that differs and that it does not record.
             Nacre saves the original and restores it when the entry goes away.
           '';
         };
@@ -61,19 +61,19 @@ let
           );
           internal = true;
           readOnly = true;
-          description = "Which of `text`, `source` and `target` wins by priority; null on a conflict.";
+          description = "Which of `text`, `source` and `target` wins by priority. Null on a conflict.";
         };
         content = mkOption {
           type = types.nullOr types.str;
           internal = true;
           readOnly = true;
-          description = "The text of a `text` entry; null for other kinds.";
+          description = "The text of a `text` entry. Null for other kinds.";
         };
         sourcePath = mkOption {
           type = types.nullOr types.str;
           internal = true;
           readOnly = true;
-          description = "The store path of a `source` entry; null for other kinds.";
+          description = "The store path of a `source` entry. Null for other kinds.";
         };
         trigger = mkOption {
           type = types.nullOr types.str;

@@ -1,0 +1,2460 @@
+# Option reference
+
+Generated from the option declarations by `just docs`. Do not edit it.
+Set these options in the machine's `configuration.nix`.
+
+## `arch`
+
+### `arch.extensions`
+
+Optional privileged adapters from features or machine flakes.
+arch-switch runs preflight, plan and convergence for ready adapters.
+Only adapters that set `purge` run a purge phase.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `arch.extensions.<name>.adapter`
+
+Python adapter run as `adapter MANIFEST PHASE`. It exits 20 while not prepared.
+
+- Type: `absolute path`
+- Default: none
+
+### `arch.extensions.<name>.label`
+
+Name shown in progress and skip messages.
+
+- Type: `string`
+- Default: none
+
+### `arch.extensions.<name>.manifest`
+
+Manifest passed to the adapter as JSON.
+
+- Type: `attribute set of anything`
+- Default: `{ }`
+
+### `arch.extensions.<name>.notReady`
+
+Skip reason while the adapter reports not ready.
+
+- Type: `string`
+- Default: `"preparation has not completed"`
+
+### `arch.extensions.<name>.purge`
+
+Whether the adapter has a purge phase. `nacre purge` runs it before built-in retirement.
+The next deployment after the extension goes away also runs it. A failure stops the run.
+
+- Type: `boolean`
+- Default: `false`
+
+### `arch.extensions.<name>.requires`
+
+Built-in optional modules that must be ready first.
+
+- Type: `list of value "ai" (singular enum)`
+- Default: `[ ]`
+
+### `arch.extensions.<name>.reservedPaths`
+
+Paths under /etc that the adapter writes itself, relative to /etc.
+A trailing slash reserves a directory. environment.etc cannot name them.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+## `boot`
+
+### `boot.grub.kernelParams`
+
+Arguments added to the normal Linux entries of an installed Arch GRUB menu.
+
+- Type: `list of string matching the pattern [A-Za-z0-9_][A-Za-z0-9_.-]*(=[A-Za-z0-9_.,:/+@%=-]+)?`
+- Default: `[ ]`
+- Example:
+
+  ```nix
+  [
+    "fbcon=nodefer"
+  ]
+  ```
+
+### `boot.kernel.sysctl`
+
+Kernel parameters applied at boot and at runtime. Null withdraws a default.
+
+- Type: `attribute set of (null or string or signed integer)`
+- Default: `{ }`
+- Example:
+
+  ```nix
+  {
+    "vm.swappiness" = 10;
+  }
+  ```
+
+### `boot.kernel.sysctlModules`
+
+The kernel module that supplies each declared sysctl key.
+
+- Type: `attribute set of string matching the pattern [a-zA-Z0-9_-]+`
+- Default: `{ }`
+- Example:
+
+  ```nix
+  {
+    "net.bridge.bridge-nf-call-iptables" = "br_netfilter";
+  }
+  ```
+
+### `boot.kernelModules`
+
+Kernel modules loaded at boot and, when absent, at runtime.
+
+- Type: `list of string matching the pattern [a-zA-Z0-9_-]+`
+- Default: `[ ]`
+
+## `console`
+
+### `console.enable`
+
+Whether to enable management of the virtual console keymap and font.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `console.font`
+
+FONT in /etc/vconsole.conf. Null keeps the kernel font.
+
+- Type: `null or string matching the pattern [a-zA-Z0-9_+-]+`
+- Default: `null`
+- Example: `"ter-v16n"`
+
+### `console.keymap`
+
+KEYMAP in /etc/vconsole.conf. It must exist under the kbd keymaps.
+
+- Type: `string matching the pattern [a-zA-Z0-9_+-]+`
+- Default: `"us"`
+- Example: `"us"`
+
+## `deployment`
+
+### `deployment.groups`
+
+Groups that the deployment user joins for features.
+
+- Type: `list of string matching the pattern [a-z][a-z0-9_-]*`
+- Default: `[ ]`
+
+### `deployment.platform`
+
+Platform that realizes the configuration on the host.
+
+- Type: `value "arch" (singular enum)`
+- Default: `"arch"`
+
+### `deployment.username`
+
+Existing administrator account that runs the deployment.
+
+- Type: `string matching the pattern [a-z][a-z0-9_-]*`
+- Default: none
+
+## `desktop`
+
+### `desktop.enable`
+
+Whether to enable the graphical home composition.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `desktop.hyprpolkitagent.enable`
+
+Whether to enable the Hyprland Polkit authentication agent.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `desktop.overview.enable`
+
+Whether to enable the Quickshell workspace overview.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `desktop.tailscaleTray.enable`
+
+Whether to enable the Tailscale tray icon.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+## `environment`
+
+### `environment.etc`
+
+Files and symlinks under /etc. Each name is a path relative to /etc.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `environment.etc.<name>.adopt`
+
+Whether Nacre replaces an existing file that differs and that it does not record.
+Nacre saves the original and restores it when the entry goes away.
+
+- Type: `boolean`
+- Default: `false`
+
+### `environment.etc.<name>.enable`
+
+Whether Nacre writes this file. A disabled entry is withdrawn like a removed one.
+
+- Type: `boolean`
+- Default: `true`
+
+### `environment.etc.<name>.group`
+
+Owning group. The file owner is root.
+
+- Type: `string matching the pattern [a-z_][a-z0-9_-]*`
+- Default: `"root"`
+
+### `environment.etc.<name>.mode`
+
+Octal file mode.
+
+- Type: `string matching the pattern 0[0-7]{3}`
+- Default: `"0644"`
+
+### `environment.etc.<name>.source`
+
+Store file whose bytes Nacre copies, in place of `text`. It may be binary.
+
+- Type: `null or absolute path or string`
+- Default: `null`
+
+### `environment.etc.<name>.target`
+
+Absolute path outside the store that this entry links to, in place of `text`.
+
+- Type: `null or string`
+- Default: `null`
+- Example: `"/usr/share/zoneinfo/UTC"`
+
+### `environment.etc.<name>.text`
+
+File content. Never put secrets here: the text lands in the Nix store and the manifest.
+
+- Type: `null or string`
+- Default: `null`
+
+## `hardware`
+
+### `hardware.bluetooth.enable`
+
+Whether to enable Bluetooth.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `hardware.cpu.microcode`
+
+CPU vendor for the native microcode package. Null leaves microcode unmanaged.
+
+- Type: `null or one of "amd", "intel"`
+- Default: `null`
+
+### `hardware.graphics`
+
+Declared graphics hardware. `amd` enables the ROCm and Vulkan paths.
+
+- Type: `one of "amd", "generic"`
+- Default: `"generic"`
+
+### `hardware.initramfs.enable`
+
+Whether to enable managed initramfs module addition.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `hardware.initramfs.images`
+
+Expected native /boot initramfs images.
+
+- Type: `non-empty (list of string matching the pattern /boot/[^/]+(/[^/]+)*)`
+- Default: none
+
+### `hardware.initramfs.modules`
+
+Modules that the host must load early, added to the initramfs.
+
+- Type: `list of string matching the pattern [a-zA-Z0-9_-]+`
+- Default: `[ ]`
+
+### `hardware.openrazer.enable`
+
+Whether to enable OpenRazer.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+## `i18n`
+
+### `i18n.enable`
+
+Whether to enable management of the locales and the system language.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `i18n.generated`
+
+Locales enabled in the managed block of /etc/locale.gen.
+
+- Type: `non-empty (list of (one of "en_US.UTF-8", "zh_TW.UTF-8"))`
+- Default:
+
+  ```nix
+  [
+    "en_US.UTF-8"
+  ]
+  ```
+
+### `i18n.lang`
+
+LANG in /etc/locale.conf.
+
+- Type: `one of "en_US.UTF-8", "zh_TW.UTF-8"`
+- Default: `"en_US.UTF-8"`
+
+## `networking`
+
+### `networking.firewall.enable`
+
+Whether to enable management of the UFW firewall.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `networking.firewall.incoming`
+
+Fixed default policy for incoming traffic.
+
+- Type: `value "deny" (singular enum)`
+- Default: `"deny"`
+
+### `networking.firewall.logging`
+
+UFW logging level.
+
+- Type: `one of "off", "low", "medium", "high", "full"`
+- Default: `"low"`
+
+### `networking.firewall.outgoing`
+
+Fixed default policy for outgoing traffic.
+
+- Type: `value "allow" (singular enum)`
+- Default: `"allow"`
+
+### `networking.firewall.provider`
+
+Firewall manager. The only supported one is UFW.
+
+- Type: `value "ufw" (singular enum)`
+- Default: `"ufw"`
+
+### `networking.firewall.routed`
+
+Fixed default policy for forwarded traffic.
+
+- Type: `value "deny" (singular enum)`
+- Default: `"deny"`
+
+### `networking.firewall.rules`
+
+Incoming ports to allow on every interface. Nacre manages only these rules.
+
+- Type: `list of (submodule)`
+- Default: `[ ]`
+- Example:
+
+  ```nix
+  [
+    {
+      fromPort = 22;
+      protocol = "tcp";
+    }
+  ]
+  ```
+
+### `networking.firewall.rules.*.fromPort`
+
+Allowed port, or the first port of an allowed range.
+
+- Type: `integer between 1 and 65535 (both inclusive)`
+- Default: none
+
+### `networking.firewall.rules.*.protocol`
+
+Transport protocol that the rule allows.
+
+- Type: `one of "tcp", "udp"`
+- Default: none
+
+### `networking.firewall.rules.*.toPort`
+
+Last port of an allowed range. Null allows `fromPort` alone.
+
+- Type: `null or integer between 1 and 65535 (both inclusive)`
+- Default: `null`
+
+### `networking.hostname.enable`
+
+Whether to enable native hostname management.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `networking.hostname.name`
+
+Host identity and deployment output prefix.
+
+- Type: `string matching the pattern [a-z][a-z0-9_-]*`
+- Default: none
+
+### `networking.hotspot.address`
+
+IPv4 address and prefix of the access point on its interface.
+
+- Type: `string matching the pattern (0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])/([1-9]|[12][0-9]|30)`
+- Default: none
+- Example: `"10.42.0.1/24"`
+
+### `networking.hotspot.autoconnect`
+
+Whether NetworkManager starts the access point at boot.
+
+- Type: `boolean`
+- Default: `true`
+
+### `networking.hotspot.band`
+
+Wi-Fi band: a for 5 GHz, bg for 2.4 GHz.
+
+- Type: `one of "a", "bg"`
+- Default: `"a"`
+
+### `networking.hotspot.channel`
+
+Wi-Fi channel within the chosen band.
+
+- Type: `integer between 1 and 196 (both inclusive)`
+- Default: none
+
+### `networking.hotspot.connection`
+
+Name of the prepared NetworkManager connection.
+
+- Type: `string matching the pattern [a-zA-Z0-9][a-zA-Z0-9 _.-]*`
+- Default: none
+
+### `networking.hotspot.enable`
+
+Whether to enable management of the NetworkManager access point.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `networking.hotspot.interface`
+
+Wireless interface that runs the access point.
+
+- Type: `string matching the pattern [a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}`
+- Default: none
+- Example: `"wlan0"`
+
+### `networking.hotspot.ipv6`
+
+IPv6 method of the access point: shared with clients, or off.
+
+- Type: `one of "shared", "disabled"`
+- Default: `"shared"`
+
+### `networking.hotspot.ssid`
+
+Network name that the access point broadcasts.
+
+- Type: `string matching the pattern [a-zA-Z0-9][a-zA-Z0-9 _.-]{0,31}`
+- Default: none
+
+### `networking.hotspot.uplink`
+
+Interface whose connection the access point shares.
+
+- Type: `string matching the pattern [a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}`
+- Default: none
+- Example: `"eth0"`
+
+### `networking.networkmanager.enable`
+
+Whether to enable NetworkManager.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+## `nix`
+
+### `nix.settings`
+
+Settings of the managed block in /etc/nix/nix.conf. Nacre sets `trusted-users` to root, `@wheel` and the deployment user.
+
+- Type: `attribute set of (boolean or signed integer or string or list of string)`
+- Default:
+
+  ```nix
+  {
+    cores = 0;
+    experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
+    http-connections = 50;
+    max-jobs = "auto";
+    max-substitution-jobs = 64;
+  }
+  ```
+
+## `nixpkgs`
+
+### `nixpkgs.hostPlatform`
+
+Platform that Nix builds for, such as `x86_64-linux`.
+
+- Type: `value "x86_64-linux" (singular enum)`
+- Default: `"x86_64-linux"`
+
+## `packages`
+
+### `packages`
+
+Packages by logical name. An entry adds a package or changes a Nacre default.
+Disabling or switching a package never removes an installed one.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+- Example:
+
+  ```nix
+  {
+    linux = {
+      hold = true;
+      manage = false;
+    };
+    remmina = { };
+    ripgrep = {
+      source = "native";
+    };
+    yt-dlp = {
+      enable = false;
+    };
+  }
+  ```
+
+### `packages.<name>.arch`
+
+The Arch package: a pacman name or `{ aur = <name> | true; }`. It replaces the catalog's mapping. Null uses the catalog's mapping, else the logical name.
+
+- Type: `null or string matching the pattern [a-z0-9@._+-]+ or attribute-tagged union with choices: aur`
+- Default: `null`
+- Example:
+
+  ```nix
+  {
+    aur = "onlyoffice-bin";
+  }
+  ```
+
+### `packages.<name>.enable`
+
+Whether to install the package. False withdraws a default package.
+
+- Type: `boolean`
+- Default: `true`
+
+### `packages.<name>.hold`
+
+Whether `nacre upgrade system` leaves the installed native package at its version, as with pacman's --ignore.
+
+- Type: `boolean`
+- Default: `false`
+
+### `packages.<name>.manage`
+
+Whether Nacre installs the package. False keeps only `hold`.
+
+- Type: `boolean`
+- Default: `true`
+
+### `packages.<name>.nix`
+
+The nixpkgs attribute path. It replaces the catalog's mapping. Null uses the catalog's mapping, else the logical name.
+
+- Type: `null or string`
+- Default: `null`
+- Example: `"python3Packages.ipython"`
+
+### `packages.<name>.source`
+
+The manager: `native` (the distribution) or `nix` (every home). Null keeps the inventory's source, else native.
+
+- Type: `null or one of "native", "nix"`
+- Default: `null`
+
+## `programs`
+
+### `programs.ai.claude.enable`
+
+Whether to enable Claude Code.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.claude.skills.enable`
+
+Alias of `programs.ai.skills.claude.enable`.
+
+- Type: `boolean`
+- Default: none
+
+### `programs.ai.claudeDesktop.enable`
+
+Whether to enable Claude Desktop.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.codex.enable`
+
+Whether to enable Codex.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.codex.localProfile.enable`
+
+Whether Nacre manages a Codex profile for the selected local llama.cpp model.
+
+- Type: `boolean`
+- Default: `true`
+
+### `programs.ai.enable`
+
+Whether to enable the AI tools.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.llama.concurrentModels`
+
+Whether selected models stay resident together, up to maxLoadedModels, instead of swapping on demand.
+
+- Type: `boolean`
+- Default: `false`
+
+### `programs.ai.llama.enable`
+
+Whether to enable llama.cpp on a local GPU.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `programs.ai.llama.maxLoadedModels`
+
+Largest number of model backends resident at once. It must be 1 unless `concurrentModels` is set.
+
+- Type: `positive integer, meaning >0`
+- Default: `1`
+
+### `programs.ai.llama.memoryBudgetMiB`
+
+Device memory, in MiB, for the selected models. Each selected model must declare `vramEstimateMiB`.
+Concurrent models count the sum of their estimates. Swapping models count the largest estimate.
+Evaluation checks the budget. It is not a runtime limit.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.model.batchSize`
+
+Logical batch size for prompt processing. Null inherits the inventory value of the model.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.model.cacheTypeK`
+
+KV cache type of the keys. Null inherits the inventory value of the model.
+
+- Type: `null or one of "f16", "q8_0", "q4_0"`
+- Default: `null`
+
+### `programs.ai.llama.model.cacheTypeV`
+
+KV cache type of the values. Null inherits the inventory value of the model.
+
+- Type: `null or one of "f16", "q8_0", "q4_0"`
+- Default: `null`
+
+### `programs.ai.llama.model.contextSize`
+
+Context length in tokens. Null inherits the inventory value of the model.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.model.cpuMoeLayers`
+
+Mixture-of-experts layers kept on the CPU. Null inherits the inventory value of the model.
+
+- Type: `null or integer between 0 and 100000 (both inclusive)`
+- Default: `null`
+
+### `programs.ai.llama.model.device`
+
+llama.cpp device, such as Vulkan0 or ROCm0. Null inherits the inventory value of the model.
+
+- Type: `null or string matching the pattern (ROCm|Vulkan)[0-9]+`
+- Default: `null`
+
+### `programs.ai.llama.model.enableThinking`
+
+Whether the model starts new reasoning. Null inherits the inventory value of the model.
+
+- Type: `null or boolean`
+- Default: `null`
+
+### `programs.ai.llama.model.fit`
+
+Whether llama.cpp fits offload and context to free memory. False keeps the fixed values.
+
+- Type: `null or boolean`
+- Default: `null`
+
+### `programs.ai.llama.model.fitTarget`
+
+Free memory, in MiB, that fitting leaves on the device. Null inherits the inventory value of the model.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.model.gpuLayers`
+
+Layers offloaded to the GPU. Null inherits the inventory value of the model.
+
+- Type: `null or integer between 0 and 100000 (both inclusive)`
+- Default: `null`
+
+### `programs.ai.llama.model.microBatchSize`
+
+Physical micro-batch size. Null inherits the inventory value of the model.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.model.minP`
+
+Minimum token probability relative to the best token. Null inherits the inventory value of the model.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.model.name`
+
+The default model, which the `llama.model` fields configure.
+Without an inherited value, llama.cpp uses its own default.
+A set `llama.model.device` also applies to the other selected models.
+
+- Type: `one of "qwen2.5-coder-1.5b-q8-0", "qwen2.5-coder-3b-q4-k-m", "qwen3.5-4b-q4-k-m", "qwen3.5-9b-q4-k-m", "qwen3.6-35b-a3b-mxfp4-moe"`
+- Default: `defaultModel`
+
+### `programs.ai.llama.model.parallel`
+
+Concurrent request slots of the backend. Null inherits the inventory value of the model.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.model.presencePenalty`
+
+Penalty for tokens already present. Null inherits the inventory value of the model.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.model.preserveThinking`
+
+Whether earlier-turn reasoning stays in the prompt, where the template supports it. Null inherits the inventory value of the model.
+
+- Type: `null or boolean`
+- Default: `null`
+
+### `programs.ai.llama.model.reasoningEffort`
+
+Reasoning effort sent to the chat template. Null inherits the inventory value of the model.
+
+- Type: `null or one of "minimal", "low", "medium", "high", "xhigh"`
+- Default: `null`
+
+### `programs.ai.llama.model.repetitionPenalty`
+
+Penalty for repeated tokens. Null inherits the inventory value of the model.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.model.temperature`
+
+Sampling temperature. Null inherits the inventory value of the model.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.model.threads`
+
+CPU threads for generation. Null inherits the inventory value of the model.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.model.threadsBatch`
+
+CPU threads for prompt processing. Null inherits the inventory value of the model.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.model.topK`
+
+Top-k sampling limit. Null inherits the inventory value of the model.
+
+- Type: `null or integer between 0 and 100000 (both inclusive)`
+- Default: `null`
+
+### `programs.ai.llama.model.topP`
+
+Nucleus sampling probability. Null inherits the inventory value of the model.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.models`
+
+Per-model settings, keyed by inventory model name. A field overrides `llama.model` for the default model.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `programs.ai.llama.models.<name>.batchSize`
+
+Logical batch size for prompt processing. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.cacheTypeK`
+
+KV cache type of the keys. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or one of "f16", "q8_0", "q4_0"`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.cacheTypeV`
+
+KV cache type of the values. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or one of "f16", "q8_0", "q4_0"`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.contextSize`
+
+Context length in tokens. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.cpuMoeLayers`
+
+Mixture-of-experts layers kept on the CPU. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or integer between 0 and 100000 (both inclusive)`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.device`
+
+llama.cpp device, such as Vulkan0 or ROCm0. Null inherits `llama.model.device`, else the inventory value.
+
+- Type: `null or string matching the pattern (ROCm|Vulkan)[0-9]+`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.enable`
+
+Whether this model is selected, so that preparation fetches it and the router serves it.
+
+- Type: `boolean`
+- Default: `name == defaultModel`
+
+### `programs.ai.llama.models.<name>.enableThinking`
+
+Whether the model starts new reasoning. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or boolean`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.fit`
+
+Whether llama.cpp fits offload and context to free memory. False keeps the fixed values.
+
+- Type: `null or boolean`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.fitTarget`
+
+Free memory, in MiB, that fitting leaves on the device. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.gpuLayers`
+
+Layers offloaded to the GPU. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or integer between 0 and 100000 (both inclusive)`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.microBatchSize`
+
+Physical micro-batch size. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.minP`
+
+Minimum token probability relative to the best token. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.parallel`
+
+Concurrent request slots of the backend. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.presencePenalty`
+
+Penalty for tokens already present. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.preserveThinking`
+
+Whether earlier-turn reasoning stays in the prompt, where the template supports it. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or boolean`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.reasoningEffort`
+
+Reasoning effort sent to the chat template. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or one of "minimal", "low", "medium", "high", "xhigh"`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.repetitionPenalty`
+
+Penalty for repeated tokens. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.temperature`
+
+Sampling temperature. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.threads`
+
+CPU threads for generation. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.threadsBatch`
+
+CPU threads for prompt processing. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.topK`
+
+Top-k sampling limit. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or integer between 0 and 100000 (both inclusive)`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.topP`
+
+Nucleus sampling probability. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.vramEstimateMiB`
+
+Planned device memory of this model, in MiB, checked against memoryBudgetMiB.
+
+- Type: `null or (positive integer, meaning >0)`
+- Default: `null`
+
+### `programs.ai.llama.profiles`
+
+Named sampling profiles that share a model's backend and change only sampling and thinking.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `programs.ai.llama.profiles.<name>.enableThinking`
+
+Whether the model starts new reasoning. Null inherits the value of the target model.
+
+- Type: `null or boolean`
+- Default: `null`
+
+### `programs.ai.llama.profiles.<name>.minP`
+
+Minimum token probability relative to the best token. Null inherits the value of the target model.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.profiles.<name>.model`
+
+Selected model that this profile runs on. Null uses the default model.
+
+- Type: `null or one of "qwen2.5-coder-1.5b-q8-0", "qwen2.5-coder-3b-q4-k-m", "qwen3.5-4b-q4-k-m", "qwen3.5-9b-q4-k-m", "qwen3.6-35b-a3b-mxfp4-moe"`
+- Default: `null`
+
+### `programs.ai.llama.profiles.<name>.presencePenalty`
+
+Penalty for tokens already present. Null inherits the value of the target model.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.profiles.<name>.preserveThinking`
+
+Whether earlier-turn reasoning stays in the prompt, where the template supports it. Null inherits the value of the target model.
+
+- Type: `null or boolean`
+- Default: `null`
+
+### `programs.ai.llama.profiles.<name>.reasoningEffort`
+
+Reasoning effort sent to the chat template. Null inherits the value of the target model.
+
+- Type: `null or one of "minimal", "low", "medium", "high", "xhigh"`
+- Default: `null`
+
+### `programs.ai.llama.profiles.<name>.repetitionPenalty`
+
+Penalty for repeated tokens. Null inherits the value of the target model.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.profiles.<name>.temperature`
+
+Sampling temperature. Null inherits the value of the target model.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.profiles.<name>.topK`
+
+Top-k sampling limit. Null inherits the value of the target model.
+
+- Type: `null or integer between 0 and 100000 (both inclusive)`
+- Default: `null`
+
+### `programs.ai.llama.profiles.<name>.topP`
+
+Nucleus sampling probability. Null inherits the value of the target model.
+
+- Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.proxy.enable`
+
+Whether to enable the Caddy and Tailscale Serve proxy for llama.cpp.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.llama.proxy.httpsPort`
+
+Tailnet HTTPS port that Tailscale Serve exposes for the proxy.
+
+- Type: `integer between 1 and 65535 (both inclusive)`
+- Default: `443`
+
+### `programs.ai.llama.vramLimitsMiB`
+
+`dmem.max` limit, in MiB, of each device memory region, for the router and all model backends together. An empty set enforces no limit.
+
+- Type: `attribute set of (positive integer, meaning >0)`
+- Default: `{ }`
+
+### `programs.ai.skills.agents.enable`
+
+Whether to enable the selected agent skills in ~/.agents/skills.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.skills.builtins.abnertu.enable`
+
+Whether to enable the built-in abnertu skill bundle.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.skills.builtins.gh.enable`
+
+Whether to enable the gh and gh-skill skills from the packaged GitHub CLI source.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.skills.builtins.mattpocock.enable`
+
+Whether to enable the built-in Matt Pocock skill bundle.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.skills.builtins.obsidian.enable`
+
+Whether to enable the built-in Obsidian skill bundle.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.skills.builtins.vercel.enable`
+
+Whether to enable the built-in Vercel skill bundle.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.skills.claude.enable`
+
+Whether to enable the selected agent skills in ~/.claude/skills.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.skills.enable`
+
+Whether to enable managed agent skills.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.skills.exclude`
+
+Skill names omitted from both targets. Nacre ignores unmatched names, including names from disabled bundles.
+
+- Type: `list of string`
+- Default: `[ ]`
+- Example:
+
+  ```nix
+  [
+    "loop-me"
+  ]
+  ```
+
+### `programs.ai.skills.gh.enable`
+
+Alias of `programs.ai.skills.builtins.gh.enable`.
+
+- Type: `boolean`
+- Default: none
+
+### `programs.ai.skills.sets`
+
+Agent skill sets of this machine, keyed by set name. Each skill name may appear in one set.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+- Example:
+
+  ```nix
+  {
+    personal = {
+      source = inputs.personal-skills;
+      skills.my-skill = "skills/my-skill";
+    };
+  }
+
+  ```
+
+### `programs.ai.skills.sets.<name>.enable`
+
+Whether to enable this custom agent skill set.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `programs.ai.skills.sets.<name>.skills`
+
+Skills of the set: each name and its directory inside the source, which holds a SKILL.md.
+
+- Type: `attribute set of string matching the pattern [^/].*`
+- Default: `{ }`
+- Example:
+
+  ```nix
+  {
+    tdd = "skills/engineering/tdd";
+  }
+  ```
+
+### `programs.ai.skills.sets.<name>.source`
+
+Source tree of the set, such as a flake input.
+
+- Type: `absolute path`
+- Default: none
+
+### `programs.ai.skillsPresets.enable`
+
+Alias of `programs.ai.skills.agents.enable`.
+
+- Type: `boolean`
+- Default: none
+
+### `programs.sunshine.desktopOnly`
+
+Whether to enable a Sunshine app list with only the desktop.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `programs.sunshine.enable`
+
+Whether to enable the Sunshine game-streaming host.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `programs.vesktop.enable`
+
+Whether to enable the Vesktop Discord client.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `programs.vicinae.enable`
+
+Whether to enable the Vicinae launcher.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+## `role`
+
+### `role`
+
+Baseline composition: minimal, runner (rootless GitLab Runner), or workstation.
+
+- Type: `one of "minimal", "runner", "workstation"`
+- Default: `"workstation"`
+
+## `security`
+
+### `security.fileCapabilities`
+
+File capabilities that deployment sets on native executables.
+
+- Type: `list of (submodule)`
+- Default: `[ ]`
+
+### `security.fileCapabilities.*.capability`
+
+Capability set in `setcap` syntax.
+
+- Type: `string`
+- Default: none
+- Example: `"cap_sys_admin=p"`
+
+### `security.fileCapabilities.*.package`
+
+Native package that installs the executable.
+
+- Type: `string matching the pattern [a-z0-9@._+-]+`
+- Default: none
+
+### `security.fileCapabilities.*.path`
+
+Absolute path of the native executable.
+
+- Type: `string matching the pattern /.*`
+- Default: none
+
+## `services`
+
+### `services.fstrim.enable`
+
+Whether to enable the native no-catch-up TRIM timer.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `services.gitlabRunner.configFiles`
+
+Public instance TOML files, named after their instances.
+[GitLab Runner](../gitlab-runner.md) gives their rules.
+
+- Type: `list of absolute path`
+- Default: `[ ]`
+
+### `services.gitlabRunner.enable`
+
+Whether to enable deployment of the declared GitLab Runner instances.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `services.journald.enable`
+
+Whether to enable management of the systemd-journald storage and retention.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `services.journald.maxRetentionDays`
+
+Days after which journald removes old entries. Null keeps them until space runs out.
+
+- Type: `null or integer between 1 and 3650 (both inclusive)`
+- Default: `null`
+
+### `services.journald.runtimeMaxUseMiB`
+
+Largest memory, in MiB, that volatile logs may use. Null keeps the journald default.
+
+- Type: `null or integer between 1 and 1048576 (both inclusive)`
+- Default: `null`
+
+### `services.journald.storage`
+
+Where the journal keeps logs: on disk, in memory, or on disk when /var/log/journal exists.
+
+- Type: `one of "auto", "persistent", "volatile"`
+- Default: `"auto"`
+
+### `services.journald.systemKeepFreeMiB`
+
+Disk space, in MiB, that journald leaves free. Null keeps the journald default.
+
+- Type: `null or integer between 1 and 1048576 (both inclusive)`
+- Default: `null`
+
+### `services.journald.systemMaxUseMiB`
+
+Largest disk space, in MiB, that persistent logs may use. Null keeps the journald default.
+
+- Type: `null or integer between 1 and 1048576 (both inclusive)`
+- Default: `null`
+
+### `services.logind.enable`
+
+Whether to enable management of the systemd-logind power key and lid actions.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `services.logind.lidSwitch`
+
+Action of closing the lid. Null keeps the logind default.
+
+- Type: `null or one of "ignore", "suspend"`
+- Default: `"suspend"`
+
+### `services.logind.powerKey`
+
+Action of the power key. Null keeps the logind default.
+
+- Type: `null or one of "ignore", "poweroff", "suspend"`
+- Default: `"poweroff"`
+
+### `services.powerProfilesDaemon.enable`
+
+Whether to enable power-profiles-daemon.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `services.powerpanel.allowedDeviceNodes`
+
+Device node paths that the daemon may use for the UPS, separated by semicolons. Empty allows all.
+
+- Type: `string`
+- Default: `""`
+
+### `services.powerpanel.cloudAccount`
+
+Account of the CyberPower cloud service.
+
+- Type: `string`
+- Default: `""`
+
+### `services.powerpanel.cloudActive`
+
+Whether the daemon connects to the CyberPower cloud service.
+
+- Type: `boolean`
+- Default: `false`
+
+### `services.powerpanel.enable`
+
+Whether to enable management of the CyberPower PowerPanel UPS daemon.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `services.powerpanel.enableAlarm`
+
+Whether the UPS sounds its alarm.
+
+- Type: `boolean`
+- Default: `true`
+
+### `services.powerpanel.extraConfig`
+
+Raw lines appended to pwrstatd.conf.
+
+- Type: `strings concatenated with "\n"`
+- Default: `""`
+
+### `services.powerpanel.hibernate`
+
+Whether the system hibernates instead of shutting down on a power event.
+
+- Type: `boolean`
+- Default: `false`
+
+### `services.powerpanel.lowbattActive`
+
+Whether the daemon runs the Battery Low script on a Battery Low event.
+
+- Type: `boolean`
+- Default: `true`
+
+### `services.powerpanel.lowbattCmdPath`
+
+Path of the Battery Low script.
+
+- Type: `string`
+- Default: `"/etc/powerpanel/pwrstatd-lowbatt.sh"`
+
+### `services.powerpanel.lowbattDuration`
+
+Time limit, in seconds, of the Battery Low script.
+
+- Type: `integer between 0 and 60 (both inclusive)`
+- Default: `0`
+
+### `services.powerpanel.lowbattShutdown`
+
+Whether the daemon shuts down the system on a Battery Low event.
+
+- Type: `boolean`
+- Default: `true`
+
+### `services.powerpanel.lowbattThreshold`
+
+Battery capacity, in percent, below which a Battery Low event occurs.
+
+- Type: `integer between 0 and 90 (both inclusive)`
+- Default: `35`
+
+### `services.powerpanel.powerfailActive`
+
+Whether the daemon runs the power failure script on a power failure.
+
+- Type: `boolean`
+- Default: `true`
+
+### `services.powerpanel.powerfailCmdPath`
+
+Path of the power failure script.
+
+- Type: `string`
+- Default: `"/etc/powerpanel/pwrstatd-powerfail.sh"`
+
+### `services.powerpanel.powerfailDelay`
+
+Seconds after a power failure before the power failure script and shutdown run.
+
+- Type: `integer between 0 and 3600 (both inclusive)`
+- Default: `60`
+
+### `services.powerpanel.powerfailDuration`
+
+Time limit, in seconds, of the power failure script.
+
+- Type: `integer between 0 and 3600 (both inclusive)`
+- Default: `0`
+
+### `services.powerpanel.powerfailShutdown`
+
+Whether the daemon shuts down the system at once on a power failure. When false, only a Battery Low event can start the shutdown.
+
+- Type: `boolean`
+- Default: `false`
+
+### `services.powerpanel.prohibitClientAccess`
+
+Whether the daemon refuses client tools such as pwrstat.
+
+- Type: `boolean`
+- Default: `false`
+
+### `services.powerpanel.runtimeThreshold`
+
+Remaining runtime, in seconds, below which a Battery Low event occurs.
+
+- Type: `integer between 0 and 3600 (both inclusive)`
+- Default: `300`
+
+### `services.powerpanel.shutdownSustain`
+
+Seconds that the system has to shut down before the UPS cuts power.
+
+- Type: `integer between 0 and 3600 (both inclusive)`
+- Default: `600`
+
+### `services.powerpanel.turnUpsOff`
+
+Whether the daemon turns the UPS off after the system shutdown starts.
+
+- Type: `boolean`
+- Default: `true`
+
+### `services.powerpanel.upsPollingRate`
+
+Interval, in seconds, between UPS polls.
+
+- Type: `integer between 1 and 60 (both inclusive)`
+- Default: `3`
+
+### `services.powerpanel.upsRetryRate`
+
+Interval, in seconds, between retries while the daemon finds no UPS.
+
+- Type: `integer between 1 and 300 (both inclusive)`
+- Default: `10`
+
+### `services.tailscale.enable`
+
+Whether to enable Tailscale.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `services.timesyncd.enable`
+
+Whether to enable management of the systemd-timesyncd time synchronization.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `services.timesyncd.provider`
+
+Time synchronization service. The only supported one is systemd-timesyncd.
+
+- Type: `value "systemd-timesyncd" (singular enum)`
+- Default: `"systemd-timesyncd"`
+
+### `services.timesyncd.servers`
+
+NTP servers. An empty list keeps the distribution defaults.
+
+- Type: `list of string matching the pattern [A-Za-z0-9][A-Za-z0-9.:-]*`
+- Default: `[ ]`
+- Example:
+
+  ```nix
+  [
+    "time.cloudflare.com"
+  ]
+  ```
+
+## `systemd`
+
+### `systemd.paths`
+
+System path units by name without the `.path` suffix. They render into `systemd.units`.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `systemd.paths.<name>.adopt`
+
+Whether Nacre replaces an existing unit file that differs and that it does not record. Nacre saves the original.
+
+- Type: `boolean`
+- Default: `false`
+
+### `systemd.paths.<name>.after`
+
+Units that this unit starts after.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.paths.<name>.before`
+
+Units that this unit starts before.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.paths.<name>.description`
+
+The unit description.
+
+- Type: `null or string`
+- Default: `null`
+
+### `systemd.paths.<name>.enable`
+
+Whether Nacre manages this unit. A disabled unit is withdrawn like a removed one.
+
+- Type: `boolean`
+- Default: `true`
+
+### `systemd.paths.<name>.overrideStrategy`
+
+`asfile` writes the whole unit. `asDropin` writes `<unit>.d/overrides.conf`
+over the packaged unit and never enables, starts or stops it.
+
+- Type: `one of "asfile", "asDropin"`
+- Default: `"asfile"`
+
+### `systemd.paths.<name>.package`
+
+Declared Arch package that supplies this unit. A plan can preview its unit before installing it.
+
+- Type: `null or string matching the pattern [a-zA-Z0-9@._+][a-zA-Z0-9@._+-]*`
+- Default: `null`
+
+### `systemd.paths.<name>.pathConfig`
+
+`[Path]` keys. A list repeats its key. An empty string resets it.
+
+- Type: `attribute set of (boolean or signed integer or string or list of string)`
+- Default: `{ }`
+
+### `systemd.paths.<name>.requires`
+
+Units that this unit requires.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.paths.<name>.restartIfChanged`
+
+Whether a change of an authored unit file restarts the running unit.
+
+- Type: `boolean`
+- Default: `true`
+
+### `systemd.paths.<name>.restartTriggers`
+
+Values whose change restarts the running unit, such as the text of its configuration files.
+
+- Type: `list of anything`
+- Default: `[ ]`
+
+### `systemd.paths.<name>.unitConfig`
+
+More `[Unit]` keys. A list repeats its key.
+
+- Type: `attribute set of (boolean or signed integer or string or list of string)`
+- Default: `{ }`
+
+### `systemd.paths.<name>.wantedBy`
+
+Targets that want an authored unit. Nacre enables and starts an authored unit only when this is set.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.paths.<name>.wants`
+
+Units that this unit wants.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.services`
+
+System service units by name without the `.service` suffix. They render into `systemd.units`.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `systemd.services.<name>.adopt`
+
+Whether Nacre replaces an existing unit file that differs and that it does not record. Nacre saves the original.
+
+- Type: `boolean`
+- Default: `false`
+
+### `systemd.services.<name>.after`
+
+Units that this unit starts after.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.services.<name>.before`
+
+Units that this unit starts before.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.services.<name>.description`
+
+The unit description.
+
+- Type: `null or string`
+- Default: `null`
+
+### `systemd.services.<name>.enable`
+
+Whether Nacre manages this unit. A disabled unit is withdrawn like a removed one.
+
+- Type: `boolean`
+- Default: `true`
+
+### `systemd.services.<name>.environment`
+
+Environment variables of the service. Never put secrets here.
+
+- Type: `attribute set of string`
+- Default: `{ }`
+
+### `systemd.services.<name>.overrideStrategy`
+
+`asfile` writes the whole unit. `asDropin` writes `<unit>.d/overrides.conf`
+over the packaged unit and never enables, starts or stops it.
+
+- Type: `one of "asfile", "asDropin"`
+- Default: `"asfile"`
+
+### `systemd.services.<name>.package`
+
+Declared Arch package that supplies this unit. A plan can preview its unit before installing it.
+
+- Type: `null or string matching the pattern [a-zA-Z0-9@._+][a-zA-Z0-9@._+-]*`
+- Default: `null`
+
+### `systemd.services.<name>.requires`
+
+Units that this unit requires.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.services.<name>.restartIfChanged`
+
+Whether a change of an authored unit file restarts the running unit.
+
+- Type: `boolean`
+- Default: `true`
+
+### `systemd.services.<name>.restartTriggers`
+
+Values whose change restarts the running unit, such as the text of its configuration files.
+
+- Type: `list of anything`
+- Default: `[ ]`
+
+### `systemd.services.<name>.serviceConfig`
+
+`[Service]` keys. A list repeats its key. An empty string resets it.
+
+- Type: `attribute set of (boolean or signed integer or string or list of string)`
+- Default: `{ }`
+
+### `systemd.services.<name>.unitConfig`
+
+More `[Unit]` keys. A list repeats its key.
+
+- Type: `attribute set of (boolean or signed integer or string or list of string)`
+- Default: `{ }`
+
+### `systemd.services.<name>.wantedBy`
+
+Targets that want an authored unit. Nacre enables and starts an authored unit only when this is set.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.services.<name>.wants`
+
+Units that this unit wants.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.sockets`
+
+System socket units by name without the `.socket` suffix. They render into `systemd.units`.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `systemd.sockets.<name>.adopt`
+
+Whether Nacre replaces an existing unit file that differs and that it does not record. Nacre saves the original.
+
+- Type: `boolean`
+- Default: `false`
+
+### `systemd.sockets.<name>.after`
+
+Units that this unit starts after.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.sockets.<name>.before`
+
+Units that this unit starts before.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.sockets.<name>.description`
+
+The unit description.
+
+- Type: `null or string`
+- Default: `null`
+
+### `systemd.sockets.<name>.enable`
+
+Whether Nacre manages this unit. A disabled unit is withdrawn like a removed one.
+
+- Type: `boolean`
+- Default: `true`
+
+### `systemd.sockets.<name>.overrideStrategy`
+
+`asfile` writes the whole unit. `asDropin` writes `<unit>.d/overrides.conf`
+over the packaged unit and never enables, starts or stops it.
+
+- Type: `one of "asfile", "asDropin"`
+- Default: `"asfile"`
+
+### `systemd.sockets.<name>.package`
+
+Declared Arch package that supplies this unit. A plan can preview its unit before installing it.
+
+- Type: `null or string matching the pattern [a-zA-Z0-9@._+][a-zA-Z0-9@._+-]*`
+- Default: `null`
+
+### `systemd.sockets.<name>.requires`
+
+Units that this unit requires.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.sockets.<name>.restartIfChanged`
+
+Whether a change of an authored unit file restarts the running unit.
+
+- Type: `boolean`
+- Default: `true`
+
+### `systemd.sockets.<name>.restartTriggers`
+
+Values whose change restarts the running unit, such as the text of its configuration files.
+
+- Type: `list of anything`
+- Default: `[ ]`
+
+### `systemd.sockets.<name>.socketConfig`
+
+`[Socket]` keys. A list repeats its key. An empty string resets it.
+
+- Type: `attribute set of (boolean or signed integer or string or list of string)`
+- Default: `{ }`
+
+### `systemd.sockets.<name>.unitConfig`
+
+More `[Unit]` keys. A list repeats its key.
+
+- Type: `attribute set of (boolean or signed integer or string or list of string)`
+- Default: `{ }`
+
+### `systemd.sockets.<name>.wantedBy`
+
+Targets that want an authored unit. Nacre enables and starts an authored unit only when this is set.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.sockets.<name>.wants`
+
+Units that this unit wants.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.timers`
+
+System timer units by name without the `.timer` suffix. They render into `systemd.units`.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `systemd.timers.<name>.adopt`
+
+Whether Nacre replaces an existing unit file that differs and that it does not record. Nacre saves the original.
+
+- Type: `boolean`
+- Default: `false`
+
+### `systemd.timers.<name>.after`
+
+Units that this unit starts after.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.timers.<name>.before`
+
+Units that this unit starts before.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.timers.<name>.description`
+
+The unit description.
+
+- Type: `null or string`
+- Default: `null`
+
+### `systemd.timers.<name>.enable`
+
+Whether Nacre manages this unit. A disabled unit is withdrawn like a removed one.
+
+- Type: `boolean`
+- Default: `true`
+
+### `systemd.timers.<name>.overrideStrategy`
+
+`asfile` writes the whole unit. `asDropin` writes `<unit>.d/overrides.conf`
+over the packaged unit and never enables, starts or stops it.
+
+- Type: `one of "asfile", "asDropin"`
+- Default: `"asfile"`
+
+### `systemd.timers.<name>.package`
+
+Declared Arch package that supplies this unit. A plan can preview its unit before installing it.
+
+- Type: `null or string matching the pattern [a-zA-Z0-9@._+][a-zA-Z0-9@._+-]*`
+- Default: `null`
+
+### `systemd.timers.<name>.requires`
+
+Units that this unit requires.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.timers.<name>.restartIfChanged`
+
+Whether a change of an authored unit file restarts the running unit.
+
+- Type: `boolean`
+- Default: `true`
+
+### `systemd.timers.<name>.restartTriggers`
+
+Values whose change restarts the running unit, such as the text of its configuration files.
+
+- Type: `list of anything`
+- Default: `[ ]`
+
+### `systemd.timers.<name>.timerConfig`
+
+`[Timer]` keys. A list repeats its key. An empty string resets it.
+
+- Type: `attribute set of (boolean or signed integer or string or list of string)`
+- Default: `{ }`
+
+### `systemd.timers.<name>.unitConfig`
+
+More `[Unit]` keys. A list repeats its key.
+
+- Type: `attribute set of (boolean or signed integer or string or list of string)`
+- Default: `{ }`
+
+### `systemd.timers.<name>.wantedBy`
+
+Targets that want an authored unit. Nacre enables and starts an authored unit only when this is set.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.timers.<name>.wants`
+
+Units that this unit wants.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.units`
+
+System units by full name, such as `demo.service` or `libvirtd.socket`.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `systemd.units.<name>.adopt`
+
+Whether Nacre replaces an existing unit file that differs and that it does not record. Nacre saves the original.
+
+- Type: `boolean`
+- Default: `false`
+
+### `systemd.units.<name>.enable`
+
+Whether Nacre manages this unit. A disabled unit is withdrawn like a removed one.
+
+- Type: `boolean`
+- Default: `true`
+
+### `systemd.units.<name>.overrideStrategy`
+
+`asfile` writes the whole unit. `asDropin` writes `<unit>.d/overrides.conf`
+over the packaged unit and never enables, starts or stops it.
+
+- Type: `one of "asfile", "asDropin"`
+- Default: `"asfile"`
+
+### `systemd.units.<name>.package`
+
+Declared Arch package that supplies this unit. A plan can preview its unit before installing it.
+
+- Type: `null or string matching the pattern [a-zA-Z0-9@._+][a-zA-Z0-9@._+-]*`
+- Default: `null`
+
+### `systemd.units.<name>.restartIfChanged`
+
+Whether a change of an authored unit file restarts the running unit.
+
+- Type: `boolean`
+- Default: `true`
+
+### `systemd.units.<name>.restartTriggers`
+
+Values whose change restarts the running unit, such as the text of its configuration files.
+
+- Type: `list of anything`
+- Default: `[ ]`
+
+### `systemd.units.<name>.text`
+
+Unit file content. Without it, Nacre enables and starts the packaged unit.
+
+- Type: `null or string`
+- Default: `null`
+
+### `systemd.units.<name>.wantedBy`
+
+Targets that want an authored unit. Nacre enables and starts an authored unit only when this is set.
+
+- Type: `list of string`
+- Default: `[ ]`
+
+### `systemd.user.enabledUnits`
+
+Packaged user units to enable for the deployment user.
+
+- Type: `list of string`
+- Default: `[ ]`
+- Example:
+
+  ```nix
+  [
+    "openrazer-daemon.service"
+  ]
+  ```
+
+## `time`
+
+### `time.enable`
+
+Whether to enable time zone management.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `time.timeZone`
+
+Time zone, as a zoneinfo name such as `Europe/Berlin`.
+
+- Type: `string matching the pattern [A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*`
+- Default: `"UTC"`
+
+## `users`
+
+### `users.groups`
+
+System groups that systemd-sysusers creates, keyed by name. Withdrawal keeps the group.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `users.systemUsers`
+
+System accounts that systemd-sysusers creates, keyed by name. They get no home composition, and withdrawal keeps them.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `users.systemUsers.<name>.description`
+
+The GECOS field of the system account.
+
+- Type: `string matching the pattern [^:%"\\[:cntrl:]]*`
+- Default: `""`
+
+### `users.systemUsers.<name>.group`
+
+Primary group of the system account. It must be a `users.groups` entry.
+
+- Type: `string`
+- Default: none
+
+### `users.systemUsers.<name>.home`
+
+Home directory of the system account: `/` or a normalized absolute path.
+
+- Type: `string matching the pattern /|(/[A-Za-z0-9_+-][A-Za-z0-9._+-]*)+`
+- Default: `"/"`
+
+### `users.users`
+
+Existing human login accounts, keyed by user name.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `users.users.<name>.admin`
+
+Whether this login account is an administrator.
+
+- Type: `boolean`
+- Default: `false`
+
+### `users.users.<name>.description`
+
+Login account description (the GECOS field).
+
+- Type: `string`
+- Default: none
+
+### `users.users.<name>.development`
+
+Local worktrees that the account develops in place.
+
+- Type: `submodule`
+- Default: `{ }`
+
+### `users.users.<name>.development.hyprlandPath`
+
+Absolute path to a writable Hyprland checkout with Nacre's bundled configuration layout.
+
+- Type: `null or string matching the pattern /.*`
+- Default: `null`
+
+### `users.users.<name>.development.neovimPath`
+
+Absolute path to a local Neovim configuration worktree, linked instead of a source.
+
+- Type: `null or string matching the pattern /.*`
+- Default: `null`
+
+### `users.users.<name>.groups`
+
+Additional native groups of the login account.
+
+- Type: `list of string matching the pattern [a-z][a-z0-9_-]*`
+- Default: `[ ]`
+
+### `users.users.<name>.home`
+
+Home Manager overrides merged after the reusable configuration.
+
+- Type: `module`
+- Default: `{ }`
+
+### `users.users.<name>.homeDirectory`
+
+Existing login home: named path segments under /home.
+
+- Type: `string matching the pattern /home/[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*`
+- Default: none
+
+### `users.users.<name>.homeModules`
+
+Additional Home Manager modules for this account.
+
+- Type: `list of absolute path`
+- Default: `[ ]`
+
+### `users.users.<name>.modules.graphical-session.enable`
+
+Whether to enable the systemd user services of the Hyprland session.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `users.users.<name>.modules.hyprland.enable`
+
+Whether to enable the Hyprland configuration and its UWSM entry point.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `users.users.<name>.modules.noctalia-config.enable`
+
+Whether to enable the reviewed Noctalia preferences and the noctalia sync tool.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `users.users.<name>.modules.noctalia-storage.enable`
+
+Whether to enable Noctalia's file-based key storage.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `users.users.<name>.profiles.base.enable`
+
+Whether to enable the base shell, Git and command-line tools.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `users.users.<name>.profiles.dev.enable`
+
+Whether to enable the development tools: Neovim, GitHub CLI, Node.js and pass.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `users.users.<name>.profiles.workstation.enable`
+
+Whether to enable the desktop application settings. They apply only when the desktop is enabled.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `users.users.<name>.profiles.workstation-tools.enable`
+
+Whether to enable extra workstation apps for image editing, recording, calculation, and media playback.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `users.users.<name>.sources`
+
+Configuration sources that replace Nacre's defaults for this account.
+
+- Type: `submodule`
+- Default: `{ }`
+
+### `users.users.<name>.sources.hyprland`
+
+Hyprland configuration source projected into ~/.config. Null uses Nacre's bundled configuration.
+
+- Type: `null or absolute path`
+- Default: `null`
+
+### `users.users.<name>.sources.neovim`
+
+Neovim configuration source projected into ~/.config. Null uses Nacre's pinned input.
+
+- Type: `null or absolute path`
+- Default: `null`
+
+### `users.users.<name>.stateVersion`
+
+Home Manager compatibility version. Keep it fixed through routine updates.
+
+- Type: `string matching the pattern [0-9]{2}\.[0-9]{2}`
+- Default: none
+
+## `virtualization`
+
+### `virtualization.enable`
+
+Whether to enable virtualization.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `virtualization.kvm.enable`
+
+Whether to enable KVM virtual machines through libvirt and QEMU.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `virtualization.kvm.gui.enable`
+
+Whether to enable virt-manager with local libvirt management.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+### `virtualization.podman.enable`
+
+Whether to enable rootless Podman containers.
+
+- Type: `boolean`
+- Default: `true`
+- Example: `true`
+
+## Home options
+
+Set these options in `users.users.<name>.home` of a login account.
+
+### `users.users.<name>.home.workstation.fcitx5.globalOptions`
+
+Sections of fcitx5's global config that differ from its defaults, as fcitx5 itself writes them.
+
+- Type: `attribute set of attribute set of string`
+- Default: `{ }`
+- Example:
+
+  ```nix
+  {
+    Behavior = {
+      PreeditEnabledByDefault = "False";
+    };
+  }
+  ```
+
+### `users.users.<name>.home.workstation.fcitx5.inputMethods`
+
+Input methods of the default group, starting with the keyboard layout used while the input method is off. Empty leaves fcitx5's configuration unmanaged.
+
+- Type: `list of string`
+- Default: `[ ]`
+- Example:
+
+  ```nix
+  [
+    "keyboard-us"
+    "chewing"
+  ]
+  ```
+
+### `users.users.<name>.home.workstation.noctalia.preferencesFile`
+
+Reviewed Noctalia preferences that override Nacre's public defaults. Null uses the defaults alone.
+
+- Type: `null or absolute path`
+- Default: `null`

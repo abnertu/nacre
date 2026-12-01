@@ -96,6 +96,15 @@
       docs = pkgs.runCommand "nacre-docs" { } ''
         mkdir -p "$out/reference"
         cp ${
+          pkgs.writeText "options.md" (
+            import ./lib/docs/options.nix {
+              inherit lib;
+              nacreOptions = configuration.options;
+              homeOptions = home.options;
+            }
+          )
+        } "$out/reference/options.md"
+        cp ${
           pkgs.writeText "packages.md" (
             import ./modules/packages/reference.nix {
               inherit lib;

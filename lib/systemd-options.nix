@@ -51,7 +51,7 @@ let
     adopt = mkOption {
       type = types.bool;
       default = false;
-      description = "Replace an existing unit file that differs and that Nacre does not record; Nacre saves the original.";
+      description = "Whether Nacre replaces an existing unit file that differs and that it does not record. Nacre saves the original.";
     };
   };
   render =
@@ -172,7 +172,7 @@ let
       ${configName kind} = mkOption {
         type = types.attrsOf value;
         default = { };
-        description = "`[${kinds.${kind}.section}]` keys. A list repeats its key; an empty string resets it.";
+        description = "`[${kinds.${kind}.section}]` keys. A list repeats its key. An empty string resets it.";
       };
     }
     // lib.optionalAttrs (kind == "services") {

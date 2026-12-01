@@ -58,7 +58,7 @@ in
 ''
   # Package reference
 
-  Generated from `modules/packages` by `just docs`; do not edit.
+  Generated from `modules/packages` by `just docs`. Do not edit it.
   Each row is one inventory entry, or a catalog entry that no inventory offers.
   A machine can withdraw or switch a `default` entry, but not a `required` one.
   The Arch name is a pacman package unless it names the AUR or LizardByte.

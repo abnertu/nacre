@@ -20,7 +20,8 @@ check-fast:
       .#checks.x86_64-linux.source-format \
       .#checks.x86_64-linux.source-lint \
       .#checks.x86_64-linux.python-types \
-      .#checks.x86_64-linux.system-settings-interface
+      .#checks.x86_64-linux.system-settings-interface \
+      .#checks.x86_64-linux.docs-reference
 
 # Regenerate the references under docs/reference.
 docs:

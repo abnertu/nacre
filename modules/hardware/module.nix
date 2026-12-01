@@ -22,7 +22,7 @@ in
         "generic"
       ];
       default = "generic";
-      description = "Declared graphics hardware; amd enables the ROCm and Vulkan paths.";
+      description = "Declared graphics hardware. `amd` enables the ROCm and Vulkan paths.";
     };
   };
   # Package inventory of logical names. modules/packages/catalog.nix maps them

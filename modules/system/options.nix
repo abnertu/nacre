@@ -82,7 +82,7 @@ in
       provider = mkOption {
         type = enum [ "ufw" ];
         default = "ufw";
-        description = "Firewall manager; the only supported one is UFW.";
+        description = "Firewall manager. The only supported one is UFW.";
       };
       incoming = mkOption {
         type = enum [ "deny" ];
@@ -128,7 +128,7 @@ in
               toPort = mkOption {
                 type = types.nullOr port;
                 default = null;
-                description = "Last port of an allowed range; null allows fromPort alone.";
+                description = "Last port of an allowed range. Null allows `fromPort` alone.";
               };
             };
           }
@@ -140,7 +140,7 @@ in
             fromPort = 22;
           }
         ];
-        description = "Incoming ports to allow on every interface; Nacre owns these rules only.";
+        description = "Incoming ports to allow on every interface. Nacre manages only these rules.";
       };
     };
   };
@@ -165,7 +165,7 @@ in
     timeZone = mkOption {
       type = types.strMatching "[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*";
       default = "UTC";
-      description = "Native zoneinfo name.";
+      description = "Time zone, as a zoneinfo name such as `Europe/Berlin`.";
     };
   };
 
@@ -174,13 +174,13 @@ in
       type = token;
       example = "us";
       default = "us";
-      description = "KEYMAP in /etc/vconsole.conf; it must exist under the kbd keymaps.";
+      description = "KEYMAP in /etc/vconsole.conf. It must exist under the kbd keymaps.";
     };
     font = mkOption {
       type = types.nullOr token;
       default = null;
       example = "ter-v16n";
-      description = "FONT in /etc/vconsole.conf; null keeps the kernel font.";
+      description = "FONT in /etc/vconsole.conf. Null keeps the kernel font.";
     };
   };
 
@@ -189,13 +189,13 @@ in
       provider = mkOption {
         type = enum [ "systemd-timesyncd" ];
         default = "systemd-timesyncd";
-        description = "Time synchronization service; the only supported one is systemd-timesyncd.";
+        description = "Time synchronization service. The only supported one is systemd-timesyncd.";
       };
       servers = mkOption {
         type = types.listOf (types.strMatching "[A-Za-z0-9][A-Za-z0-9.:-]*");
         default = [ ];
         example = [ "time.cloudflare.com" ];
-        description = "NTP servers; an empty list keeps the distribution defaults.";
+        description = "NTP servers. An empty list keeps the distribution defaults.";
       };
     };
     journald = section "systemd-journald storage and retention" true {
@@ -211,22 +211,22 @@ in
       systemMaxUseMiB = mkOption {
         type = types.nullOr mebibytes;
         default = null;
-        description = "Largest disk space, in MiB, that persistent logs may use; null keeps the journald default.";
+        description = "Largest disk space, in MiB, that persistent logs may use. Null keeps the journald default.";
       };
       systemKeepFreeMiB = mkOption {
         type = types.nullOr mebibytes;
         default = null;
-        description = "Disk space, in MiB, that journald leaves free; null keeps the journald default.";
+        description = "Disk space, in MiB, that journald leaves free. Null keeps the journald default.";
       };
       runtimeMaxUseMiB = mkOption {
         type = types.nullOr mebibytes;
         default = null;
-        description = "Largest memory, in MiB, that volatile logs may use; null keeps the journald default.";
+        description = "Largest memory, in MiB, that volatile logs may use. Null keeps the journald default.";
       };
       maxRetentionDays = mkOption {
         type = types.nullOr (bounded 1 3650);
         default = null;
-        description = "Days after which journald removes old entries; null keeps them until space runs out.";
+        description = "Days after which journald removes old entries. Null keeps them until space runs out.";
       };
     };
     logind = section "systemd-logind power key and lid actions" true {
@@ -237,7 +237,7 @@ in
           "suspend"
         ]);
         default = "poweroff";
-        description = "Action of the power key; null keeps the logind default.";
+        description = "Action of the power key. Null keeps the logind default.";
       };
       lidSwitch = mkOption {
         type = types.nullOr (enum [
@@ -245,7 +245,7 @@ in
           "suspend"
         ]);
         default = "suspend";
-        description = "Action of closing the lid; null keeps the logind default.";
+        description = "Action of closing the lid. Null keeps the logind default.";
       };
     };
     fstrim.enable = lib.mkEnableOption "the native no-catch-up TRIM timer" // {

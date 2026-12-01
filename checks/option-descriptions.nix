@@ -64,25 +64,9 @@ let
     ]
   ];
 
-  isPrefix = prefix: loc: lib.take (builtins.length prefix) loc == prefix;
-
-  # Children of an internal option stay visible in the doc list; drop them too.
-  visibleOptions =
-    entries:
-    let
-      internal = map (entry: entry.loc) (builtins.filter (entry: entry.internal) entries);
-    in
-    builtins.filter (
-      entry: !entry.internal && !(builtins.any (prefix: isPrefix prefix entry.loc) internal)
-    ) entries;
-
-  nacreEntries = builtins.filter (entry: builtins.head entry.loc != "_module") (
-    lib.optionAttrSetToDocList nacreOptions
-  );
-  homeEntries = builtins.filter (entry: builtins.head entry.loc == "workstation") (
-    lib.optionAttrSetToDocList homeOptions
-  );
-  entries = visibleOptions nacreEntries ++ visibleOptions homeEntries;
+  documented = import ../lib/docs/option-entries.nix { inherit lib nacreOptions homeOptions; };
+  inherit (documented) isPrefix;
+  entries = documented.machine ++ documented.home;
 
   text = entry: if entry.description == null then "" else lib.trim entry.description;
 

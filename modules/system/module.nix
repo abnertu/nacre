@@ -29,7 +29,7 @@ in
       type = lib.types.attrs;
       readOnly = true;
       internal = true;
-      description = "The managed native settings; an unmanaged setting is null.";
+      description = "The managed native settings. An unmanaged setting is null.";
     };
   };
 

@@ -108,7 +108,7 @@ in
       type = types.listOf types.str;
       internal = true;
       readOnly = true;
-      description = "AUR packages, installed through yay as the login user; derived from the package resolution.";
+      description = "AUR packages, installed through yay as the login user. Derived from the package resolution.";
     };
     lizardbyte = mkOption {
       type = types.listOf types.str;
@@ -156,20 +156,20 @@ in
       type = types.listOf types.str;
       default = [ ];
       internal = true;
-      description = "Paths relative to /etc that an adapter reads as text; source and target entries stay out of them.";
+      description = "Paths relative to /etc that an adapter reads as text. Source and target entries stay out of them.";
     };
     etcReserved = mkOption {
       type = types.listOf types.str;
       internal = true;
       readOnly = true;
-      description = "Paths relative to /etc that another owner writes; a trailing slash reserves a directory.";
+      description = "Paths relative to /etc that another owner writes. A trailing slash reserves a directory.";
     };
     extensions = mkOption {
       default = { };
       description = ''
         Optional privileged adapters from features or machine flakes.
         arch-switch runs preflight, plan and convergence for ready adapters.
-        Explicit purge invokes only adapters that opt in through purge.
+        Only adapters that set `purge` run a purge phase.
       '';
       type = types.attrsOf (
         types.submodule {
@@ -180,7 +180,7 @@ in
             };
             adapter = mkOption {
               type = types.path;
-              description = "Python adapter run as `adapter MANIFEST PHASE`; it exits 20 while not prepared.";
+              description = "Python adapter run as `adapter MANIFEST PHASE`. It exits 20 while not prepared.";
             };
             manifest = mkOption {
               type = types.attrsOf types.anything;
@@ -199,7 +199,10 @@ in
             purge = mkOption {
               type = types.bool;
               default = false;
-              description = "Run the adapter's purge phase before built-in retirement; failures stop purge.";
+              description = ''
+                Whether the adapter has a purge phase. `nacre purge` runs it before built-in retirement.
+                The next deployment after the extension goes away also runs it. A failure stops the run.
+              '';
             };
             reservedPaths = mkOption {
               type = types.listOf types.str;

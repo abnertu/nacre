@@ -21,8 +21,7 @@ in
       default = [ ];
       description = ''
         Public instance TOML files, named after their instances.
-        The first file's directory bounds all selected files, shared bases and relative CA certificates.
-        Declared files expose the configured runnerctl output independently of deployment enablement.
+        [GitLab Runner](../gitlab-runner.md) gives their rules.
       '';
     };
     package = lib.mkOption {

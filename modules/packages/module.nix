@@ -16,7 +16,7 @@ let
         {
           aur = lib.mkOption {
             type = types.either packageName (types.enum [ true ]);
-            description = "The AUR package; true means the logical name.";
+            description = "The AUR package. True means the logical name.";
           };
         }
         // extra
@@ -32,12 +32,12 @@ let
           };
         });
         default = null;
-        description = "The Arch package; null means the pacman package of the logical name.";
+        description = "The Arch package. Null means the pacman package of the logical name.";
       };
       nix = mkOption {
         type = types.nullOr types.str;
         default = null;
-        description = "The nixpkgs attribute path; null means the logical name.";
+        description = "The nixpkgs attribute path. Null means the logical name.";
       };
       distroOnly = mkOption {
         type = types.bool;
@@ -61,7 +61,7 @@ let
         source = mkOption {
           type = types.nullOr source;
           default = null;
-          description = "The default source; null means native.";
+          description = "The default source. Null means native.";
         };
       };
     }
@@ -199,12 +199,12 @@ in
             enable = mkOption {
               type = types.bool;
               default = true;
-              description = "Whether to install the package; false withdraws a default package.";
+              description = "Whether to install the package. False withdraws a default package.";
             };
             manage = mkOption {
               type = types.bool;
               default = true;
-              description = "Whether Nacre installs the package; false keeps only `hold`.";
+              description = "Whether Nacre installs the package. False keeps only `hold`.";
             };
             source = mkOption {
               type = types.nullOr source;
@@ -214,7 +214,7 @@ in
             hold = mkOption {
               type = types.bool;
               default = false;
-              description = "Whether update leaves the installed native package at its version, as with pacman's --ignore.";
+              description = "Whether `nacre upgrade system` leaves the installed native package at its version, as with pacman's --ignore.";
             };
             arch = mkOption {
               type = types.nullOr (archName { });
@@ -222,13 +222,13 @@ in
               example = {
                 aur = "onlyoffice-bin";
               };
-              description = "The Arch package: a pacman name or `{ aur = <name> | true; }`. It replaces the catalog's mapping.";
+              description = "The Arch package: a pacman name or `{ aur = <name> | true; }`. It replaces the catalog's mapping. Null uses the catalog's mapping, else the logical name.";
             };
             nix = mkOption {
               type = types.nullOr types.str;
               default = null;
               example = "python3Packages.ipython";
-              description = "The nixpkgs attribute path. It replaces the catalog's mapping.";
+              description = "The nixpkgs attribute path. It replaces the catalog's mapping. Null uses the catalog's mapping, else the logical name.";
             };
           };
         }
@@ -260,12 +260,12 @@ in
             profile = mkOption {
               type = types.nullOr types.str;
               default = null;
-              description = "The profile whose homes receive the Nix entries; null means every home.";
+              description = "The profile whose homes receive the Nix entries. Null means every home.";
             };
             required = mkOption {
               type = types.listOf inventoryEntry;
               default = [ ];
-              description = "Packages that the owner starts or loads; a machine cannot withdraw or switch them.";
+              description = "Packages that the owner starts or loads. A machine cannot withdraw or switch them.";
             };
             defaults = mkOption {
               type = types.listOf inventoryEntry;

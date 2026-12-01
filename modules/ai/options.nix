@@ -11,36 +11,37 @@ let
     };
   port = lib.types.ints.between 1 65535;
   optionalPositive = lib.types.nullOr lib.types.ints.positive;
-  runtimeOptions = {
+  # The shared fields; `from` names where a null field takes its value.
+  runtimeOptions = from: {
     device = lib.mkOption {
       type = lib.types.nullOr (lib.types.strMatching "(ROCm|Vulkan)[0-9]+");
       default = null;
-      description = "llama.cpp device, such as Vulkan0 or ROCm0; null uses the llama.cpp default.";
+      description = "llama.cpp device, such as Vulkan0 or ROCm0. Null inherits ${from}.";
     };
     contextSize = lib.mkOption {
       type = optionalPositive;
       default = null;
-      description = "Context length in tokens; null uses the model's runtime default.";
+      description = "Context length in tokens. Null inherits ${from}.";
     };
     fit = lib.mkOption {
       type = lib.types.nullOr lib.types.bool;
       default = null;
-      description = "Whether llama.cpp fits offload and context to free memory; false keeps the fixed values.";
+      description = "Whether llama.cpp fits offload and context to free memory. False keeps the fixed values.";
     };
     fitTarget = lib.mkOption {
       type = optionalPositive;
       default = null;
-      description = "Free memory, in MiB, that fitting leaves on the device; null uses the llama.cpp default.";
+      description = "Free memory, in MiB, that fitting leaves on the device. Null inherits ${from}.";
     };
     gpuLayers = lib.mkOption {
       type = lib.types.nullOr (lib.types.ints.between 0 100000);
       default = null;
-      description = "Layers offloaded to the GPU; null uses the model's runtime default.";
+      description = "Layers offloaded to the GPU. Null inherits ${from}.";
     };
     cpuMoeLayers = lib.mkOption {
       type = lib.types.nullOr (lib.types.ints.between 0 100000);
       default = null;
-      description = "Mixture-of-experts layers kept on the CPU; null uses the model's runtime default.";
+      description = "Mixture-of-experts layers kept on the CPU. Null inherits ${from}.";
     };
     cacheTypeK = lib.mkOption {
       type = lib.types.nullOr (
@@ -51,7 +52,7 @@ let
         ]
       );
       default = null;
-      description = "KV cache type of the keys; null uses the model's runtime default.";
+      description = "KV cache type of the keys. Null inherits ${from}.";
     };
     cacheTypeV = lib.mkOption {
       type = lib.types.nullOr (
@@ -62,35 +63,35 @@ let
         ]
       );
       default = null;
-      description = "KV cache type of the values; null uses the model's runtime default.";
+      description = "KV cache type of the values. Null inherits ${from}.";
     };
     batchSize = lib.mkOption {
       type = optionalPositive;
       default = null;
-      description = "Logical batch size for prompt processing; null uses the model's runtime default.";
+      description = "Logical batch size for prompt processing. Null inherits ${from}.";
     };
     microBatchSize = lib.mkOption {
       type = optionalPositive;
       default = null;
-      description = "Physical micro-batch size; null uses the model's runtime default.";
+      description = "Physical micro-batch size. Null inherits ${from}.";
     };
     parallel = lib.mkOption {
       type = optionalPositive;
       default = null;
-      description = "Concurrent request slots of the backend; null uses the model's runtime default.";
+      description = "Concurrent request slots of the backend. Null inherits ${from}.";
     };
     threads = lib.mkOption {
       type = optionalPositive;
       default = null;
-      description = "CPU threads for generation; null uses the native default.";
+      description = "CPU threads for generation. Null inherits ${from}.";
     };
     threadsBatch = lib.mkOption {
       type = optionalPositive;
       default = null;
-      description = "CPU threads for prompt processing; null uses the native default.";
+      description = "CPU threads for prompt processing. Null inherits ${from}.";
     };
   };
-  samplingOptions = {
+  samplingOptions = from: {
     reasoningEffort = lib.mkOption {
       type = lib.types.nullOr (
         lib.types.enum [
@@ -102,47 +103,47 @@ let
         ]
       );
       default = null;
-      description = "Reasoning effort sent to the chat template; null uses the model default.";
+      description = "Reasoning effort sent to the chat template. Null inherits ${from}.";
     };
     enableThinking = lib.mkOption {
       type = lib.types.nullOr lib.types.bool;
       default = null;
-      description = "Whether the model starts new reasoning; null uses the model default.";
+      description = "Whether the model starts new reasoning. Null inherits ${from}.";
     };
     preserveThinking = lib.mkOption {
       type = lib.types.nullOr lib.types.bool;
       default = null;
-      description = "Whether earlier-turn reasoning stays in the prompt, where the template supports it; null uses the model default.";
+      description = "Whether earlier-turn reasoning stays in the prompt, where the template supports it. Null inherits ${from}.";
     };
     temperature = lib.mkOption {
       type = lib.types.nullOr lib.types.float;
       default = null;
-      description = "Sampling temperature; null uses the model default.";
+      description = "Sampling temperature. Null inherits ${from}.";
     };
     topP = lib.mkOption {
       type = lib.types.nullOr lib.types.float;
       default = null;
-      description = "Nucleus sampling probability; null uses the model default.";
+      description = "Nucleus sampling probability. Null inherits ${from}.";
     };
     topK = lib.mkOption {
       type = lib.types.nullOr (lib.types.ints.between 0 100000);
       default = null;
-      description = "Top-k sampling limit; null uses the model default.";
+      description = "Top-k sampling limit. Null inherits ${from}.";
     };
     minP = lib.mkOption {
       type = lib.types.nullOr lib.types.float;
       default = null;
-      description = "Minimum token probability relative to the best token; null uses the model default.";
+      description = "Minimum token probability relative to the best token. Null inherits ${from}.";
     };
     presencePenalty = lib.mkOption {
       type = lib.types.nullOr lib.types.float;
       default = null;
-      description = "Penalty for tokens already present; null uses the model default.";
+      description = "Penalty for tokens already present. Null inherits ${from}.";
     };
     repetitionPenalty = lib.mkOption {
       type = lib.types.nullOr lib.types.float;
       default = null;
-      description = "Penalty for repeated tokens; null uses the model default.";
+      description = "Penalty for repeated tokens. Null inherits ${from}.";
     };
   };
 in
@@ -153,7 +154,7 @@ in
     localProfile.enable = lib.mkOption {
       type = lib.types.bool;
       default = true;
-      description = "Manage a Codex profile for the selected local llama.cpp model.";
+      description = "Whether Nacre manages a Codex profile for the selected local llama.cpp model.";
     };
   };
   skills = {
@@ -171,7 +172,7 @@ in
       type = lib.types.listOf lib.types.str;
       default = [ ];
       example = [ "loop-me" ];
-      description = "Skill names omitted from both targets; unmatched names are ignored, including names from disabled bundles.";
+      description = "Skill names omitted from both targets. Nacre ignores unmatched names, including names from disabled bundles.";
     };
     sets = lib.mkOption {
       type = lib.types.attrsOf (
@@ -201,7 +202,7 @@ in
           };
         }
       '';
-      description = "Agent skill sets of this machine, keyed by set name; each skill name may appear in one set.";
+      description = "Agent skill sets of this machine, keyed by set name. Each skill name may appear in one set.";
     };
   };
   claude = {
@@ -214,12 +215,16 @@ in
     maxLoadedModels = lib.mkOption {
       type = lib.types.ints.positive;
       default = 1;
-      description = "Largest number of model backends resident at once; it must be 1 unless concurrentModels is set.";
+      description = "Largest number of model backends resident at once. It must be 1 unless `concurrentModels` is set.";
     };
     memoryBudgetMiB = lib.mkOption {
       type = lib.types.nullOr lib.types.ints.positive;
       default = null;
-      description = "Validate declared model estimates; this does not enforce a runtime limit.";
+      description = ''
+        Device memory, in MiB, for the selected models. Each selected model must declare `vramEstimateMiB`.
+        Concurrent models count the sum of their estimates. Swapping models count the largest estimate.
+        Evaluation checks the budget. It is not a runtime limit.
+      '';
     };
     vramLimitsMiB = lib.mkOption {
       type = lib.types.addCheck (lib.types.attrsOf lib.types.ints.positive) (
@@ -229,7 +234,7 @@ in
         ) (builtins.attrNames limits)
       );
       default = { };
-      description = "Enforce per-region dmem.max limits for the router and all model backends.";
+      description = "`dmem.max` limit, in MiB, of each device memory region, for the router and all model backends together. An empty set enforces no limit.";
     };
     concurrentModels = lib.mkOption {
       type = lib.types.bool;
@@ -253,24 +258,35 @@ in
                 description = "Planned device memory of this model, in MiB, checked against memoryBudgetMiB.";
               };
             }
-            // runtimeOptions
-            // samplingOptions;
+            // runtimeOptions "the `llama.model` value for the default model, else the inventory value"
+            // {
+              device = (runtimeOptions "").device // {
+                description = "llama.cpp device, such as Vulkan0 or ROCm0. Null inherits `llama.model.device`, else the inventory value.";
+              };
+            }
+            // samplingOptions "the `llama.model` value for the default model, else the inventory value";
           }
         )
       );
       default = { };
-      description = "Per-model settings, keyed by inventory model name; they override llama.model for that model.";
+      description = ''
+        Per-model settings, keyed by inventory model name. A field overrides `llama.model` for the default model.
+      '';
     };
     model = {
       name = lib.mkOption {
         type = lib.types.enum (builtins.attrNames inventory.models);
         default = inventory.defaultModel;
         defaultText = lib.literalExpression "defaultModel";
-        description = "The default model, which receives the settings below.";
+        description = ''
+          The default model, which the `llama.model` fields configure.
+          Without an inherited value, llama.cpp uses its own default.
+          A set `llama.model.device` also applies to the other selected models.
+        '';
       };
     }
-    // runtimeOptions
-    // samplingOptions;
+    // runtimeOptions "the inventory value of the model"
+    // samplingOptions "the inventory value of the model";
     profiles = lib.mkOption {
       type = lib.types.attrsOf (
         lib.types.submodule {
@@ -278,11 +294,11 @@ in
             model = lib.mkOption {
               type = lib.types.nullOr (lib.types.enum (builtins.attrNames inventory.models));
               default = null;
-              description = "Selected model that this profile runs on; null uses the default model.";
+              description = "Selected model that this profile runs on. Null uses the default model.";
             };
 
           }
-          // samplingOptions;
+          // samplingOptions "the value of the target model";
         }
       );
       default = { };
