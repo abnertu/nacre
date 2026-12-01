@@ -105,6 +105,12 @@
           )
         } "$out/reference/options.md"
         cp ${
+          import ./lib/docs/cli.nix {
+            inherit pkgs;
+            inherit (machinePackages) nacre;
+          }
+        } "$out/reference/cli.md"
+        cp ${
           pkgs.writeText "packages.md" (
             import ./modules/packages/reference.nix {
               inherit lib;
