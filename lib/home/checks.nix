@@ -61,9 +61,11 @@ let
   loginProfile = pkgs.writeText "fixture-zprofile" loginHome.config.home.file.".zprofile".text;
 in
 {
-  overview-refresh = import ./overview/checks.nix { inherit pkgs; };
-  noctalia-config = import ../noctalia/preferences/checks.nix { inherit pkgs adapterPython; };
-  noctalia-preferences = import ../noctalia/preferences/projection-check.nix {
+  overview-refresh = import ../../modules/overview/checks.nix { inherit pkgs; };
+  noctalia-config = import ../../modules/noctalia/preferences/checks.nix {
+    inherit pkgs adapterPython;
+  };
+  noctalia-preferences = import ../../modules/noctalia/preferences/projection-check.nix {
     inherit pkgs fixtures adapterPython;
   };
   graphical-session-ordering =

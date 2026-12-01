@@ -14,7 +14,7 @@ let
 in
 {
   imports = [
-    (import ../home/projection-safety.nix {
+    (import ../../lib/home/projection-safety.nix {
       inherit targets;
       activationName = "checkNvimProjection";
     })

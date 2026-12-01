@@ -1,21 +1,78 @@
-# Feature modules: each declares its options and contributes its own native
-# packages, groups and units. The Home Manager registry lives in ./home.
-# List merges follow this order.
-[
-  ./ai/module.nix
-  ./bluetooth/module.nix
-  ./desktop/module.nix
-  ./gitlab-runner/module.nix
-  ./hardware/module.nix
-  ./networkmanager/module.nix
-  ./noctalia/module.nix
-  ./openrazer/module.nix
-  ./power-profiles/module.nix
-  ./powerpanel/module.nix
-  ./sunshine/module.nix
-  ./system/module.nix
-  ./tailscale/module.nix
-  ./vesktop/module.nix
-  ./vicinae/module.nix
-  ./virtualization/module.nix
-]
+# The feature registry. Each entry may have a policy `module`, per-account
+# `switches` (`users.users.<name>.modules.<switch>.enable`) and `home` parts.
+# A home part has one gate:
+# - `always`: always imported; the module checks its own condition.
+# - `switch`: imported with that switch of the account and the desktop.
+# - `profile`: imported with that profile of the account.
+# Policy modules merge in entry name order; list merges follow it.
+{
+  ai = {
+    module = ./ai/module.nix;
+    home = [ { always = ./ai/home.nix; } ];
+  };
+  bluetooth.module = ./bluetooth/module.nix;
+  desktop.module = ./desktop/module.nix;
+  fcitx5.home = [ { always = ./fcitx5/home.nix; } ];
+  gitlab-runner.module = ./gitlab-runner/module.nix;
+  graphical-session = {
+    switches.graphical-session.description = "the systemd user services of the Hyprland session";
+    home = [
+      {
+        switch = "graphical-session";
+        module = ./graphical-session/home.nix;
+      }
+    ];
+  };
+  hardware.module = ./hardware/module.nix;
+  hyprland = {
+    switches.hyprland.description = "the Hyprland configuration and its UWSM entry point";
+    home = [
+      {
+        switch = "hyprland";
+        module = ./hyprland/home.nix;
+      }
+    ];
+  };
+  neovim.home = [
+    {
+      profile = "dev";
+      module = ./neovim/home.nix;
+    }
+  ];
+  networkmanager.module = ./networkmanager/module.nix;
+  noctalia = {
+    module = ./noctalia/module.nix;
+    switches = {
+      noctalia-storage.description = "Noctalia's file-based key storage";
+      noctalia-config.description = "the reviewed Noctalia preferences and the noctalia sync tool";
+    };
+    home = [
+      # Machine homes set its options; its config applies with noctalia-config.
+      { always = ./noctalia/preferences; }
+      {
+        switch = "noctalia-storage";
+        module = ./noctalia/storage.nix;
+      }
+    ];
+  };
+  openrazer.module = ./openrazer/module.nix;
+  power-profiles.module = ./power-profiles/module.nix;
+  powerpanel.module = ./powerpanel/module.nix;
+  sunshine = {
+    module = ./sunshine/module.nix;
+    home = [ { always = ./sunshine/home.nix; } ];
+  };
+  system.module = ./system/module.nix;
+  tailscale.module = ./tailscale/module.nix;
+  vesktop = {
+    module = ./vesktop/module.nix;
+    home = [
+      {
+        profile = "workstation";
+        module = ./vesktop/home.nix;
+      }
+    ];
+  };
+  vicinae.module = ./vicinae/module.nix;
+  virtualization.module = ./virtualization/module.nix;
+}

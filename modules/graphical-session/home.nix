@@ -2,8 +2,8 @@
 # these units start its applications.
 {
   lib,
-  hardware,
-  capabilities,
+
+  nacreConfig,
   ...
 }:
 let
@@ -47,7 +47,7 @@ in
     startServices = baseline "sd-switch";
 
     services = {
-      hyprpolkitagent = when capabilities.desktop.hyprpolkitagent.enable {
+      hyprpolkitagent = when nacreConfig.desktop.hyprpolkitagent.enable {
         Unit = graphicalUnit // {
           Description = "Hyprland Polkit authentication agent";
         };
@@ -58,7 +58,7 @@ in
         Install.WantedBy = [ "graphical-session.target" ];
       };
 
-      vicinae = when capabilities.programs.vicinae.enable {
+      vicinae = when nacreConfig.programs.vicinae.enable {
         Unit = trayConsumerUnit // {
           Description = "Vicinae launcher daemon";
           Documentation = [ "https://docs.vicinae.com" ];
@@ -82,7 +82,7 @@ in
         Install.WantedBy = [ "graphical-session.target" ];
       };
 
-      quickshell-overview = when capabilities.desktop.overview.enable {
+      quickshell-overview = when nacreConfig.desktop.overview.enable {
         Unit = graphicalUnit // {
           Description = "Quickshell workspace overview";
         };
@@ -93,7 +93,7 @@ in
         Install.WantedBy = [ "graphical-session.target" ];
       };
 
-      polychromatic-tray = when hardware.openrazer {
+      polychromatic-tray = when nacreConfig.hardware.openrazer.active {
         Unit = trayConsumerUnit // {
           Description = "Polychromatic tray applet";
           After = trayConsumerUnit.After ++ [ "openrazer-daemon.service" ];
@@ -106,18 +106,20 @@ in
         Install.WantedBy = [ "graphical-session.target" ];
       };
 
-      tailscale-systray = when (capabilities.tailscale && capabilities.desktop.tailscaleTray.enable) {
-        Unit = trayConsumerUnit // {
-          Description = "Tailscale systray";
-        };
-        Service = restartableService // {
-          ExecStart = "${bin "tailscale"} systray";
-          Slice = "app-graphical.slice";
-        };
-        Install.WantedBy = [ "graphical-session.target" ];
-      };
+      tailscale-systray =
+        when (nacreConfig.services.tailscale.enable && nacreConfig.desktop.tailscaleTray.enable)
+          {
+            Unit = trayConsumerUnit // {
+              Description = "Tailscale systray";
+            };
+            Service = restartableService // {
+              ExecStart = "${bin "tailscale"} systray";
+              Slice = "app-graphical.slice";
+            };
+            Install.WantedBy = [ "graphical-session.target" ];
+          };
 
-      vesktop = when capabilities.programs.vesktop.enable {
+      vesktop = when nacreConfig.programs.vesktop.enable {
         Unit = trayConsumerUnit // {
           Description = "Vesktop communication client";
         };
@@ -136,10 +138,10 @@ in
   xdg.configFile = {
     # The Arch launcher reads this after electron-flags.conf. Do not force all
     # Electron applications onto XWayland or replace the native executable.
-    "vesktop-flags.conf" = when capabilities.programs.vesktop.enable {
+    "vesktop-flags.conf" = when nacreConfig.programs.vesktop.enable {
       text = "${vesktopPlatformFlag}\n";
     };
-    "vicinae/nix-managed.json" = when capabilities.programs.vicinae.enable {
+    "vicinae/nix-managed.json" = when nacreConfig.programs.vicinae.enable {
       text = builtins.toJSON {
         providers.applications.entrypoints = {
           "com.mitchellh.ghostty".preferences.defaultAction = "launch";
@@ -147,7 +149,7 @@ in
         };
       };
     };
-    "systemd/user/openrazer-daemon.service.d/delay.conf" = when hardware.openrazer {
+    "systemd/user/openrazer-daemon.service.d/delay.conf" = when nacreConfig.hardware.openrazer.active {
       text = ''
         [Service]
         ExecStartPre=${bin "sleep"} 20

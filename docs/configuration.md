@@ -173,6 +173,32 @@ users.users.alice.homeModules = [ ./homes/alice/home.nix ];
 }
 ```
 
+### Home module arguments
+
+A home module receives two arguments from Nacre besides the Home Manager arguments:
+
+- `nacreConfig` is the checked machine configuration, such as `nacreConfig.desktop.enable` or `nacreConfig.hardware.openrazer.active`.
+- `user` is the login account. `user.profiles` lists its enabled profiles. `user.modules` lists its enabled home switches while the desktop is enabled.
+
+The `capabilities`, `hardware`, `hostName` and `platform` arguments are gone. Replace them as in this example:
+
+```nix
+# Before: { lib, capabilities, hardware, ... }:
+{ lib, nacreConfig, ... }:
+{
+  xdg.configFile.openrazer = lib.mkIf nacreConfig.hardware.openrazer.active {
+    source = ./files/openrazer;
+    recursive = true;
+  };
+  # Before: capabilities.programs.sunshine.enable
+  xdg.configFile."sunshine/sunshine.conf" = lib.mkIf nacreConfig.programs.sunshine.enable {
+    source = ./files/sunshine.conf;
+  };
+}
+```
+
+`hardware.openrazer` becomes `nacreConfig.hardware.openrazer.active`. `capabilities.tailscale` becomes `nacreConfig.services.tailscale.enable`. `hostName` becomes `nacreConfig.networking.hostname.name`.
+
 Nacre sets these defaults at priority 1100, as roles do, so a plain home definition or `lib.mkDefault` replaces each one. Lists, such as `home.packages`, and the `.zprofile` text keep merging, so your definitions add to them. Select a reviewed [Noctalia snapshot](noctalia-config.md) to override the bundled preferences. Keep it at `homes/<user>/noctalia/config.toml` in the machine flake.
 
 After you edit, run `nacre build`. Then review `nacre plan`.

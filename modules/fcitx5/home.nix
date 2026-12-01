@@ -7,7 +7,7 @@
   config,
   lib,
   pkgs,
-  capabilities,
+  nacreConfig,
   ...
 }:
 let
@@ -55,7 +55,7 @@ in
   config = lib.mkMerge [
     # The desktop installs fcitx5; Qt and XWayland applications find it through
     # these variables whether or not its settings are managed.
-    (lib.mkIf capabilities.desktop.enable {
+    (lib.mkIf nacreConfig.desktop.enable {
       home.sessionVariables = lib.mapAttrs (_: lib.mkOverride 1100) {
         QT_IM_MODULE = "fcitx";
         XMODIFIERS = "@im=fcitx";

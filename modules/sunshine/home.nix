@@ -1,5 +1,5 @@
 {
-  capabilities,
+  nacreConfig,
   config,
   lib,
   pkgs,
@@ -8,7 +8,7 @@
 }:
 let
   baseline = import ../../lib/home-baseline.nix lib;
-  active = capabilities.desktop.enable && capabilities.programs.sunshine.enable;
+  active = nacreConfig.desktop.enable && nacreConfig.programs.sunshine.enable;
   desktopSession = active && builtins.elem "graphical-session" user.modules;
   unit = "app-dev.lizardbyte.app.Sunshine.service";
   dropIn = "systemd/user/${unit}.d/60-nix-config-profile.conf";
@@ -38,7 +38,7 @@ in
       WantedBy=graphical-session.target
     '';
   });
-  xdg.configFile.${dropIn} = lib.mkIf (active && capabilities.programs.sunshine.desktopOnly) {
+  xdg.configFile.${dropIn} = lib.mkIf (active && nacreConfig.programs.sunshine.desktopOnly) {
     text = ''
       [Service]
       ExecStart=

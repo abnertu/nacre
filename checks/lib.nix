@@ -27,8 +27,11 @@ rec {
       profiles = lib.genAttrs (builtins.attrNames (import ../profiles)) (name: {
         enable = builtins.elem name profiles;
       });
-      modules = lib.genAttrs (builtins.attrNames (import ../modules/home)) (name: {
-        enable = builtins.elem name modules;
-      });
+      modules =
+        lib.genAttrs
+          (builtins.attrNames (lib.concatMapAttrs (_: entry: entry.switches or { }) (import ../modules)))
+          (name: {
+            enable = builtins.elem name modules;
+          });
     };
 }

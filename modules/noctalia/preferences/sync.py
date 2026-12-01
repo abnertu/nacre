@@ -248,7 +248,7 @@ class Sync:
         )
 
     def preferences(self) -> Preferences | None:
-        home = f'{self.repo}#homeConfigurations."{self.home_configuration}".config.workstation'
+        username = self.home_configuration.split("@", 1)[0]
         selection = json.loads(
             self.run(
                 [
@@ -260,15 +260,18 @@ class Sync:
                     "--json",
                     "--no-update-lock-file",
                     *self.overrides,
-                    home,
+                    f"{self.repo}#.",
                     "--apply",
                     # Interpolation realizes each file without copying the source tree.
-                    """w: let selected = w.noctalia.preferencesFile; in {
-              enabled = w.capabilities.noctalia-config.enable or false;
-              baseline = "${w.noctalia.baselineFile}";
+                    f"""f: let
+              w = f.homeConfigurations."{self.home_configuration}".config.workstation;
+              selected = w.noctalia.preferencesFile;
+            in {{
+              enabled = builtins.elem "noctalia-config" f.lib.accounts."{username}".modules;
+              baseline = "${{w.noctalia.baselineFile}}";
               snapshot = if selected == null then null else toString selected;
-              snapshotFile = if selected == null then null else "${selected}";
-            }""",
+              snapshotFile = if selected == null then null else "${{selected}}";
+            }}""",
                 ]
             )
         )

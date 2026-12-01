@@ -184,7 +184,7 @@
         extensionPurgeSwitch = extensionPurge.packages.${system}.arch-switch;
         runnerManifest = runnerFixture.enabled.packages.${system}.arch-switch.manifests.gitlab-runner;
       })
-      // (import ./modules/home/checks.nix {
+      // (import ./lib/home/checks.nix {
         inherit
           pkgs
           inputs

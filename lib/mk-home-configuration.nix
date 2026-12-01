@@ -1,5 +1,6 @@
-# The Home Manager configuration of one login account: profiles, home
-# modules, AI home files and the account's own modules.
+# The Home Manager configuration of one login account: the registry's home
+# parts by their gates, profiles and the account's own modules. Home modules
+# receive `nacreConfig`, the checked configuration, and `user`, the account.
 { inputs }:
 {
   # The checked configuration.
@@ -10,124 +11,49 @@
 }:
 let
   inherit (inputs.nixpkgs) lib;
-  system = config.nixpkgs.hostPlatform;
-  hostName = config.networking.hostname.name;
   inherit (config.deployment) platform;
-  capabilities = import ./capabilities.nix { inherit config; };
-  hardware = {
-    inherit (config.hardware) graphics;
-    openrazer = config.hardware.openrazer.active;
-    initramfsModules = config.hardware.initramfs.modules;
-    initramfsImages = config.hardware.initramfs.images;
-  };
-  ai = import ../modules/ai/interface.nix {
-    inherit lib;
-    raw = config.programs.ai;
-  };
-  selected = values: builtins.attrNames (lib.filterAttrs (_: value: value.enable) values);
-  account = config.users.users.${username};
-  user = (builtins.removeAttrs account [ "home" ]) // {
-    profiles = selected account.profiles;
-    modules = lib.optionals config.desktop.enable (selected account.modules);
-    homeConfig = account.home;
-  };
+  user = import ./home/account.nix { inherit lib config username; };
   pkgs = import inputs.nixpkgs {
-    inherit system;
+    system = config.nixpkgs.hostPlatform;
     config.allowUnfree = true;
   };
   profileRegistry = import ../profiles;
-  moduleRegistry = import ../modules/home;
-  resolve =
-    registry: kind: name:
-    if builtins.hasAttr name registry then
-      registry.${name}.module
+  parts = lib.concatMap (entry: entry.home or [ ]) (builtins.attrValues (import ../modules));
+  gated = gate: name: map (part: part.module) (lib.filter (part: part.${gate} or null == name) parts);
+  # The workstation profile applies only with the desktop.
+  profiles = builtins.filter (name: config.desktop.enable || name != "workstation") user.profiles;
+  profileModules = lib.concatMap (
+    name:
+    if builtins.hasAttr name profileRegistry then
+      lib.optional (profileRegistry.${name}.module != null) profileRegistry.${name}.module
+      ++ gated "profile" name
     else
-      throw "unknown ${kind}: ${name}";
-  userNormalized = user // {
-    sources = {
-      neovim = user.sources.neovim or null;
-      hyprland = user.sources.hyprland or null;
-    };
-    development = {
-      neovimPath = user.development.neovimPath or null;
-      hyprlandPath = user.development.hyprlandPath or null;
-    };
-  };
+      throw "unknown profile: ${name}"
+  ) profiles;
 in
 assert lib.assertMsg (platform == "arch") "unsupported platform: ${platform}";
 inputs.home-manager.lib.homeManagerConfiguration {
   inherit pkgs;
 
   extraSpecialArgs = {
-    inherit
-      inputs
-      hostName
-      platform
-      hardware
-      capabilities
-      ;
-    user = userNormalized;
+    inherit inputs user;
+    nacreConfig = config;
   };
 
   modules = [
     {
       home = {
         inherit username;
-        inherit (userNormalized) homeDirectory;
-        inherit (userNormalized) stateVersion;
+        inherit (user) homeDirectory stateVersion;
       };
 
       programs.home-manager.enable = true;
       home.packages = packages;
     }
   ]
-  ++ [
-    (import ../modules/ai {
-      inherit lib;
-      config = ai;
-      skillSources = {
-        inherit (inputs)
-          matt-pocock-skills
-          obsidian-skills
-          vercel-skills
-          abnertu-skills
-          ;
-        gh = pkgs.gh.src;
-      };
-    }).homeModule
-  ]
-  ++ [ (userNormalized.homeConfig or { }) ]
-  ++ [
-    ({ lib, ... }: {
-      options.workstation.capabilities = lib.mkOption {
-        type = lib.types.attrsOf (
-          lib.types.submodule {
-            options.enable = lib.mkOption {
-              type = lib.types.bool;
-              default = true;
-              description = "Whether the account enables this home capability.";
-            };
-          }
-        );
-        default = { };
-        internal = true;
-        description = "Home capabilities that the deployment enables, keyed by home module name.";
-      };
-      config.workstation.capabilities = lib.genAttrs [ "noctalia-config" ] (name: {
-        enable = builtins.elem name userNormalized.modules;
-      });
-    })
-  ]
-  ++ [
-    ../modules/noctalia/preferences
-    ../modules/fcitx5/home.nix
-    ../modules/sunshine/home.nix
-  ]
-  ++ userNormalized.homeModules
-  ++ builtins.filter (module: module != null) (
-    map (resolve profileRegistry "profile") (
-      builtins.filter (name: capabilities.desktop.enable || name != "workstation") userNormalized.profiles
-    )
-  )
-  ++ map (resolve moduleRegistry "home module") userNormalized.modules;
+  ++ map (part: part.always) (lib.filter (part: part ? always) parts)
+  ++ [ user.homeConfig ]
+  ++ user.homeModules
+  ++ profileModules
+  ++ lib.concatMap (gated "switch") user.modules;
 }

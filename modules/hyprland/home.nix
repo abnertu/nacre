@@ -56,7 +56,7 @@ let
 in
 {
   imports = [
-    (import ../home/projection-safety.nix {
+    (import ../../lib/home/projection-safety.nix {
       targets = [ "hypr" ];
       activationName = "checkHyprProjection";
     })

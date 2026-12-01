@@ -8,12 +8,14 @@ Nacre evaluates machine policy into a fixed deployment with the selected Home Ma
 | Role | `roles/` | `minimal`, `runner` and `workstation` baselines at priority 1100 |
 | Machine | A separate flake based on `templates/machine/` | Identity, existing login accounts, hardware, features and personal home modules |
 | Platform | `platforms/arch/` | Native packages, files, system accounts and privileged adapters |
-| Home | `profiles/`, `modules/home/`, feature directories | Shared user packages, static configuration and user services |
+| Home | `profiles/`, `lib/home/`, the home parts in `modules/default.nix` | Shared user packages, static configuration and user services |
 | Runtime preparation | Operator and feature preparation commands | Credentials, mutable data, native builds and model downloads |
 
 `lib/mk-flake.nix` gives each machine fixed output names, including `#deployment`, `#nacre` and `lib.configuration`. Nacre applies it to `checks/fixtures`. The fixture enables features without the data of a real machine.
 
-`lib/eval-configuration.nix` combines the explicit feature registry, each platform module and the machine modules. A platform module applies only when `deployment.platform` selects it. The result is checked only after all cross-field assertions hold. Feature modules state group memberships, units, kernel modules and file capabilities through platform-neutral options, and their packages through `arch`. `lib/mk-flake.nix` takes the outputs from `platforms/<deployment.platform>/default.nix`, which reads the checked configuration. Each resource has one owner. The home registry selects modules by name. A feature owns its home integration alongside its other files. Shared profiles and session services compose those features.
+`lib/eval-configuration.nix` combines the explicit feature registry, each platform module and the machine modules. A platform module applies only when `deployment.platform` selects it. The result is checked only after all cross-field assertions hold. Feature modules state group memberships, units, kernel modules and file capabilities through platform-neutral options. Their package inventories stay Arch-specific under `arch.inventory`. `lib/mk-flake.nix` takes the outputs from `platforms/<deployment.platform>/default.nix`, which reads the checked configuration. Each resource has one owner.
+
+`modules/default.nix` is the one feature registry. An entry names its policy module, its per-account switches and its home parts. Each home part is imported always, with an account switch and the desktop, or with a profile. `lib/mk-home-configuration.nix` composes each home from the registry and `profiles/`. Home modules read the machine through `nacreConfig` and the account through `user`.
 
 Role definitions at priority 1100 yield to machine `lib.mkDefault` baselines at 1000. Ordinary definitions override both baselines. Import order does not set precedence.
 

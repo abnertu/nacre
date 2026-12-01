@@ -8,7 +8,7 @@ let
       inherit pkgs;
       extraSpecialArgs = {
         user.modules = [ ];
-        capabilities = {
+        nacreConfig = {
           desktop.enable = true;
           programs.sunshine = {
             enable = true;

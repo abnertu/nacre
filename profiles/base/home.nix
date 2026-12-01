@@ -10,7 +10,7 @@ let
   baseline = lib.mkOverride 1100;
 in
 {
-  imports = [ ../../modules/home/shell-files.nix ];
+  imports = [ ../../lib/home/shell-files.nix ];
 
   home.sessionPath = [ "$HOME/.local/bin" ];
 

@@ -30,5 +30,13 @@ lib.recursiveUpdate extraOutputs {
     configuration = checked;
     configurations.${config.networking.hostname.name} = checked;
     deploymentName = builtins.seq checked platform.deploymentName;
+    # Each login account as its home sees it.
+    accounts = builtins.mapAttrs (
+      username: _:
+      import ./home/account.nix {
+        inherit lib username;
+        config = checked;
+      }
+    ) config.users.users;
   };
 }

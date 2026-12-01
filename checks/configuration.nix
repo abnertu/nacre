@@ -528,11 +528,11 @@ assert
 assert plainAndDefault (c: c.programs.git.settings.init.defaultBranch) (v: {
   programs.git.settings.init.defaultBranch = v;
 }) "trunk";
-# modules/home/shell-files.nix: the Powerlevel10k file.
+# lib/home/shell-files.nix: the Powerlevel10k file.
 assert plainAndDefault (c: c.home.file.".p10k.zsh".source) (v: {
   home.file.".p10k.zsh".source = v;
 }) ./fixtures/configuration.nix;
-# modules/home/config-files.nix: a whole text, not a concatenation.
+# lib/home/config-files.nix: a whole text, not a concatenation.
 assert plainAndDefault (c: c.xdg.configFile."qt5ct/qt5ct.conf".text) (v: {
   xdg.configFile."qt5ct/qt5ct.conf".text = v;
 }) "[Appearance]\n";
@@ -558,7 +558,7 @@ assert plainAndDefault (c: c.programs.password-store.enable) (v: {
 assert plainAndDefault (c: c.home.sessionVariables.QT_IM_MODULE) (v: {
   home.sessionVariables.QT_IM_MODULE = v;
 }) "ibus";
-# modules/home/graphical-session.nix: a service command.
+# modules/graphical-session/home.nix: a service command.
 # Home Manager stores ExecStart as a list.
 assert plainAndDefault (c: lib.toList c.systemd.user.services.vesktop.Service.ExecStart) (v: {
   systemd.user.services.vesktop.Service.ExecStart = v;

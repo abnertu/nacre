@@ -3,7 +3,8 @@
   config,
   lib,
   pkgs,
-  hostName,
+  nacreConfig,
+  user,
   inputs,
   ...
 }:
@@ -31,13 +32,13 @@ in
       description = "Reviewed Noctalia preferences that override Nacre's public defaults. Null uses the defaults alone.";
     };
   };
-  config = lib.mkIf (config.workstation.capabilities.noctalia-config.enable or true) {
+  config = lib.mkIf (builtins.elem "noctalia-config" user.modules) {
     xdg.configFile."noctalia/config.toml".source = "${preferences}/config.toml";
     home.packages = [
       (import ./package.nix {
         inherit pkgs adapterPython;
         username = config.home.username;
-        homeConfiguration = "${config.home.username}@${hostName}";
+        homeConfiguration = "${config.home.username}@${nacreConfig.networking.hostname.name}";
       })
     ];
   };

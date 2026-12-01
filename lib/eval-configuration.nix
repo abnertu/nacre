@@ -31,7 +31,9 @@ let
         }
       )
     ]
-    ++ import ../modules
+    ++ lib.concatMap (entry: lib.optional (entry ? module) entry.module) (
+      builtins.attrValues (import ../modules)
+    )
     ++ modules;
   };
   cfg = evaluated.config;

@@ -7,7 +7,10 @@ let
   inherit (lib) mkOption types;
 
   profileRegistry = import ../profiles;
-  homeModuleRegistry = import ../modules/home;
+  # The per-account switches of the feature registry.
+  featureSwitches = lib.foldl' (all: entry: all // entry.switches or { }) { } (
+    builtins.attrValues (import ../modules)
+  );
 
   named = types.strMatching "[a-z][a-z0-9_-]*";
   absolute = types.strMatching "/.*";
@@ -56,7 +59,7 @@ let
         description = "Additional native groups of the login account.";
       };
       profiles = switches profileRegistry;
-      modules = switches homeModuleRegistry;
+      modules = switches featureSwitches;
       homeModules = mkOption {
         type = types.listOf types.path;
         default = [ ];
