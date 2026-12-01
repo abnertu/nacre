@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.14.0 (2026-12-01)
+
+### Features
+
+- **packages**: Declare packages by logical name through one registry (breaking)
+- **cli**: List packages, their managers and their state with nacre packages
+
+### Fixes
+
+- **install**: Keep the machine template valid Nix
+
+### Refactoring
+
+- **ai**: Drop an unused rec from the artifact set
+- **platform**: Read one checked configuration and dispatch by platform (breaking)
+- **modules**: State feature requirements through neutral options (breaking)
+- **home**: Compose homes from one feature registry (breaking)
+
+### Documentation
+
+- **packages**: Generate a package reference and check that it stays current
+- **packages**: Describe the package registry and the Arch and NixOS scope
+- **options**: Generate an option reference and check that it stays current
+- **cli**: Generate a CLI reference from nacre --help
+- Reorganize the guides by operator task
+
 ## 0.13.0 (2026-11-30)
 
 ### Features
