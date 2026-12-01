@@ -39,7 +39,7 @@ programs.ai.llama = {
 ```
 
 - Declare the device for your machine. Each model controls device, context, cache, batch, slots and offload. Per-model settings override `llama.model` settings for the default model.
-- `threads` and `threadsBatch` set generation and prompt-processing CPU threads. Unset values use the native defaults.
+- `threads` and `threadsBatch` set generation and prompt-processing CPU threads. Unset values inherit the inventory value of the model.
 - Backends use Jinja templates, disable context shifting, and disable the host-memory prompt cache.
 - Profiles share a backend process and change sampling and thinking only.
 - The target model supplies each profile's defaults. Explicit profile fields override those defaults individually.
@@ -70,7 +70,6 @@ Use the region names reported by your driver.
 This example divides a total 10 GiB budget between two GPU regions.
 The startup guard enables `dmem` in the service's ancestors and verifies each `dmem.max` limit before starting inference.
 A missing controller, missing region, existing allocation, or failed readback prevents startup.
-An empty map disables this guard.
 The limits cover all aliases and backend children together.
 The desktop stays outside the service cgroup.
 Drivers can move allocations to host memory when VRAM is exhausted.
@@ -92,7 +91,7 @@ With `programs.ai.enable`, the AI module installs these AUR packages, each with 
 | Claude Desktop (`claude-desktop`, only with the desktop) | `programs.ai.claudeDesktop.enable` |
 | Codex (`openai-codex-bin`) | `programs.ai.codex.enable` |
 
-Install newly declared native tools with `nacre upgrade system`. A routine switch exits 3 while they are missing.
+Install newly declared native tools with `nacre upgrade system`.
 
 ## Agent skills
 
@@ -106,7 +105,6 @@ Nacre supplies these built-in skill bundles from locked sources:
 | `abnertu` | `abnertu/skills` |
 | `gh` | Packaged GitHub CLI source (`gh` and `gh-skill`) |
 
-All bundles are enabled by default.
 Each bundle contains an explicit selection; upstream additions are not selected automatically.
 The development profile installs `gh`.
 Skills require no llama.cpp preparation or activation downloads.
@@ -119,7 +117,6 @@ Home Manager projects the same selection into these targets:
 | `~/.agents/skills` | `programs.ai.skills.agents.enable` |
 | `~/.claude/skills` | `programs.ai.claude.enable` and `programs.ai.skills.claude.enable` |
 
-Target switches default to true.
 Setting `programs.ai.skills.enable = false` preserves other AI configuration, including the local Codex profile.
 Choose one installation source for each skill.
 Otherwise, managed links and marketplace plugins discover it twice.
@@ -163,7 +160,6 @@ Declare additional sets in the machine flake:
 }
 ```
 
-Custom sets default to enabled.
 Set `programs.ai.skills.sets.<set>.enable = false` to disable one.
 Only selected skill directories need a `SKILL.md` file.
 Disabled sets and excluded skills do not resolve their directories.

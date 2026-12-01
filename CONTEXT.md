@@ -1,7 +1,5 @@
 # Composition model
 
-Nacre manages Arch Linux machines from one typed policy. NixOS support is planned. Other distributions are out of scope.
-
 Nacre evaluates machine policy into a fixed deployment with the selected Home Manager generation. Arch adapters reconcile native state first. Then that exact home activates.
 
 | Boundary | Owner | Contract |
@@ -11,8 +9,9 @@ Nacre evaluates machine policy into a fixed deployment with the selected Home Ma
 | Machine | A separate flake based on `templates/machine/` | Identity, existing login accounts, hardware, features and personal home modules |
 | Packages | `modules/packages/` | The `packages.<name>` option, the catalog, the inventory option and the platform-neutral resolution |
 | Package inventories | Each feature module, `profiles/*/packages.nix` | The logical names that a feature or profile lists as required or default |
-| Platform | `platforms/arch/` | Arch package names and managers, files, system accounts and privileged adapters |
-| Home | `profiles/`, `lib/home/`, the home parts in `modules/default.nix` | Nix packages from the package resolution, static configuration and user services |
+| Platform | `platforms/arch/`, Arch adapters built on [nix-adapter](https://github.com/abnertu/nix-adapter) | Arch package names and managers, native files, system accounts, services and privileged adapters |
+| Home | `profiles/`, `lib/home/`, the home parts in `modules/default.nix`, applied by Home Manager | Nix packages from the package resolution, static configuration and user services |
+| Hyprland startup | UWSM | The Hyprland session entry point |
 | Runtime preparation | Operator and feature preparation commands | Credentials, mutable data, native builds and model downloads |
 
 `lib/mk-flake.nix` gives each machine fixed output names, including `#deployment`, `#nacre` and `lib.configuration`. Nacre applies it to `checks/fixtures`. The fixture enables features without the data of a real machine.
@@ -48,4 +47,4 @@ Hyprland and Neovim use these sources in order of increasing priority:
 4. Converge ready optional modules.
 5. Activate the embedded home.
 
-Core failures stop immediately. An optional module can skip as `not ready` only before its preparation has ever completed. The Arch and home stages share no rollback transaction. See [deployment](docs/deployment.md) for recovery. See [AI](docs/ai.md) for the separate preparation lifecycle.
+Core failures stop immediately. An optional module can skip as `not ready` only before its preparation has ever completed. The Arch and home stages share no rollback transaction. See [Recovery](docs/operation.md#recovery). See [AI](docs/ai.md) for the separate preparation lifecycle.

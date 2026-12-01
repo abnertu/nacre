@@ -22,14 +22,14 @@ packages = {
 
 Each entry has these fields:
 
-| Field | Default | Effect |
-| --- | --- | --- |
-| `enable` | `true` | `false` withdraws a default package. |
-| `manage` | `true` | `false` installs nothing and keeps only `hold`. |
-| `source` | The source of the inventory entry, else `native` | `native` selects the distribution. `nix` selects Home Manager. |
-| `hold` | `false` | `nacre upgrade system` keeps the installed native package at its version, as pacman's `--ignore` does. |
-| `arch` | The catalog name, else the logical name | A pacman name, or `{ aur = <name>; }`. `aur = true` selects the AUR package of the logical name. |
-| `nix` | The catalog path, else the logical name | An attribute path in nixpkgs. |
+| Field | Effect |
+| --- | --- |
+| `enable` | `false` withdraws a default package. |
+| `manage` | `false` installs nothing and keeps only `hold`. |
+| `source` | `native` selects the distribution. `nix` selects Home Manager. |
+| `hold` | `nacre upgrade system` keeps the installed native package at its version, as pacman's `--ignore` does. |
+| `arch` | A pacman name, or `{ aur = <name>; }`. `aur = true` selects the AUR package of the logical name. |
+| `nix` | An attribute path in nixpkgs. |
 
 A machine `arch` or `nix` field replaces the catalog mapping completely.
 

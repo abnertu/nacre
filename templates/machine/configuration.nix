@@ -1,6 +1,6 @@
 # Nacre configuration for @hostname@, written by `nacre install`.
 # Plain definitions here override the role baseline and module defaults;
-# docs/configuration.md lists what can be changed.
+# docs/reference/options.md lists the options.
 { ... }:
 {
   role = "@role@";

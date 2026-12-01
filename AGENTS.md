@@ -170,6 +170,9 @@ Version releases with [Semantic Versioning 2.0.0](https://semver.org/). `VERSION
 ## Validation
 
 Format changed Nix files with `nixfmt <files>`, never with `nix fmt`.
+Run `just docs` after you change an option declaration, `nacre --help`, the package catalog or an inventory.
+An option declaration covers its name, type, default, example and description.
+`just check-fast` runs the `docs-reference` check, which fails while `docs/reference/` is stale.
 Format changed shell files with `shfmt -w <files>`.
 The shfmt options are in `.editorconfig`. For composition, adapter or test changes, run these from the repo root:
 

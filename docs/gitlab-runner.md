@@ -1,6 +1,6 @@
 # GitLab Runner
 
-Runner deployment is disabled by default. Public instance files expose a configured `#runnerctl` command even when deployment is disabled.
+Public instance files expose a configured `#runnerctl` command even when deployment is disabled.
 
 Nacre pins [gitlab-runnerctl v0.4.3](https://github.com/abnertu/gitlab-runnerctl/releases/tag/v0.4.3) for deployment and configured operator commands.
 
@@ -142,10 +142,3 @@ To remove an instance without a declaration, restore the deleted declaration wit
 
 Keep base files that other instances use.
 `nacre purge` keeps its contract and does not remove an instance.
-
-## Migrating machine-owned integration
-
-Remove duplicate machine-owned Runner option declarations, package contributions and wrappers when adopting this feature.
-Retain public instance files and their dependencies.
-Set `services.gitlabRunner.enable = false` to keep reconciliation separate from deployment.
-Keep registrations and mutable state in their existing locations.

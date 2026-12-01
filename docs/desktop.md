@@ -1,4 +1,4 @@
-# Desktop session
+# Desktop
 
 UWSM starts Hyprland. Arch provides native graphical binaries. Home Manager supplies configuration and user services. Each application has one startup owner. Activation starts new units, restarts changed units and stops removed units. Unchanged services continue to run.
 
@@ -17,13 +17,11 @@ Application configuration selects theme files that Noctalia rewrites at runtime:
 | Vesktop | `vesktop/themes/noctalia*.css`, `discord-system24.css` |
 | Hyprland | `hypr/noctalia.lua` |
 
-Select templates in reviewed Noctalia preferences. The files appear after the first Noctalia run and follow the wallpaper. Hyprland uses its bundled palette until Noctalia generates one. After the file first appears, run `hyprctl reload`. Reload manually if an atomic file replacement is not detected. The default Ghostty, btop and cava configuration already selects these files. A replacement configuration must also select them.
+Select templates in reviewed [Noctalia preferences](#noctalia-preferences). The files appear after the first Noctalia run and follow the wallpaper. Hyprland uses its bundled palette until Noctalia generates one. After the file first appears, run `hyprctl reload`. Reload manually if an atomic file replacement is not detected. The default Ghostty, btop and cava configuration already selects these files. A replacement configuration must also select them.
 
 ## Application settings
 
 fcitx5 uses read-only declarations under `workstation.fcitx5`. Change input methods and global options in the home configuration, then switch. The fcitx5 GUI cannot save them. Declare only non-default values. Learned phrases stay writable under `~/.local/share/fcitx5`. An existing configuration directory blocks activation. Move it aside deliberately.
-
-Nacre supplies public Noctalia preferences. A reviewed snapshot in the machine flake overrides them. `nacre checkhealth` reports drift. [Capture](noctalia-config.md#capture) records GUI changes for review.
 
 Vesktop writes its own settings. Nacre seeds a writable default for each missing JSON file. Existing settings stay intact during activation. Use Vesktop to change its preferences.
 
@@ -31,9 +29,80 @@ Set `programs.sunshine.desktopOnly = true;` to offer only Desktop to Moonlight.
 Sunshine keeps its native configuration, credentials, and paired devices.
 Remove this setting to return to Sunshine's own application list.
 
+## Noctalia preferences
+
+Nacre projects public Noctalia defaults into the managed home. The `noctalia-config` home module owns this file. A reviewed snapshot in the machine flake overrides the defaults.
+
+Keep reviewed changes in `homes/<user>/noctalia/config.toml` in the machine flake. The usual machine checkout is `~/.config/nacre`. Machine values override matching default keys. Tables merge recursively. Lists replace the default list. Keep credentials and personal data outside the flake.
+
+To begin, track an empty snapshot:
+
+```bash
+mkdir -p homes/alice/noctalia && touch homes/alice/noctalia/config.toml
+git add homes/alice/noctalia/config.toml
+```
+
+Select it in `configuration.nix`:
+
+```nix
+users.users.alice.home.workstation.noctalia.preferencesFile = ./homes/alice/noctalia/config.toml;
+```
+
+With `preferencesFile = null`, the home uses the bundled defaults. Disable `users.users.alice.modules.noctalia-config.enable` to leave preferences unmanaged. If a writable `config.toml` already exists at the destination, move it aside before you activate the generation.
+
+Select only reviewed preferences. Noctalia storage, includes, hooks and credential fields do not belong in a snapshot. Keep custom policy separate. Configure [theme templates](#themes) for generated colors.
+
+### Capture Noctalia preferences
+
+```bash
+nacre noctalia capture --dry-run
+nacre noctalia capture
+```
+
+Capture does these steps:
+
+1. Exports effective preferences.
+2. Filters the sections that Nacre can capture.
+3. Keeps values that differ from Nacre's defaults.
+4. Validates the merged preferences.
+5. Replaces the selected, tracked snapshot atomically if it changed.
+
+Validation warnings stop capture. Capture does not stage, commit or push. Before you commit, examine labels and paths for personal information.
+
+`noctalia-config capture --check` compares live preferences with the merged declaration. It reports changed sections without values. Exit 3 means drift. `nacre checkhealth` runs this comparison for managed preferences, including homes that use defaults alone.
+
+### Deploy Noctalia preferences
+
+```bash
+nacre noctalia deploy --dry-run
+nacre noctalia deploy
+```
+
+Deploy builds and activates the selected home. Then it verifies declared Noctalia values. This command does not converge Arch state. Nacre supplies the machine checkout as `--repo` and forwards input overrides.
+
+Conflicting GUI overrides stop deployment. To replace owned overrides deliberately, stop the shell first:
+
+```bash
+systemctl --user stop noctalia.service
+nacre noctalia deploy --replace-overrides
+systemctl --user start noctalia.service
+```
+
+Replacement clears only conflicting declared keys. GUI values beside those keys stay. Replacement writes private recovery state before it changes overrides.
+
+### Recover Noctalia preferences
+
+An interrupted replacement leaves receipts and backups under `~/.local/state/nix-config/noctalia-config/`. Keep them. Stop Noctalia, then run:
+
+```bash
+nacre noctalia deploy --recover
+```
+
+Recovery restores content only if the current state matches the recorded transition. Resolve concurrent edits manually.
+
 ## Noctalia encrypted storage
 
-The Noctalia file storage key lives outside Git and the store, at `~/.local/share/noctalia/file-key-v1/master-key`. Activation generates a missing key. Encrypted data that you restore without its original key is unreadable. Back up the key and the data together, as the [backup guide](backup.md) describes.
+The Noctalia file storage key lives outside Git and the store, at `~/.local/share/noctalia/file-key-v1/master-key`. Activation generates a missing key. Encrypted data that you restore without its original key is unreadable. Back up the key and the data together, as [Backup](install.md#backup) describes.
 
 ## Checking the session
 
@@ -89,4 +158,4 @@ Nacre validates the bundled configuration with Arch Hyprland 0.57. Find its entr
 | Helper settings and menu entries | `lua/hyprconf/settings/` |
 | Animation and monitor presets | `profiles/` |
 
-Set wallpaper, bars and widgets in [Noctalia preferences](noctalia-config.md).
+Set wallpaper, bars and widgets in [Noctalia preferences](#noctalia-preferences).

@@ -1,0 +1,121 @@
+# Operation
+
+Run `nacre` as the deployment user on Arch Linux `x86_64`. The login account must exist and belong to `wheel`. Nix, yay and the required native commands must be available. Declared `lib32-*` packages need `[multilib]`. The running kernel needs its matching module directory.
+
+The [CLI reference](reference/cli.md) lists the commands and their arguments. This guide gives their behavior beyond `--help`.
+
+On a host without Nix, follow [Install](install.md). Before the first deployment, read [configuration](configuration.md) and the preparation guide of each enabled feature.
+
+The home generation supplies `nacre` and bash and zsh completions. Before the first home activation, run `nix run .#nacre -- <command>` from the machine checkout.
+
+## Deploy a change
+
+1. Edit the machine configuration.
+2. Run `nacre plan`. Review the changes.
+3. Run `nacre switch`.
+4. Commit the change.
+
+`plan` compares packages, native state, module readiness and the home generation. Its prefixes are `=` unchanged, `~` changed, `+` added and `!` conflict. A conflict fails the plan. System settings show preflight results, not individual changes.
+
+A routine `switch` installs nothing. It exits 3 when packages are missing. Then run `nacre upgrade system`. It fully upgrades pacman and converges AUR. A kernel upgrade can need a reboot. The final `checkhealth` report does not change the exit status of the upgrade.
+
+`build` prints the deployment artifact path, also after a cached build.
+
+## Upgrade Nacre
+
+`nacre upgrade self` changes only the `nacre` input of the machine flake. It follows the channel of that input:
+
+- `github:abnertu/nacre/vX.Y.Z` moves to the newest release tag.
+- A branch pin, such as `github:abnertu/nacre` for `main`, keeps its URL and refreshes its lock entry.
+
+A pin newer than the newest release is refused. A failed lookup or lock update restores `flake.nix` and `flake.lock`. The command prints the old and the new revision, shows the plan and asks before `switch`. Without `--yes` and without a terminal, it stops after the plan. After the switch, review and commit `flake.nix` and `flake.lock`.
+
+To try local Nacre changes, pass `--override-input nacre path:<checkout>` to `plan` or `switch`. It applies to each Nix evaluation. Before routine use, publish the change and adopt it with `nacre upgrade self`.
+
+## Inspect the machine
+
+`checkhealth` reports these findings, and exits 1 when it finds one:
+
+- Revision drift and pending work.
+- Missing kernel modules.
+- Failed or unstarted units.
+- Uncaptured Noctalia preferences.
+- Backup files beside managed home files.
+- Packages that two managers install.
+
+`changes` reads package changes from the pacman log since the start of the last update. `--since` takes an ISO date or time.
+`packages` is described in [Inspect packages](packages.md#inspect-packages).
+The next `switch` after a `rollback` activates the current declaration again.
+
+## Failure boundaries
+
+Deployment does these steps:
+
+1. Preflights core state and optional modules.
+2. Converges packages, only during an update.
+3. Converges native state.
+4. Activates the embedded home.
+
+If home activation fails, the Arch changes stay.
+
+A module can skip as `not ready` only before its preparation has ever completed. Nacre does not touch the files and services of a skipped module. Each of these conditions stops the run:
+
+- Invalid receipts.
+- Checksum drift.
+- A file conflict that [Files under /etc](native-files.md#files-under-etc) describes.
+- A host deployed by Nacre 0.11 or older.
+- Ownership conflicts.
+- Missing core hardware.
+- Failed native commands.
+- A readiness change after preflight.
+
+## Purge
+
+`nacre purge` uninstalls Nacre. The core and system adapters check every record for drift before any extension hook or retirement runs. Then purge withdraws everything that a deployment would withdraw when all declarations go away:
+
+- Policy retired by explicitly opted-in extension adapters.
+- The AI Tailscale route, Caddy site and llama-swap configuration.
+- Units. Network units such as NetworkManager and tailscaled stop last.
+- Recorded `/etc` files. Adopted files get their originals back.
+- System settings, as [System settings](system-settings.md) describes for a withdrawn setting.
+- Group memberships, file capabilities, sysctl values and kernel modules that Nacre set. `wheel` stays.
+- The sysusers file of the system accounts. The accounts and groups stay.
+- The repository, the `nix.conf` block and the initramfs block. The boot images are rebuilt.
+- The GRUB kernel argument drop-in. The menu is regenerated from the native defaults.
+- The deployment state under `/var/lib/nix-config/arch`.
+
+Purge keeps these items:
+
+- Packages, login and system accounts, system groups, registrations, mutable data and prepared AI artifacts.
+- UFW, `ufw.service` and the UFW rules.
+
+A second purge changes nothing. Home Manager does not activate.
+
+[Machine extensions](native-files.md#machine-extensions) gives the order and failures of extension purge hooks.
+
+## Progress and diagnostics
+
+Version, status, build results and CLI errors use colors on terminals.
+Redirected output, `NO_COLOR`, `TERM=dumb` and non-empty `CI` disable these colors.
+
+Nix reports build progress. Deployment tracks running, finished, skipped and failed tasks. Deployment displays native tool output when necessary. Each of these selects plain logs: verbose mode, redirected stderr, `TERM=dumb`, a `NO_COLOR` value or a non-empty `CI`. Verbose mode reaches Nix, Home Manager and privileged adapters.
+
+Adapter failures report the command, exit code, stdout, stderr and partial timeout output. Secrets are redacted.
+
+## Recovery
+
+| Result | Next step |
+| --- | --- |
+| Exit 2 | Correct the arguments |
+| Exit 3 | Review missing packages and run `upgrade system` |
+| Exit 75 | Wait for the lock or boot a kernel matching installed modules |
+| Module skipped | Complete its preparation |
+| Native or home failure | Fix the reported cause, then run again |
+
+Managed mutations first write a pending marker under `/var/lib/nix-config/arch/`. They clear it after success. Keep markers during recovery. Healthy reruns keep identical files and healthy services. Purge is not a recovery shortcut. Run `nacre --verbose switch` for native diagnostics.
+
+The receipt at `/var/lib/nix-config/arch/receipts/core.json` records each file that Nacre writes. Saved originals stay under `/var/lib/nix-config/arch/adopted/`, readable only by root. Never edit or copy them by hand. An interrupted run completes its record on the next run. A corrupt receipt stops the deployment. Without a receipt, an existing file identical to its declaration counts as Nacre's own, and withdrawal removes it.
+
+When a run stops with `deployed by an older Nacre`, follow [From 0.11.x](migration.md#from-011x).
+
+`nacre forget` drops one record and its saved original. The file stays as it is.

@@ -8,7 +8,7 @@ The system adapter owns locale, timezone, console, hostname, firewall, hotspot a
 | `networking.hostname`, `networking.firewall`, `networking.hotspot` | Hostname, UFW and an existing NetworkManager AP |
 | `services.timesyncd`, `services.journald`, `services.logind`, `services.fstrim`, `services.powerpanel` | Native settings, service state and UPS configuration |
 
-Preflight checks files, ownership, commands and units before mutations. Missing interfaces or resources, conflicting providers and failed queries stop the core stage. Before the first adoption, inspect current ownership from a local session that permits recovery. Examine UFW, networking, time sync, storage discard and console settings carefully. See [hotspot](hotspot.md) to create the AP connection with `nacre hotspot prepare`.
+Preflight checks files, ownership, commands and units before mutations. Missing interfaces or resources, conflicting providers and failed queries stop the core stage. Before the first adoption, inspect current ownership from a local session that permits recovery. Examine UFW, networking, time sync, storage discard and console settings carefully. See [Wi-Fi hotspot](#wi-fi-hotspot) to create the AP connection.
 
 UFW reports `disabled (routed)` while forwarding is off. Nacre requires a default drop policy on both kernel forwarding chains.
 
@@ -19,11 +19,17 @@ When a setting goes away, Nacre returns it to its state before Nacre. The system
 - The `locale.gen` block goes away, and `locale-gen` runs.
 - A UFW rule that Nacre added goes away. A rule whose port carries an established TCP connection stays, and the deployment stops.
 - A UFW withdrawal that disables UFW, lowers its logging or allows new application profiles stops the deployment. Run the named command from a local console if you want it.
-- The hotspot connection gets its properties back. An AP that Nacre brought up goes down.
+- The hotspot connection gets its properties back. An AP that Nacre brought up goes down. The connection and its credentials stay.
 
 A value that changed since Nacre set it stops the deployment. Restore it, or run `nacre forget <kind>:<name>` to leave it unmanaged. The kinds are `dropin`, `locale`, `console`, `timezone`, `hostname`, `ufw`, `firewall` and `hotspot`.
 
-Purge withdraws all settings the same way. It keeps UFW and its rules.
+## Kernel modules and sysctl
+
+Features declare the kernel settings that they need. Nacre loads the declared modules before it starts system units. Bluetooth enables the `bluetooth` module. Virtualization loads `bridge`, `br_netfilter` and `veth` and enables IPv4 and IPv6 forwarding and bridge filtering. The hotspot and Tailscale enable IPv4 forwarding. A service outside Nacre that needs forwarding, such as Docker, needs its own `boot.kernel.sysctl` keys. Change the kernel settings with these options:
+
+- Override a sysctl key.
+- Set a key to `null` to withdraw management.
+- Replace the module list with `lib.mkForce`.
 
 ## GRUB kernel arguments
 
@@ -44,23 +50,51 @@ If regeneration fails, fix the reported cause and repeat the command. The last v
 
 ## PowerPanel (CyberPower UPS)
 
-`services.powerpanel` manages `/etc/pwrstatd.conf`, the `powerpanel` AUR package and `pwrstatd.service`. On power failure, its shutdown policy waits for the remaining-runtime threshold. It does not shut down immediately. Before you change the policy, inspect `powerfailShutdown`, `runtimeThreshold` and `lowbattShutdown`.
+`services.powerpanel` manages `/etc/pwrstatd.conf`, the `powerpanel` AUR package and `pwrstatd.service`. A power failure starts a shutdown at once only with `powerfailShutdown`. Otherwise, a Battery Low event starts it, as `lowbattThreshold` and `runtimeThreshold` define. Before you change the policy, inspect `powerfailShutdown`, `lowbattThreshold`, `runtimeThreshold` and `lowbattShutdown`.
 
 The deployment user joins `power`. Thus it can run `pwrstat -status` and `pwrstat -config` without root. A changed daemon configuration restarts a running service once, through `restartTriggers`.
 
-## Changes and recovery
+## Wi-Fi hotspot
 
-Adapters compare content, owner and mode before atomic replacement. They record intent under `/var/lib/nix-config/arch/` and clear it after success. Healthy reruns keep identical files and leave healthy services running. logind changes wait until reboot. The adapter does not restart an active login session. fstrim keeps the native schedule with catch-up disabled. It refuses conflicting schedules.
+Nacre adopts a NetworkManager AP connection by unique name and manages its public properties. `nacre hotspot prepare` creates that connection. NetworkManager retains the UUID, WPA credentials and other fields. The adapter does not read or print the password.
 
-Keep pending markers. Fix the reported cause, then run again. `nacre --verbose switch` shows native diagnostics.
+### Preparing the connection
 
-For isolated validation:
+Before you deploy with `networking.hotspot`, do these steps:
+
+1. Start NetworkManager. On a new host, deploy once without `networking.hotspot`.
+2. Declare `networking.hotspot`.
+3. Run `nacre hotspot prepare`. Type the password twice.
+4. Make sure that the declared wireless and uplink interfaces exist.
+5. Make sure that no other connection holds the wireless interface.
 
 ```bash
-nix build --no-link --show-trace --print-build-logs \
-  .#checks.x86_64-linux.system-settings-interface \
-  .#checks.x86_64-linux.system-settings-tests \
-  .#checks.x86_64-linux.core-tests \
-  .#checks.x86_64-linux.arch-switch-tests \
-  .#checks.x86_64-linux.system-firewall-integration
+nacre hotspot prepare
+nacre switch
 ```
+
+Prepare creates a WPA2 (RSN, CCMP) AP with the declared properties and `autoconnect` off. It writes the password only into a root-only keyfile under `/etc/NetworkManager/system-connections/`. A password has 8 to 63 printable ASCII characters, or 64 hex digits. Prepare stops and writes nothing when the connection or its keyfile exists. When NetworkManager does not load the keyfile, prepare removes it again. You can also create the connection by hand.
+
+The deployment applies the declared `autoconnect`. With `autoconnect = true`, it starts the AP. With `autoconnect = false`, run `nmcli connection up <connection>`.
+
+Set `networking.hotspot.interface` and `.uplink` for the hardware. Otherwise, disable the feature. Missing interfaces, duplicate or non-AP connections, unsafe ownership and failed queries stop the system preflight.
+
+### Deploying and verifying
+
+```bash
+nacre switch
+nmcli -f DEVICE,TYPE,STATE device status
+sudo ufw status verbose
+```
+
+Changed AP properties can activate the connection again and briefly disconnect clients. An unchanged healthy AP keeps running. With firewall management, Nacre supplies IPv4 DHCP, gateway DNS and forwarding rules for the chosen subnet and uplink. NetworkManager supplies NAT. Other traffic stays default-deny.
+
+Check address assignment, DNS and internet access from a client. `iw dev <interface> info` shows radio state.
+
+After you change the subnet, interface or uplink, review stale manual rules. Deployment cannot determine who owns those rules.
+
+## Changes and recovery
+
+Adapters compare content, owner and mode before atomic replacement. logind changes wait until reboot. The adapter does not restart an active login session. fstrim keeps the native schedule with catch-up disabled. It refuses conflicting schedules.
+
+To recover from a failure, follow [Recovery](operation.md#recovery).
