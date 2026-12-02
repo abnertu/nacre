@@ -113,6 +113,15 @@ Assign one owner to each resource. Feature modules state requirements through pl
 
 ## Deployment contracts
 
+One configuration gives the same effect on Arch and NixOS. These rules apply on both platforms:
+
+- Each deployment makes every resource that Nacre manages match the declaration, including removals.
+- A withdrawn resource returns to its state before Nacre.
+- `nacre plan` lists each change before it happens.
+- A withdrawal that would destroy something beyond recovery disables the resource or leaves management instead.
+- Nacre leaves data, credentials and runtime state alone.
+- `nacre purge` withdraws everything as an empty declaration would, then drops Nacre's records. It has no exceptions of its own.
+
 - The deployment artifact embeds the exact Home Manager activation package.
 - Complete Arch convergence before activating the embedded home generation. Never evaluate a home again at runtime.
 - The two stages share no rollback transaction.
