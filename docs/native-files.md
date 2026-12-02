@@ -128,7 +128,7 @@ Nacre invokes `adapter MANIFEST PHASE` as root for `preflight`, `plan` and `conv
 Set `arch.extensions.<name>.purge = true` when the adapter owns additional retirement work. Each deployment records the adapter, manifest and Python of each extension under GC roots in `/nix/var/nix/gcroots/nacre/`. These rules apply:
 
 - When an extension leaves the declaration, the next deployment runs its recorded purge phase, if it opted in. Then the record and roots go away.
-- Purge invokes opted-in adapters before built-in retirement, in extension-name order. It does not check preparation readiness or dependencies.
+- Uninstall runs the purge phase of opted-in adapters before built-in retirement, in extension-name order. It does not check preparation readiness or dependencies.
 - Every hook failure, including exit 20, stops the run. To drop a broken extension without retirement, run `nacre forget extension:<name>`.
 
 Pass external inputs into the module from the `flake.nix` of the machine. `extraOutputs` exposes additional packages, apps and checks:

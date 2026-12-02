@@ -32,7 +32,7 @@ class DeploymentTests(unittest.TestCase):
             (3, []),
             (75, ["--update"]),
             (0, ["--verbose"]),
-            (0, ["--purge"]),
+            (0, ["--uninstall"]),
             (0, ["-b", "backup"]),
             (0, ["--flake", "other"]),
             (0, ["--dry-run"]),
@@ -57,7 +57,11 @@ class DeploymentTests(unittest.TestCase):
                 result = subprocess.run(
                     ["bash", "-c", script, "deploy", *args], capture_output=True
                 )
-                rejected = args and args[0] not in ("--update", "--verbose", "--purge")
+                rejected = args and args[0] not in (
+                    "--update",
+                    "--verbose",
+                    "--uninstall",
+                )
                 self.assertEqual(result.returncode, 2 if rejected else status)
                 calls = (
                     (root / "calls").read_text().splitlines()
@@ -69,7 +73,7 @@ class DeploymentTests(unittest.TestCase):
                     []
                     if rejected
                     else ["arch"]
-                    if status or args == ["--purge"]
+                    if status or args == ["--uninstall"]
                     else ["arch", "home", "sudo"],
                 )
 
@@ -127,7 +131,7 @@ class DeploymentTests(unittest.TestCase):
             for args, code in (
                 (["--forget", "file:hosts", "--verbose"], 0),
                 (["--forget"], 2),
-                (["--forget", "file:hosts", "--purge"], 2),
+                (["--forget", "file:hosts", "--uninstall"], 2),
             ):
                 with self.subTest(args):
                     result = subprocess.run(

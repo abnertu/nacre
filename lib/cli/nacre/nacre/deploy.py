@@ -1,4 +1,4 @@
-"""plan, switch, update, purge and forget: build the deployment and run it."""
+"""plan, switch, update, uninstall and forget: build the deployment and run it."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from .checkhealth import checkhealth
 from .common import now, revision
 from .machine import Machine, append_record, write_record
 
-FLAGS = {"plan": ["--plan"], "update": ["--update"], "purge": ["--purge"]}
+FLAGS = {"plan": ["--plan"], "update": ["--update"], "uninstall": ["--uninstall"]}
 
 
 def deploy(machine: Machine, mode: str) -> int:

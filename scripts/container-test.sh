@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deploy the container-test configuration into a rootless systemd Arch
-# container: install.sh, update, routine, quiet repeat, purge, store integrity.
+# container: install.sh, update, routine, quiet repeat, uninstall, store integrity.
 # Package caches persist in podman volumes so later runs skip most downloads.
 set -euo pipefail
 
@@ -328,44 +328,44 @@ if podman exec "$name" pacman -Q tree >/dev/null 2>&1; then
   fail 'the withdrawn package tree stayed'
 fi
 
-step 'Redeploy the firewall for purge'
+step 'Redeploy the firewall for uninstall'
 deploy redeploy.log --update || {
   show redeploy.log
   fail 'redeployment failed'
 }
 nacre_table || fail 'the redeployed firewall table is not loaded'
 
-step 'Purge uninstalls Nacre and keeps pacman usable'
-deploy purge.log --purge || {
-  show purge.log
-  fail 'purge failed'
+step 'Uninstall withdraws Nacre and keeps pacman usable'
+deploy uninstall.log --uninstall || {
+  show uninstall.log
+  fail 'uninstall failed'
 }
 if nacre_table || podman exec "$name" test -e /etc/systemd/system/nacre-firewall.service; then
-  fail 'purge kept the Nacre firewall'
+  fail 'uninstall kept the Nacre firewall'
 fi
-! ufw_active || fail 'UFW came back after purge'
+! ufw_active || fail 'UFW came back after uninstall'
 if podman exec "$name" sh -c 'ls /nix/var/nix/profiles/nix-config-system* >/dev/null 2>&1'; then
-  fail 'purge kept the system generations'
+  fail 'uninstall kept the system generations'
 fi
-podman exec "$name" pacman -Q >/dev/null || fail 'pacman is unusable after purge'
+podman exec "$name" pacman -Q >/dev/null || fail 'pacman is unusable after uninstall'
 if podman exec "$name" pacman -Q tree >/dev/null 2>&1; then
-  fail 'purge kept the package tree that Nacre installed'
+  fail 'uninstall kept the package tree that Nacre installed'
 fi
-if podman exec "$name" test -e /var/lib/nix-config/arch; then fail 'purge kept pending state'; fi
+if podman exec "$name" test -e /var/lib/nix-config/arch; then fail 'uninstall kept pending state'; fi
 if podman exec "$name" grep -q 'BEGIN nix-config' /etc/nix/nix.conf /etc/pacman.conf; then
-  fail 'purge kept a managed block'
+  fail 'uninstall kept a managed block'
 fi
-deploy_from "$withdrawn" purge-again.log --purge || {
-  show purge-again.log
-  fail 'second purge failed'
+deploy_from "$withdrawn" uninstall-again.log --uninstall || {
+  show uninstall-again.log
+  fail 'second uninstall failed'
 }
-if grep -E '^(updated|removed|restored|withdrew|overwrote) ' "$work/purge-again.log"; then
-  last_log=purge-again.log
-  fail 'a second purge changed the host'
+if grep -E '^(updated|removed|restored|withdrew|overwrote) ' "$work/uninstall-again.log"; then
+  last_log=uninstall-again.log
+  fail 'a second uninstall changed the host'
 fi
 if podman exec "$name" test -e /etc/systemd/system/nacre-demo.service ||
   podman exec "$name" systemctl is-active --quiet nacre-demo.service; then
-  fail 'purge kept the declared nacre-demo.service'
+  fail 'uninstall kept the declared nacre-demo.service'
 fi
 
 step 'nacre install deploys a new minimal machine from the template'

@@ -12,7 +12,7 @@ while (($#)); do
       }
       mode=${argument#--}
       ;;
-    --purge | --forget)
+    --uninstall | --forget)
       printf '%s: %s is not supported on NixOS\n' "$deployment_name" "$argument" >&2
       exit 2
       ;;

@@ -122,8 +122,8 @@ One configuration gives the same effect on Arch and NixOS. These rules apply on 
 - `nacre plan` lists each change before it happens.
 - A withdrawal that would destroy something beyond recovery disables the resource or leaves management instead.
 - Nacre leaves data, credentials and runtime state alone.
-- `nacre purge` is the exit from Nacre on Arch. It withdraws everything as an empty declaration would, then drops Nacre's records. Day-to-day changes use declarations, never purge.
-- Purge leaves no generation to roll back to. So it keeps the package of an account's login shell, the `wheel` membership and the home files, which Home Manager does not withdraw.
+- `nacre uninstall` is the exit from Nacre on Arch. It withdraws everything as an empty declaration would, then drops Nacre's records. Day-to-day changes use declarations, never purge.
+- Uninstall leaves no system generation to roll back to. So it keeps the package of an account's login shell and the `wheel` membership. It leaves the home as NixOS does when a Home Manager declaration goes away: the files stay, and `nacre` can deploy again.
 
 - The deployment artifact embeds the exact Home Manager activation package.
 - Complete Arch convergence before activating the embedded home generation. Never evaluate a home again at runtime.
@@ -147,10 +147,10 @@ One configuration gives the same effect on Arch and NixOS. These rules apply on 
 - `--update` removes a withdrawn package that Nacre installed. A package that existed before Nacre stays. A package that another package needs stays as a dependency.
 - Record the intent and each receipt record before its native change, and clear the intent after success. A crash in between then leaves a record that withdrawal can revert.
 - A withdrawn file that changed since Nacre wrote it stops the deployment, so an operator edit is never lost. `nacre forget` leaves it unmanaged.
-- `--purge` runs the withdrawal path and skips Home Manager. It removes the packages that Nacre installed. It keeps accounts, registrations and mutable data.
+- `--uninstall` runs the withdrawal path and skips Home Manager. It removes the packages that Nacre installed. It keeps accounts, registrations and mutable data.
 - Deployment does no directory backups or garbage collection. It saves only the originals of adopted files.
 - Adopted originals can hold secrets. Never print, log or copy them outside `/var/lib/nix-config/arch/adopted/`.
-- Keep backward compatibility out of the code. A host of an older version purges with that version first.
+- Keep backward compatibility out of the code. A host of an older version uninstalls with that version first.
 - Verify the prepared AI source selector, build receipt, and each model identity and checksum before services converge.
 - Prepared binaries and models live outside the store.
 - llama-swap, llama-server and Caddy bind only to loopback.

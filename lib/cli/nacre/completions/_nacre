@@ -18,7 +18,7 @@ _nacre() {
     'plan:show what switch would change; changes nothing'
     'switch:converge Arch, then activate the home generation'
     'upgrade:upgrade system packages or Nacre itself'
-    'purge:remove managed Arch state; skips Home Manager'
+    'uninstall:stop managing this Arch machine; withdraw what Nacre manages'
     'forget:leave one drifted record unmanaged; changes no file'
     'status:checkout, last switch, home generation, pending work'
     'checkhealth:report problems that need attention; changes nothing'

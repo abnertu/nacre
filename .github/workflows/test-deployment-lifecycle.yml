@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   test_deployment_lifecycle:
-    name: Test Bootstrap, Convergence, Purge and Installation
+    name: Test Bootstrap, Convergence, Uninstall and Installation
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:

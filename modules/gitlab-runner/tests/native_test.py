@@ -198,7 +198,7 @@ def purge(machine, user, deploy, activations):
     )
     preserved = container_states(machine, user)
     for _ in range(2):
-        deploy("--purge")
+        deploy("--uninstall")
         assert container_states(machine, user) == preserved, (
             "purge changed an unrelated container"
         )

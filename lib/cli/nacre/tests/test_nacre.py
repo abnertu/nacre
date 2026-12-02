@@ -189,7 +189,7 @@ class NacreTests(unittest.TestCase):
         state = self.home / ".local/state/nacre/last-switch"
         for command, expected in (
             ("plan", "deploy --plan"),
-            ("purge", "deploy --purge"),
+            ("uninstall", "deploy --uninstall"),
             ("switch", "deploy"),
         ):
             with self.subTest(command):
@@ -1260,7 +1260,7 @@ class NacreTests(unittest.TestCase):
     def test_nixos_refuses_arch_only_commands(self):
         _, env = self.nixos_machine()
         for args in (
-            ("purge",),
+            ("uninstall",),
             ("forget", "file:x"),
             ("changes",),
             ("ai", "prepare"),

@@ -351,7 +351,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         that are expensive to rebuild. Caddy itself stays installed.
         """
         self.withdraw(keep=set())
-        print("AI services purged; prepared binaries and models were kept.")
+        print("AI services withdrawn; prepared binaries and models were kept.")
 
     def _curl_ready(
         self,

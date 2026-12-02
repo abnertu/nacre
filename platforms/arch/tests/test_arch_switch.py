@@ -317,7 +317,7 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertIn("usage: arch-switch", self.invoke("--help").stdout)
         for args in (
             ("--check", "--update"),
-            ("--update", "--purge"),
+            ("--update", "--uninstall"),
             ("--plan", "--update"),
             ("--unknown",),
         ):
@@ -391,7 +391,7 @@ class ArchSwitchTests(unittest.TestCase):
         with (self.root / "run/user/1000/nacre-arch.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             self.invoke("--forget", "file:hosts", code=75)
-        for args in (["--forget"], ["--forget", "file:hosts", "--purge"]):
+        for args in (["--forget"], ["--forget", "file:hosts", "--uninstall"]):
             with self.subTest(args):
                 self.invoke(*args, code=2)
 
@@ -403,13 +403,13 @@ class ArchSwitchTests(unittest.TestCase):
                 (self.root / "commands.jsonl").unlink(missing_ok=True)
                 self.state["fail_phase"] = [adapter, "purgecheck"]
                 self.save()
-                self.invoke("--purge", code=1)
+                self.invoke("--uninstall", code=1)
                 phases = [call[3] for call in self.commands() if call[0] == "python"]
                 self.assertNotIn("purge", phases)
                 self.assertNotIn("retire", phases)
 
     def test_purge_withdraws_ai_then_system_then_core(self):
-        self.invoke("--purge")
+        self.invoke("--uninstall")
         self.assertEqual(
             [call for call in self.commands() if call[0] == "python"],
             [

@@ -32,7 +32,7 @@ bash <(curl -fsSL https://github.com/abnertu/nacre/releases/latest/download/inst
 | Guide | Use it for |
 | --- | --- |
 | [Install](docs/install.md) | Install, back up and restore a machine |
-| [Operation](docs/operation.md) | Plan, switch, upgrade, purge and recover |
+| [Operation](docs/operation.md) | Plan, switch, upgrade, uninstall and recover |
 | [Configuration](docs/configuration.md) | The machine flake, roles, features, users and homes |
 | [Native files](docs/native-files.md) | Files under `/etc`, system units and machine extensions |
 | [System settings](docs/system-settings.md) | Native settings, kernel settings, GRUB, PowerPanel and the hotspot |

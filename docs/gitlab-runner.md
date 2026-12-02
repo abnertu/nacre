@@ -93,11 +93,11 @@ Supply tokens only through the controller's runtime interface. Nacre never regis
 Use `nacre --verbose switch` for public controller diagnostics. Keep pending markers when a command fails. Correct the reported cause and rerun deployment.
 
 Disabling the feature or removing declarations only withdraws management.
-Explicit `nacre purge` retires the currently declared Runner services and public policy through the controller.
-Purge keeps accounts, subordinate allocations, registrations, images, caches and mutable data.
-Stopping a managed service can remove its disposable manager container. Purge preserves stopped and unrelated containers.
-Purge also stops a service that waits to restart after its manager exited.
-If it reports that the unit restarted or the manager still runs, run `nacre purge` again.
+Explicit `nacre uninstall` retires the currently declared Runner services and public policy through the controller.
+Uninstall keeps accounts, subordinate allocations, registrations, images, caches and mutable data.
+Stopping a managed service can remove its disposable manager container. Uninstall preserves stopped and unrelated containers.
+Uninstall also stops a service that waits to restart after its manager exited.
+If it reports that the unit restarted or the manager still runs, run `nacre uninstall` again.
 
 ## Removal
 
@@ -141,4 +141,4 @@ To remove an instance without a declaration, restore the deleted declaration wit
 6. Delete the restored `configFiles` entry.
 
 Keep base files that other instances use.
-`nacre purge` keeps its contract and does not remove an instance.
+`nacre uninstall` keeps its contract and does not remove an instance.

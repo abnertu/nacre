@@ -44,7 +44,7 @@ Skip reason while the adapter reports not ready.
 
 ### `arch.extensions.<name>.purge`
 
-Whether the adapter has a purge phase. `nacre purge` runs it before built-in retirement.
+Whether the adapter has a purge phase. `nacre uninstall` runs it before built-in retirement.
 The next deployment after the extension goes away also runs it. A failure stops the run.
 
 - Type: `boolean`

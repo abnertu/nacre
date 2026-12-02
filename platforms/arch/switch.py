@@ -24,7 +24,7 @@ from nix_adapter import Progress
 from nix_adapter.plan import STYLES
 
 USAGE = (
-    "usage: arch-switch [--check | --plan | --update | --purge | --forget RECORD]"
+    "usage: arch-switch [--check | --plan | --update | --uninstall | --forget RECORD]"
     " [--verbose]"
 )
 # Record kinds of the core adapter (core/receipts.py); the others are system's.
@@ -614,7 +614,7 @@ def parse(args: list[str]) -> tuple[str, bool, str | None]:
     Print usage and exit 0 on `--help`; raise `Failure` (exit 2) on any
     unknown or conflicting argument.
     """
-    modes = {"--check", "--plan", "--update", "--purge", "--forget"}
+    modes = {"--check", "--plan", "--update", "--uninstall", "--forget"}
     if "--help" in args:
         print(USAGE)
         raise SystemExit(0)
@@ -642,7 +642,7 @@ def run_mode(switch: Switch, mode: str, record: str | None) -> None:
         switch.check()
     else:
         with switch.lock():
-            if mode == "purge":
+            if mode == "uninstall":
                 switch.purge()
             elif mode == "forget" and record is not None:
                 switch.forget(record)

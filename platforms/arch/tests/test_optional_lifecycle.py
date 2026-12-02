@@ -160,7 +160,7 @@ class OptionalLifecycleTests(unittest.TestCase):
         self.state["ai_not_ready"] = True
         self.save()
         self.write_config()
-        self.invoke("--purge", "--verbose")
+        self.invoke("--uninstall", "--verbose")
         calls = [call for call in self.commands() if call[0] == "python"]
         self.assertEqual(
             [(call[1], call[3:]) for call in calls],
@@ -193,7 +193,7 @@ class OptionalLifecycleTests(unittest.TestCase):
                     else True
                 )
                 self.save()
-                result = self.invoke("--purge", code=code)
+                result = self.invoke("--uninstall", code=code)
                 self.assertNotIn("SKIP", result.stderr)
                 self.assertEqual(
                     [call for call in self.commands() if call[0] == "python"],
@@ -240,7 +240,7 @@ class OptionalLifecycleTests(unittest.TestCase):
                     for name in self.config["adapters"]
                 }
                 self.write_config()
-                self.invoke("--purge", "--verbose")
+                self.invoke("--uninstall", "--verbose")
                 self.assertEqual(self.extension_phases(), ["purge"] if opted_in else [])
 
 

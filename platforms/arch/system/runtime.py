@@ -387,7 +387,7 @@ class System(BaseAdapter[SystemRequest]):
         self.check_withdrawn(purge=True)
         removed = self.withdraw(purge=True)
         print(
-            f"System settings purged: {len(removed)} drop-ins removed; the other "
+            f"System settings withdrawn: {len(removed)} drop-ins removed; the other "
             "settings returned to their values before Nacre."
         )
 

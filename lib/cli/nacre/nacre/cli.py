@@ -39,7 +39,7 @@ Deployment
   switch                   converge Arch, then activate the home generation
   upgrade system           move arch.snapshot to yesterday, then switch and upgrade packages
   upgrade self [--yes]     pin the newest Nacre on the checkout's channel, plan, then switch
-  purge                    remove managed Arch state; skips Home Manager
+  uninstall                stop managing this Arch machine; withdraw what Nacre manages
   forget KIND:NAME         leave one drifted record unmanaged; changes no file
 
 Inspection
@@ -156,7 +156,7 @@ def no_arguments(
 
 
 def deployment(mode: str) -> Callable[[Machine, list[str]], int]:
-    """plan, switch, purge, or the update mode of upgrade system."""
+    """plan, switch, uninstall, or the update mode of upgrade system."""
     return no_arguments(lambda machine: deploy(machine, mode))
 
 
@@ -254,7 +254,7 @@ def arch_only(
 COMMANDS: dict[str, Callable[[Machine, list[str]], int]] = {
     "plan": deployment("plan"),
     "switch": deployment("switch"),
-    "purge": arch_only("purge", deployment("purge")),
+    "uninstall": arch_only("uninstall", deployment("uninstall")),
     "upgrade": upgrade_command,
     "forget": arch_only("forget", forget_command),
     "check": no_arguments(check),

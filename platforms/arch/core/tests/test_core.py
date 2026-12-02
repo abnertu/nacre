@@ -1020,7 +1020,7 @@ class EtcTests(EtcHarness):
 
     def test_host_of_an_older_version_stops_preflight(self):
         (self.root / "etc/nix/nix.conf").write_text(OLD_BLOCK)
-        with self.assertRaisesRegex(Conflict, "older Nacre.*nacre purge"):
+        with self.assertRaisesRegex(Conflict, "older Nacre.*nacre uninstall"):
             self.core().preflight()
 
     def test_block_with_the_receipt_line_is_a_lost_receipt_not_an_old_host(self):

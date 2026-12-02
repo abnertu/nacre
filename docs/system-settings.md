@@ -1,6 +1,6 @@
 # System settings
 
-The system adapter owns locale, timezone, console, hostname, hotspot and selected native service settings. Core adapters own the remaining native files, units, group memberships, system accounts and kernel parameters. Their Nix-generated manifests define both convergence and purge. Home Manager does not own these `/etc` files.
+The system adapter owns locale, timezone, console, hostname, hotspot and selected native service settings. Core adapters own the remaining native files, units, group memberships, system accounts and kernel parameters. Their Nix-generated manifests define both convergence and uninstall. Home Manager does not own these `/etc` files.
 
 | Options | Native resources |
 | --- | --- |
@@ -42,7 +42,7 @@ Declare each argument once as a name or a `name=value` pair without spaces.
 Nacre keeps matching arguments from GRUB defaults and adds missing arguments through a drop-in.
 Fix conflicting values or dynamic kernel assignments in the native GRUB defaults before deployment.
 Nacre checks the generated menu before replacing it. Reboot to apply the new arguments.
-Removal or purge removes the drop-in and regenerates the menu from the native defaults.
+Removal or uninstall removes the drop-in and regenerates the menu from the native defaults.
 
 If regeneration fails, fix the reported cause and repeat the command. The last valid menu stays in place.
 

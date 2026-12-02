@@ -228,7 +228,7 @@ class Core(BaseAdapter[CoreRequest]):
         if "# BEGIN nix-config settings" in lines and RECEIPT_LINE not in lines:
             raise Conflict(
                 "this host was deployed by an older Nacre without receipts; "
-                "run `nacre purge` with that version, then deploy this one"
+                "run `nacre uninstall` with that version (`nacre purge` before 0.18), then deploy this one"
             )
 
     def state(self, name: str) -> FileState | None:

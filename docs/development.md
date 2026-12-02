@@ -15,7 +15,7 @@ Run `just docs` after a change to an option declaration, `nacre --help`, the pac
 - Missing-package rejection and update.
 - Quiet repeat convergence and an unchanged plan.
 - A withdrawal generation that removes declared files, a unit, a drop-in and a sysctl value.
-- Purge, and a second purge that changes nothing.
+- Uninstall, and a second uninstall that changes nothing.
 - Installation of a new minimal machine.
 - Nix store integrity.
 

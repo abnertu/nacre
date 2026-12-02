@@ -5,7 +5,7 @@ purge_seen=0
 plan_seen=0
 verbose_seen=0
 forget_seen=0
-usage() { printf 'usage: %s [--plan | --update | --purge | --forget RECORD] [--verbose]\n' "$deployment_name"; }
+usage() { printf 'usage: %s [--plan | --update | --uninstall | --forget RECORD] [--verbose]\n' "$deployment_name"; }
 while (($#)); do
   argument=$1
   shift
@@ -28,14 +28,14 @@ while (($#)); do
       update_seen=1
       arch_switch_args+=(--update)
       ;;
-    --purge)
+    --uninstall)
       ((update_seen == 0)) || {
         usage >&2
         exit 2
       }
       update_seen=1
       purge_seen=1
-      arch_switch_args+=(--purge)
+      arch_switch_args+=(--uninstall)
       ;;
     --plan)
       ((update_seen == 0)) || {

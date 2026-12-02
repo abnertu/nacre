@@ -109,7 +109,7 @@ class FeatureTests(unittest.TestCase):
         for arguments, expected in (
             (["--plan"], ["preflight", "plan"]),
             ([], ["preflight", "converge"]),
-            (["--purge"], ["purge"]),
+            (["--uninstall"], ["purge"]),
         ):
             with self.subTest(arguments=arguments):
                 self.reset()
@@ -118,7 +118,7 @@ class FeatureTests(unittest.TestCase):
 
     def test_disabled_deployment_never_invokes_runner_in_any_mode(self):
         self.select(DISABLED)
-        for arguments in (["--plan"], [], ["--purge"]):
+        for arguments in (["--plan"], [], ["--uninstall"]):
             with self.subTest(arguments=arguments):
                 self.reset()
                 self.invoke(*arguments)
@@ -150,7 +150,7 @@ class FeatureTests(unittest.TestCase):
         self.select(ENABLED)
         self.state["fail"] = ["python", "/fixture/second-adapter"]
         self.save()
-        for arguments, phase in (([], "preflight"), (["--purge"], "purge")):
+        for arguments, phase in (([], "preflight"), (["--uninstall"], "purge")):
             with self.subTest(arguments=arguments):
                 self.reset()
                 result = self.invoke(*arguments, code=1)

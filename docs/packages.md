@@ -78,7 +78,7 @@ arch.snapshot = "2026-12-01";
 
 - `nacre upgrade system` removes a withdrawn native package that Nacre installed. `nacre plan` lists the removal first.
 - A package that existed before Nacre stays. A package that another installed package needs stays as a dependency.
-- `nacre purge` removes each package that Nacre installed, except the owner of an account's login shell.
+- `nacre uninstall` removes each package that Nacre installed, except the owner of an account's login shell.
 - A native package whose source changes to `nix` follows the same rule.
 - Only `nacre upgrade system` and `nacre install` install and upgrade native packages.
 - `hold` applies only to native packages. The flake lock pins Nix packages.

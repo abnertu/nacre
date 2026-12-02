@@ -71,9 +71,11 @@ A module can skip as `not ready` only before its preparation has ever completed.
 - Failed native commands.
 - A readiness change after preflight.
 
-## Purge
+## Uninstall
 
-`nacre purge` is the exit from Nacre: use it to stop managing the machine with Nacre, or before you adopt a breaking release. For day-to-day changes, set an option to `false` or remove its declaration instead. Purge leaves no system generation to roll back to. The core and system adapters check every record for drift before any extension hook or retirement runs. Then purge withdraws everything that a deployment would withdraw when all declarations go away:
+`nacre uninstall` stops Nacre from managing this Arch machine. Use it to leave Nacre, or before you adopt a breaking release. For day-to-day changes, set an option to `false` or remove its declaration instead.
+
+Uninstall leaves no system generation to roll back to. The core and system adapters check every record for drift before any extension hook or retirement runs. Then uninstall withdraws everything that a deployment would withdraw when all declarations go away:
 
 - Policy retired by explicitly opted-in extension adapters.
 - The AI Tailscale route, Caddy site and llama-swap configuration.
@@ -86,16 +88,25 @@ A module can skip as `not ready` only before its preparation has ever completed.
 - The GRUB kernel argument drop-in. The menu is regenerated from the native defaults.
 - The deployment state under `/var/lib/nix-config/arch`.
 - The system generations under `/nix/var/nix/profiles/nix-config-system`.
-
 - The packages that Nacre installed, last, in one transaction. A package that another package needs stays as a dependency. The owner of an account's login shell stays.
 
-Purge keeps these items:
+Uninstall keeps these items:
 
 - Packages that existed before Nacre, login and system accounts, system groups, registrations, mutable data and prepared AI artifacts.
+- The home, as NixOS keeps it when a Home Manager declaration goes away. Home Manager does not activate. The home files and `nacre` stay usable, so `nacre switch` can deploy again.
 
-A second purge changes nothing. Home Manager does not activate.
+A second uninstall changes nothing.
 
-[Machine extensions](native-files.md#machine-extensions) gives the order and failures of extension purge hooks.
+[Machine extensions](native-files.md#machine-extensions) gives the order and failures of extension purge phases.
+
+### Leave Nix completely
+
+Uninstall keeps Nix and the home generation. To remove them too, do these steps after uninstall:
+
+1. Replace each Home Manager link in the home with a copy of its file: `cp --remove-destination "$(readlink -f FILE)" FILE`. A copied file that names a store path stops working after the next step.
+2. Remove the Home Manager profile: `rm ~/.local/state/nix/profiles/home-manager*`.
+3. Delete the unused store paths: `nix-collect-garbage -d`.
+4. Remove Nix with pacman, if Nacre did not install it: `sudo pacman -Rns nix`.
 
 ## Progress and diagnostics
 
@@ -116,10 +127,10 @@ Adapter failures report the command, exit code, stdout, stderr and partial timeo
 | Module skipped | Complete its preparation |
 | Native or home failure | Fix the reported cause, then run again |
 
-Managed mutations first write a pending marker under `/var/lib/nix-config/arch/`. They clear it after success. Keep markers during recovery. Healthy reruns keep identical files and healthy services. Purge is not a recovery shortcut. Run `nacre --verbose switch` for native diagnostics.
+Managed mutations first write a pending marker under `/var/lib/nix-config/arch/`. They clear it after success. Keep markers during recovery. Healthy reruns keep identical files and healthy services. Uninstall is not a recovery shortcut. Run `nacre --verbose switch` for native diagnostics.
 
 The receipt at `/var/lib/nix-config/arch/receipts/core.json` records each file that Nacre writes. Saved originals stay under `/var/lib/nix-config/arch/adopted/`, readable only by root. Never edit or copy them by hand. An interrupted run completes its record on the next run. A corrupt receipt stops the deployment. Without a receipt, an existing file identical to its declaration counts as Nacre's own, and withdrawal removes it.
 
-When a run stops with `deployed by an older Nacre`, run `nacre purge` with the installed older Nacre. Then switch again.
+When a run stops with `deployed by an older Nacre`, run `nacre uninstall` with the installed older Nacre, or `nacre purge` before 0.18. Then switch again.
 
 `nacre forget` drops one record and its saved original. The file stays as it is.
