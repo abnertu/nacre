@@ -211,6 +211,12 @@ printf '%s\n' "$1" >.config/vesktop/settings/settings.json.tmp
 mv -T .config/vesktop/settings/settings.json.tmp .config/vesktop/settings/settings.json
 EOF
 
+parity() {
+  python3 "$source_root/checks/parity/assertions.py" "$1" -- podman exec "$name" ||
+    fail "the parity checks of the $1 generation failed"
+}
+parity first
+
 # Nacre's table loads before UFW goes away, and UFW stays disabled.
 nacre_table() { podman exec "$name" nft list table inet nacre >/dev/null 2>&1; }
 ufw_active() { podman exec "$name" ufw status | grep -qx 'Status: active'; }
@@ -298,6 +304,7 @@ if podman exec "$name" systemctl is-active --quiet nacre-demo.service; then
 fi
 [[ $(podman exec "$name" sysctl -n net.ipv4.ip_forward) == "$forward_before" ]] ||
   fail 'net.ipv4.ip_forward did not return to its value before Nacre'
+parity second
 if nacre_table || podman exec "$name" systemctl is-active --quiet nacre-firewall.service; then
   fail 'the withdrawn firewall still runs'
 fi

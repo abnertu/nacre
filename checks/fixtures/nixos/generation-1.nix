@@ -1,6 +1,7 @@
 # The first generation of the NixOS lifecycle test: one of each native item.
 { lib, ... }:
 {
+  imports = [ ../../parity/first.nix ];
   packages.cups = { };
   packages.htop = { };
   users.groups.fixture-sys = { };

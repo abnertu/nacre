@@ -1,0 +1,81 @@
+# pyright: standard
+"""The parity scenario's checks, the same on a NixOS VM and an Arch container.
+
+`check(stage, sh)` runs each check of `stage` (`first` or `second`) through
+`sh(command) -> (status, output)`. As a program it runs the commands through
+the runner argv after `--`, such as `podman exec NAME`.
+"""
+
+import subprocess
+import sys
+
+# The kernel default of the parity sysctl key, which withdrawal restores.
+FIN_TIMEOUT_BEFORE = "60"
+
+CHECKS = {
+    "first": [
+        ("the /etc file is declared", "grep -qx parity /etc/nacre-parity.conf"),
+        (
+            "the authored service runs",
+            "systemctl is-active --quiet nacre-parity.service",
+        ),
+        (
+            "the sysctl key holds its value",
+            'test "$(sysctl -n net.ipv4.tcp_fin_timeout)" = 37',
+        ),
+        ("the system account exists", "getent passwd nacre-parity >/dev/null"),
+        ("the system group exists", "getent group nacre-parity >/dev/null"),
+        (
+            "the firewall accepts the port",
+            "nft list chain inet nacre input | grep -q 'tcp dport 8090 accept'",
+        ),
+    ],
+    "second": [
+        ("the /etc file goes away", "! test -e /etc/nacre-parity.conf"),
+        (
+            "the authored service stops",
+            "! systemctl is-active --quiet nacre-parity.service",
+        ),
+        (
+            "the unit file goes away",
+            "! test -e /etc/systemd/system/nacre-parity.service",
+        ),
+        (
+            "the sysctl key returns to its value before Nacre",
+            f'test "$(sysctl -n net.ipv4.tcp_fin_timeout)" = {FIN_TIMEOUT_BEFORE}',
+        ),
+        ("the system account stays", "getent passwd nacre-parity >/dev/null"),
+        (
+            "the system account cannot log in",
+            "getent shadow nacre-parity | cut -d: -f2 | grep -q '^!'",
+        ),
+        (
+            "the firewall port is closed",
+            "! nft list ruleset 2>/dev/null | grep -q 'dport 8090'",
+        ),
+    ],
+}
+
+
+def check(stage, sh):
+    """Run the checks of `stage`; raise AssertionError naming each failure."""
+    failed = [name for name, command in CHECKS[stage] if sh(command)[0] != 0]
+    assert not failed, f"parity {stage}: " + "; ".join(failed)
+
+
+def main():
+    stage, separator, *runner = sys.argv[1:]
+    assert separator == "--", "usage: assertions.py first|second -- RUNNER..."
+
+    def sh(command):
+        result = subprocess.run(
+            [*runner, "sh", "-c", command], capture_output=True, text=True
+        )
+        return result.returncode, result.stdout
+
+    check(stage, sh)
+    print(f"parity {stage}: passed")
+
+
+if __name__ == "__main__":
+    main()

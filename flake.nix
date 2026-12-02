@@ -82,6 +82,7 @@
           fixture
           ./checks/container/configuration.nix
           ./checks/container/package.nix
+          ./checks/parity/first.nix
         ];
       };
       containerConfiguration = container.lib.configuration;

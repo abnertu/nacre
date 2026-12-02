@@ -11,12 +11,12 @@ let
     extra:
     mkFlake {
       modules = [
-        "${fixture}/configuration.nix"
+        (fixture + "/configuration.nix")
         extra
       ];
     };
-  first = generation "${fixture}/generation-1.nix";
-  second = generation "${fixture}/generation-2.nix";
+  first = generation (fixture + "/generation-1.nix");
+  second = generation (fixture + "/generation-2.nix");
   # A local image for the Podman forwarding checks: busybox's wget and httpd.
   image = pkgs.dockerTools.buildImage {
     name = "nacre-probe";
@@ -90,6 +90,9 @@ pkgs.testers.runNixOSTest {
       client.wait_for_unit("probe-8000.service")
       client.wait_for_open_port(8000)
 
+      parity = {}
+      exec(open("${../../../checks/parity/assertions.py}").read(), parity)
+
       def refused_lines(prefix):
           return machine.succeed(f"dmesg | grep -cF '[nacre {prefix}]' || true").strip()
 
@@ -148,6 +151,10 @@ pkgs.testers.runNixOSTest {
               "tr '\\0' '\\n' </proc/$(systemctl show -P MainPID tailscaled.service)/environ"
               " | grep -qx TS_DEBUG_FIREWALL_MODE=nftables"
           )
+
+      with subtest("parity: the first generation's items exist"):
+          machine.wait_for_unit("nacre-parity.service")
+          parity["check"]("first", machine.execute)
 
       with subtest("homes: the first generation's home is active"):
           machine.wait_for_unit("nacre-home-fixture.service")
@@ -210,6 +217,9 @@ pkgs.testers.runNixOSTest {
           current = machine.succeed("readlink -f /run/current-system").strip()
           assert current != before.strip()
           assert machine.succeed("readlink -f /nix/var/nix/profiles/system").strip() == current
+
+      with subtest("parity: the second generation withdraws each item"):
+          parity["check"]("second", machine.execute)
 
       with subtest("the second generation withdraws and adds items"):
           machine.fail("systemctl is-active fixture-hello.service")
