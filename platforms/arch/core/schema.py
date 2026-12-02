@@ -32,6 +32,8 @@ class UnitEntry(TypedDict):
     start: bool
     # sha256 of restartTriggers, or None without triggers.
     triggers: str | None
+    # sha256 of reloadTriggers, or None without them.
+    reloads: str | None
 
 
 class Block(TypedDict):

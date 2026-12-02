@@ -43,6 +43,14 @@ let
       default = [ ];
       description = "Values whose change restarts the running unit, such as the text of its configuration files.";
     };
+    reloadTriggers = mkOption {
+      type = types.listOf types.anything;
+      default = [ ];
+      description = ''
+        Values whose change reloads the running unit. A restart for `restartTriggers`
+        takes precedence. With `restartIfChanged = false`, a change of the unit file reloads it too.
+      '';
+    };
     restartIfChanged = mkOption {
       type = types.bool;
       default = true;
@@ -229,7 +237,7 @@ in
           restartIfChanged = lib.mkDefault unit.restartIfChanged;
           adopt = lib.mkDefault unit.adopt;
           package = lib.mkDefault unit.package;
-          inherit (unit) wantedBy restartTriggers;
+          inherit (unit) wantedBy restartTriggers reloadTriggers;
           text = lib.mkIf (authored kind unit) (unitText kind unit);
         }
       ) config.systemd.${kind}

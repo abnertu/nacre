@@ -91,6 +91,8 @@ class Receipt(TypedDict):
     records: dict[str, FileRecord]
     # The applied restartTriggers hash of each unit that has triggers.
     triggers: dict[str, str]
+    # The applied reloadTriggers hash of each unit that has them.
+    reloads: dict[str, str]
     # Runtime state that Nacre changed, keyed kind:name: repository, group,
     # capability, sysctl and module.
     state: dict[str, dict[str, Any]]
@@ -137,6 +139,7 @@ def load_receipt(files: Files) -> Receipt | None:
         raise Conflict(f"receipt {RECEIPT} has an unknown format")
     receipt = cast(Receipt, value)
     receipt.setdefault("triggers", {})
+    receipt.setdefault("reloads", {})
     receipt.setdefault("state", {})
     return receipt
 

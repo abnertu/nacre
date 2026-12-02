@@ -1722,6 +1722,14 @@ Declared Arch package that supplies this unit. A plan can preview its unit befor
 - Type: `attribute set of (boolean or signed integer or string or list of string)`
 - Default: `{ }`
 
+### `systemd.paths.<name>.reloadTriggers`
+
+Values whose change reloads the running unit. A restart for `restartTriggers`
+takes precedence. With `restartIfChanged = false`, a change of the unit file reloads it too.
+
+- Type: `list of anything`
+- Default: `[ ]`
+
 ### `systemd.paths.<name>.requires`
 
 Units that this unit requires.
@@ -1827,6 +1835,14 @@ Declared Arch package that supplies this unit. A plan can preview its unit befor
 
 - Type: `null or string matching the pattern [a-zA-Z0-9@._+][a-zA-Z0-9@._+-]*`
 - Default: `null`
+
+### `systemd.services.<name>.reloadTriggers`
+
+Values whose change reloads the running unit. A restart for `restartTriggers`
+takes precedence. With `restartIfChanged = false`, a change of the unit file reloads it too.
+
+- Type: `list of anything`
+- Default: `[ ]`
 
 ### `systemd.services.<name>.requires`
 
@@ -1934,6 +1950,14 @@ Declared Arch package that supplies this unit. A plan can preview its unit befor
 - Type: `null or string matching the pattern [a-zA-Z0-9@._+][a-zA-Z0-9@._+-]*`
 - Default: `null`
 
+### `systemd.sockets.<name>.reloadTriggers`
+
+Values whose change reloads the running unit. A restart for `restartTriggers`
+takes precedence. With `restartIfChanged = false`, a change of the unit file reloads it too.
+
+- Type: `list of anything`
+- Default: `[ ]`
+
 ### `systemd.sockets.<name>.requires`
 
 Units that this unit requires.
@@ -2040,6 +2064,14 @@ Declared Arch package that supplies this unit. A plan can preview its unit befor
 - Type: `null or string matching the pattern [a-zA-Z0-9@._+][a-zA-Z0-9@._+-]*`
 - Default: `null`
 
+### `systemd.timers.<name>.reloadTriggers`
+
+Values whose change reloads the running unit. A restart for `restartTriggers`
+takes precedence. With `restartIfChanged = false`, a change of the unit file reloads it too.
+
+- Type: `list of anything`
+- Default: `[ ]`
+
 ### `systemd.timers.<name>.requires`
 
 Units that this unit requires.
@@ -2124,6 +2156,14 @@ Declared Arch package that supplies this unit. A plan can preview its unit befor
 
 - Type: `null or string matching the pattern [a-zA-Z0-9@._+][a-zA-Z0-9@._+-]*`
 - Default: `null`
+
+### `systemd.units.<name>.reloadTriggers`
+
+Values whose change reloads the running unit. A restart for `restartTriggers`
+takes precedence. With `restartIfChanged = false`, a change of the unit file reloads it too.
+
+- Type: `list of anything`
+- Default: `[ ]`
 
 ### `systemd.units.<name>.restartIfChanged`
 

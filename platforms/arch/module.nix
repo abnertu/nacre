@@ -82,16 +82,15 @@ let
     dropin = false;
     restartIfChanged = false;
   }) (lib.filterAttrs (_: entry: entry.enable && entry.kind != null) config.environment.etc);
+  hash =
+    values: if values == [ ] then null else builtins.hashString "sha256" (builtins.toJSON values);
   managedUnits = lib.mapAttrsToList (name: unit: {
     inherit name;
     package = if unit.text == null then unit.package else null;
     # A packaged unit always runs; an authored one only when a target wants it.
     start = unit.text == null || unit.wantedBy != [ ];
-    triggers =
-      if unit.restartTriggers == [ ] then
-        null
-      else
-        builtins.hashString "sha256" (builtins.toJSON unit.restartTriggers);
+    triggers = hash unit.restartTriggers;
+    reloads = hash unit.reloadTriggers;
   }) (lib.filterAttrs (_: unit: !dropin unit) units);
 in
 {

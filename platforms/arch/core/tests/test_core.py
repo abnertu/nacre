@@ -59,8 +59,14 @@ def entry(name, text, mode="0644", group="root", adopt=True, unit=None, **option
     }
 
 
-def unit(name, start=True, triggers=None, package=None):
-    return {"name": name, "start": start, "triggers": triggers, "package": package}
+def unit(name, start=True, triggers=None, package=None, reloads=None):
+    return {
+        "name": name,
+        "start": start,
+        "triggers": triggers,
+        "reloads": reloads,
+        "package": package,
+    }
 
 
 UNIT_NAMES = ("NetworkManager.service", "libvirtd.socket")
@@ -133,6 +139,7 @@ class Fake(FakeNative):
         self.accepting: set[str] = set()
         self.triggers: dict[str, list[str]] = {}
         self.restarts: collections.Counter[str] = collections.Counter()
+        self.reloads: collections.Counter[str] = collections.Counter()
         self.sysctl: dict[str, str] = {}
         self.sysctl_modules: dict[str, str] = {}
         # The capability that each binary carries.
@@ -242,6 +249,7 @@ class Fake(FakeNative):
     def systemctl(self, rest):
         verb, *units = [value for value in rest if value not in ("--quiet", "--now")]
         unit = self.unit(units[0]) if units else {}
+        self.reloads[units[0] if units else ""] += verb == "reload"
         if verb == "show":
             return 0, self.show(units[0])
         if verb == "is-enabled":
@@ -262,7 +270,7 @@ class Fake(FakeNative):
             self.restarts[units[0]] += verb == "restart"
         elif verb == "stop":
             unit["active"] = False
-        elif verb != "daemon-reload":
+        elif verb not in ("daemon-reload", "reload"):
             raise AssertionError(rest)
         return 0, ""
 
@@ -1021,6 +1029,36 @@ class EtcTests(EtcHarness):
                     ),
                     expected,
                 )
+
+    def test_reload_triggers_reload_a_running_unit_and_never_restart_it(self):
+        name = "systemd/system/demo.service"
+        self.manifest["units"] = [unit("demo.service", reloads="r-1")]
+        self.manifest["etc"] = [
+            entry(name, "[Service]\n", unit="demo.service", restartIfChanged=False)
+        ]
+        self.deploy()
+        self.assertEqual(self.native.reloads["demo.service"], 0)
+        # A changed trigger reloads; a changed file reloads too.
+        for change in ("triggers", "file"):
+            with self.subTest(change=change):
+                if change == "triggers":
+                    self.manifest["units"][0]["reloads"] += "-new"
+                    self.assertIn(
+                        "~ reload demo.service (reload triggers changed)", self.plan()
+                    )
+                else:
+                    self.manifest["etc"][0]["text"] += "# changed\n"
+                before = self.native.reloads["demo.service"]
+                self.deploy()
+                self.assertEqual(self.native.reloads["demo.service"], before + 1)
+                self.assertEqual(self.native.restarts["demo.service"], 0)
+                self.deploy()
+                self.assertEqual(self.native.reloads["demo.service"], before + 1)
+        # A restart trigger restarts and applies the reload trigger with it.
+        self.manifest["units"][0].update(triggers="t-1", reloads="r-2")
+        self.deploy()
+        self.assertEqual(self.native.restarts["demo.service"], 1)
+        self.assertEqual(self.native.reloads["demo.service"], 2)
 
     def socket(self, name="demo.socket", accept=False, text="[Socket]\n"):
         """A running authored socket whose service runs; returns the service."""

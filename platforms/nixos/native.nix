@@ -27,13 +27,21 @@ let
     .${suffix} or "multi-user.target";
   # switch-to-configuration reads these keys, also from drop-ins, as it does
   # for NixOS units: a changed trigger changes the file and restarts the unit.
+  hash = values: builtins.hashString "sha256" (builtins.toJSON values);
+  service = name: lib.hasSuffix ".service" name;
   switchKeys =
     name: unit:
-    lib.optionalString (unit.restartTriggers != [ ])
-      "[Unit]\nX-Restart-Triggers=${builtins.hashString "sha256" (builtins.toJSON unit.restartTriggers)}\n"
+    lib.optionalString (
+      unit.restartTriggers != [ ]
+    ) "[Unit]\nX-Restart-Triggers=${hash unit.restartTriggers}\n"
     + lib.optionalString (
-      !unit.restartIfChanged && lib.hasSuffix ".service" name
-    ) "[Service]\nX-RestartIfChanged=false\n";
+      unit.reloadTriggers != [ ]
+    ) "[Unit]\nX-Reload-Triggers=${hash unit.reloadTriggers}\n"
+    + lib.optionalString (!unit.restartIfChanged && service name) (
+      "[Service]\nX-RestartIfChanged=false\n"
+      # As on Arch: with reload triggers, a changed unit file reloads the unit.
+      + lib.optionalString (unit.reloadTriggers != [ ]) "X-ReloadIfChanged=true\n"
+    );
   authored = unit: unit.text != null;
   etcEntries = lib.filterAttrs (_: entry: entry.enable && entry.kind != null) checked.environment.etc;
   packaged = lib.filterAttrs (_: unit: !authored unit) units;
@@ -71,7 +79,7 @@ in
     ++ lib.mapAttrsToList (name: unit: {
       ${typed.${suffixOf name}}.${baseOf name} = {
         wantedBy = [ (target name) ];
-        inherit (unit) restartTriggers;
+        inherit (unit) restartTriggers reloadTriggers;
       }
       // lib.optionalAttrs (suffixOf name == "service" && !unit.restartIfChanged) {
         restartIfChanged = false;

@@ -48,6 +48,11 @@ def restart_action(unit: str) -> str:
     return f"restart-{unit}"
 
 
+def reload_action(unit: str) -> str:
+    """The pending action that reloads `unit` after its file changed."""
+    return f"reload-{unit}"
+
+
 # The content of a path: the bytes of a regular file, or a symlink target.
 type Content = tuple[Literal["file"], bytes] | tuple[Literal["link"], str]
 # A path state: content, mode, UID and GID. A link has LINK_MODE.
@@ -192,6 +197,7 @@ class Core(BaseAdapter[CoreRequest]):
                 "version": VERSION,
                 "records": {},
                 "triggers": {},
+                "reloads": {},
                 "state": {},
             }
         return self._receipt
@@ -666,18 +672,24 @@ class Core(BaseAdapter[CoreRequest]):
         if self.write_content(entry, files):
             if entry["unit"] is not None:
                 self.mark("units")
-                # A new unit starts with its file; a changed one restarts.
-                if (
-                    record is not None
-                    and not entry["dropin"]
-                    and entry["restartIfChanged"]
-                ):
-                    self.mark(restart_action(entry["unit"]))
+                # A new unit starts with its file; a changed one restarts,
+                # or reloads when it has reload triggers and must not restart.
+                if record is not None and not entry["dropin"]:
+                    if entry["restartIfChanged"]:
+                        self.mark(restart_action(entry["unit"]))
+                    elif self.reloadable(entry["unit"]):
+                        self.mark(reload_action(entry["unit"]))
             self.updates += 1
             print(f"{'overwrote drifted' if drifted else 'updated'} {entry['path']}")
         self.records[key] = new
         self.save_receipt()
         self.clear_intent()
+
+    def reloadable(self, name: str) -> bool:
+        return any(
+            unit["name"] == name and unit["reloads"] is not None
+            for unit in self.desired["units"]
+        )
 
     def withdraw(self, record: FileRecord) -> None:
         """Restore the adopted original of a withdrawn file, or remove the file."""
@@ -935,41 +947,64 @@ class Core(BaseAdapter[CoreRequest]):
             if unit["triggers"] is not None:
                 self.receipt["triggers"][name] = unit["triggers"]
                 self.save_receipt()
+            if unit["reloads"] is not None:
+                self.receipt["reloads"][name] = unit["reloads"]
+                self.save_receipt()
             self.clear(restart_action(name))
+            self.clear(reload_action(name))
 
     def restart_units(self) -> None:
-        """Restart running units whose file or triggers changed; record triggers."""
-        triggers = self.receipt["triggers"]
+        """Restart or reload running units whose file or triggers changed.
+
+        A restart also applies changed reload triggers. Record the applied hashes.
+        """
         declared = {unit["name"]: unit for unit in self.desired["units"]}
         for name, unit in declared.items():
-            wanted = unit["triggers"]
-            changed = wanted is not None and triggers.get(name) != wanted
-            pending = self.pending(restart_action(name))
+            restart = self.changed("triggers", name, unit["triggers"])
+            reload = self.changed("reloads", name, unit["reloads"])
             running = self.systemctl_ok("is-active", "--quiet", name)
             saved = self.saved_triggered(name)
             if saved is not None:
                 self.start_socket(name, saved)
                 self.actions += 1
-            elif (changed or pending) and running:
+            elif (restart or self.pending(restart_action(name))) and running:
                 self.restart_unit(name)
                 self.actions += 1
-            if changed and wanted is not None:
-                triggers[name] = wanted
-                self.save_receipt()
+            elif (reload or self.pending(reload_action(name))) and running:
+                self.systemd.reload(name)
+                self.actions += 1
+            self.apply("triggers", name, unit["triggers"])
+            self.apply("reloads", name, unit["reloads"])
             self.clear(restart_action(name))
-        stale = [
-            name
-            for name in triggers
-            if name not in declared or declared[name]["triggers"] is None
-        ]
-        for name in stale:
-            del triggers[name]
-            self.save_receipt()
-        # Restart markers of withdrawn units have nothing left to restart.
-        for marker in self.files.path(STATE).glob("restart-*.pending"):
-            unit = marker.name.removeprefix("restart-").removesuffix(".pending")
-            if unit not in declared:
-                marker.unlink()
+            self.clear(reload_action(name))
+        # Withdrawn units keep no hashes and have nothing left to restart or reload.
+        for name in set(self.receipt["triggers"]) | set(self.receipt["reloads"]):
+            if name not in declared:
+                self.apply("triggers", name, None)
+                self.apply("reloads", name, None)
+        for prefix in ("restart-", "reload-"):
+            for marker in self.files.path(STATE).glob(f"{prefix}*.pending"):
+                unit = marker.name.removeprefix(prefix).removesuffix(".pending")
+                if unit not in declared:
+                    marker.unlink()
+
+    def changed(
+        self, kind: Literal["triggers", "reloads"], name: str, wanted: str | None
+    ) -> bool:
+        return wanted is not None and self.receipt[kind].get(name) != wanted
+
+    def apply(
+        self, kind: Literal["triggers", "reloads"], name: str, wanted: str | None
+    ) -> None:
+        """Record the applied trigger hash of `name`, or drop it without triggers."""
+        applied = self.receipt[kind]
+        if applied.get(name) == wanted:
+            return
+        if wanted is None:
+            del applied[name]
+        else:
+            applied[name] = wanted
+        self.save_receipt()
 
     def stopping_triggers(self, name: str) -> list[str] | None:
         """The units that a restart of `name` must stop, or None for a plain restart.
@@ -1516,6 +1551,13 @@ class Core(BaseAdapter[CoreRequest]):
             changes.append(
                 Change("~", f"{self.restart_label(name)} (triggers changed)")
             )
+        elif self.pending(reload_action(name)):
+            changes.append(Change("~", f"reload {name} (pending)"))
+        elif (
+            unit["reloads"] is not None
+            and self.receipt["reloads"].get(name) != unit["reloads"]
+        ):
+            changes.append(Change("~", f"reload {name} (reload triggers changed)"))
         return changes
 
     def restart_label(self, name: str) -> str:

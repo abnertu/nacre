@@ -75,6 +75,7 @@ A unit without content is a packaged unit. Nacre enables it and keeps it running
 | `overrideStrategy` | `asDropin` writes `<unit>.d/overrides.conf` over the packaged unit. A drop-in never enables, starts or stops its unit. |
 | `restartTriggers` | A change of these values restarts the running unit once. |
 | `restartIfChanged` | Set it to `false` to keep a running unit when its file changes. |
+| `reloadTriggers` | A change of these values reloads the running unit once. A restart takes precedence. With `restartIfChanged = false`, a changed unit file reloads the unit too. |
 | `unitConfig`, `serviceConfig`, `timerConfig`, `socketConfig`, `pathConfig` | Section keys. A list repeats its key. An empty string resets it. |
 
 Nacre reloads systemd after each unit-file change. These rules apply when a declaration goes away:
