@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.0 (2026-12-02)
+
+### Features
+
+- **withdrawal**: Return packaged units and installed packages to their state before Nacre (breaking)
+
+### Documentation
+
+- **agents**: Reconcile the deployment rules with the declarative contract
+- **purge**: Define purge as the exit from Nacre and name its safety exceptions
+
 ## 0.16.0 (2026-12-02)
 
 ### Features
