@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.1 (2026-12-02)
+
+### Fixes
+
+- **packages**: Install mpv-mpris from the extra repository
+
 ## 0.18.0 (2026-12-02)
 
 ### Features
