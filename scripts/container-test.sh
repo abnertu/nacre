@@ -62,6 +62,14 @@ fail() {
 }
 trap 'annotate "command failed (exit $?) at line $LINENO during: $current_step"' ERR
 
+step 'Check the host netfilter modules'
+# A rootless container cannot load modules; the firewall ruleset needs these.
+missing=()
+for module in nf_tables nft_ct nft_limit nft_log nf_log_syslog; do
+  [[ -d /sys/module/$module ]] || missing+=("$module")
+done
+((${#missing[@]} == 0)) || fail "load the host modules first: sudo modprobe -a ${missing[*]}"
+
 step 'Build the container deployment'
 deployment=$(nix build --no-link --print-out-paths "$source_root#container-deployment")
 withdrawn=$(nix build --no-link --print-out-paths "$source_root#container-withdrawn-deployment")
@@ -103,6 +111,9 @@ chown "$user:" /var/cache/nacre-yay
 install -d -o "$user" -g "$user" "$home/.cache"
 ln -s /var/cache/nacre-yay "$home/.cache/yay"
 loginctl enable-linger "$user"
+# An active UFW from before Nacre, which the first deployment disables.
+pacman -S --noconfirm --needed ufw >/dev/null
+ufw --force enable >/dev/null
 # An operator link that the deployment adopts and withdrawal restores.
 ln -s /usr/share/zoneinfo/UTC /etc/nacre-container-adopted
 chown -h "$user:wheel" /etc/nacre-container-adopted
@@ -200,6 +211,15 @@ printf '%s\n' "$1" >.config/vesktop/settings/settings.json.tmp
 mv -T .config/vesktop/settings/settings.json.tmp .config/vesktop/settings/settings.json
 EOF
 
+# Nacre's table loads before UFW goes away, and UFW stays disabled.
+nacre_table() { podman exec "$name" nft list table inet nacre >/dev/null 2>&1; }
+ufw_active() { podman exec "$name" ufw status | grep -qx 'Status: active'; }
+nacre_table || fail 'the Nacre firewall table is not loaded'
+! ufw_active || fail 'UFW is still active after the first deployment'
+loaded=$(podman exec "$name" systemctl show -P ExecMainExitTimestampMonotonic nacre-firewall.service)
+disabled=$(podman exec "$name" systemctl show -P ExecMainStartTimestampMonotonic nacre-ufw-disable.service)
+((loaded > 0 && loaded <= disabled)) || fail 'UFW was disabled before the Nacre table loaded'
+
 step 'Repeat deployment changes nothing'
 deploy repeat.log || {
   show repeat.log
@@ -229,8 +249,28 @@ if ! grep -Fxq 'Core plan: 0 changes.' "$work/plan.log" ||
   fail 'plan reported changes after a converged deployment'
 fi
 
+step 'A receipt record of an unknown kind stops the deployment'
+receipt=/var/lib/nix-config/arch/receipts/system.json
+podman exec "$name" cp "$receipt" /tmp/system-receipt.json
+podman exec "$name" sed -i '0,/"records": {/s//"records": {"ufw:allow in 22\/tcp": {"kind": "ufw", "name": "allow in 22\/tcp"},/' "$receipt"
+status=0
+deploy unknown-kind.log || status=$?
+podman exec "$name" cp /tmp/system-receipt.json "$receipt"
+if ((status == 0)) || ! grep -Fq 'this version does not know' "$work/unknown-kind.log"; then
+  show unknown-kind.log
+  fail 'a receipt record of an unknown kind did not stop the deployment'
+fi
+
 step 'A withdrawal generation returns its declarations to the host'
 podman exec "$name" test -e /etc/nacre-container-test.conf || fail 'the declared /etc file is missing'
+deploy_from "$withdrawn" withdrawn-plan.log --plan || {
+  show withdrawn-plan.log
+  fail 'withdrawal plan failed'
+}
+grep -Fq '/etc/systemd/system/nacre-firewall.service' "$work/withdrawn-plan.log" || {
+  show withdrawn-plan.log
+  fail 'the withdrawal plan does not list the firewall unit'
+}
 deploy_from "$withdrawn" withdrawn.log || {
   show withdrawn.log
   fail 'withdrawal deployment failed'
@@ -256,12 +296,27 @@ if podman exec "$name" systemctl is-active --quiet nacre-demo.service; then
 fi
 [[ $(podman exec "$name" sysctl -n net.ipv4.ip_forward) == "$forward_before" ]] ||
   fail 'net.ipv4.ip_forward did not return to its value before Nacre'
+if nacre_table || podman exec "$name" systemctl is-active --quiet nacre-firewall.service; then
+  fail 'the withdrawn firewall still runs'
+fi
+! ufw_active || fail 'UFW came back after the firewall withdrawal'
+
+step 'Redeploy the firewall for purge'
+deploy redeploy.log || {
+  show redeploy.log
+  fail 'redeployment failed'
+}
+nacre_table || fail 'the redeployed firewall table is not loaded'
 
 step 'Purge uninstalls Nacre and keeps pacman usable'
-deploy_from "$withdrawn" purge.log --purge || {
+deploy purge.log --purge || {
   show purge.log
   fail 'purge failed'
 }
+if nacre_table || podman exec "$name" test -e /etc/systemd/system/nacre-firewall.service; then
+  fail 'purge kept the Nacre firewall'
+fi
+! ufw_active || fail 'UFW came back after purge'
 podman exec "$name" pacman -Q >/dev/null || fail 'pacman is unusable after purge'
 if podman exec "$name" test -e /var/lib/nix-config/arch; then fail 'purge kept pending state'; fi
 if podman exec "$name" grep -q 'BEGIN nix-config' /etc/nix/nix.conf /etc/pacman.conf; then

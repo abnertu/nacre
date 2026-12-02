@@ -347,11 +347,51 @@ LANG in /etc/locale.conf.
 
 ### `networking.firewall.enable`
 
-Whether to enable management of the UFW firewall.
+Whether to enable the nftables firewall.
 
 - Type: `boolean`
 - Default: `true`
 - Example: `true`
+
+### `networking.firewall.forwardRules`
+
+Forwarded traffic to allow. A rule names an input or an output interface, or both.
+A name that ends in `*` matches a prefix.
+
+- Type: `list of (submodule)`
+- Default: `[ ]`
+- Example:
+
+  ```nix
+  [
+    {
+      from = "10.42.0.0/24";
+      input = "wlan0";
+      output = "eth0";
+    }
+  ]
+  ```
+
+### `networking.firewall.forwardRules.*.from`
+
+Source subnet of the forwarded traffic. Null allows each source.
+
+- Type: `null or string matching the pattern ((0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])(/([0-9]|[12][0-9]|3[0-2]))?|[0-9a-fA-F:]*:[0-9a-fA-F:.]*(/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8]))?)`
+- Default: `null`
+
+### `networking.firewall.forwardRules.*.input`
+
+Interface that the forwarded traffic comes in on. Null allows each one.
+
+- Type: `null or string matching the pattern [a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}|[a-zA-Z0-9][a-zA-Z0-9_.-]{0,13}\*`
+- Default: `null`
+
+### `networking.firewall.forwardRules.*.output`
+
+Interface that the forwarded traffic goes out on. Null allows each one.
+
+- Type: `null or string matching the pattern [a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}|[a-zA-Z0-9][a-zA-Z0-9_.-]{0,13}\*`
+- Default: `null`
 
 ### `networking.firewall.incoming`
 
@@ -360,12 +400,73 @@ Fixed default policy for incoming traffic.
 - Type: `value "deny" (singular enum)`
 - Default: `"deny"`
 
+### `networking.firewall.interfaceRules`
+
+Incoming ports to allow on one interface.
+
+- Type: `list of (submodule)`
+- Default: `[ ]`
+- Example:
+
+  ```nix
+  [
+    {
+      fromPort = 67;
+      interface = "wlan0";
+      protocol = "udp";
+    }
+  ]
+  ```
+
+### `networking.firewall.interfaceRules.*.from`
+
+Source subnet of the interface rule. Null allows each source.
+
+- Type: `null or string matching the pattern ((0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])(/([0-9]|[12][0-9]|3[0-2]))?|[0-9a-fA-F:]*:[0-9a-fA-F:.]*(/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8]))?)`
+- Default: `null`
+
+### `networking.firewall.interfaceRules.*.fromPort`
+
+Port that the interface rule allows, or the first port of its range.
+
+- Type: `integer between 1 and 65535 (both inclusive)`
+- Default: none
+
+### `networking.firewall.interfaceRules.*.interface`
+
+Interface that the traffic comes in on. A name that ends in `*` matches a prefix.
+
+- Type: `string matching the pattern [a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}|[a-zA-Z0-9][a-zA-Z0-9_.-]{0,13}\*`
+- Default: none
+
+### `networking.firewall.interfaceRules.*.protocol`
+
+Transport protocol that the interface rule allows.
+
+- Type: `one of "tcp", "udp"`
+- Default: none
+
+### `networking.firewall.interfaceRules.*.to`
+
+Destination address. Null allows each destination.
+
+- Type: `null or string matching the pattern ((0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])\.(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])(/([0-9]|[12][0-9]|3[0-2]))?|[0-9a-fA-F:]*:[0-9a-fA-F:.]*(/([0-9]|[1-9][0-9]|1[01][0-9]|12[0-8]))?)`
+- Default: `null`
+
+### `networking.firewall.interfaceRules.*.toPort`
+
+Last port of the interface rule's range. Null allows `fromPort` alone.
+
+- Type: `null or integer between 1 and 65535 (both inclusive)`
+- Default: `null`
+
 ### `networking.firewall.logging`
 
-UFW logging level.
+`refused` logs refused new connections to the kernel log, at most 5 each minute.
+The prefixes are `[nacre in] ` and `[nacre fwd] `.
 
-- Type: `one of "off", "low", "medium", "high", "full"`
-- Default: `"low"`
+- Type: `one of "off", "refused"`
+- Default: `"refused"`
 
 ### `networking.firewall.outgoing`
 
@@ -373,13 +474,6 @@ Fixed default policy for outgoing traffic.
 
 - Type: `value "allow" (singular enum)`
 - Default: `"allow"`
-
-### `networking.firewall.provider`
-
-Firewall manager. The only supported one is UFW.
-
-- Type: `value "ufw" (singular enum)`
-- Default: `"ufw"`
 
 ### `networking.firewall.routed`
 
@@ -390,7 +484,7 @@ Fixed default policy for forwarded traffic.
 
 ### `networking.firewall.rules`
 
-Incoming ports to allow on every interface. Nacre manages only these rules.
+Incoming ports to allow on every interface, over IPv4 and IPv6.
 
 - Type: `list of (submodule)`
 - Default: `[ ]`
@@ -407,7 +501,7 @@ Incoming ports to allow on every interface. Nacre manages only these rules.
 
 ### `networking.firewall.rules.*.fromPort`
 
-Allowed port, or the first port of an allowed range.
+Port that the rule allows, or the first port of its range.
 
 - Type: `integer between 1 and 65535 (both inclusive)`
 - Default: none
@@ -421,10 +515,25 @@ Transport protocol that the rule allows.
 
 ### `networking.firewall.rules.*.toPort`
 
-Last port of an allowed range. Null allows `fromPort` alone.
+Last port of the rule's range. Null allows `fromPort` alone.
 
 - Type: `null or integer between 1 and 65535 (both inclusive)`
 - Default: `null`
+
+### `networking.firewall.trustedInterfaces`
+
+Interfaces whose input, and forwarding from and to them, the firewall accepts.
+A name that ends in `*` matches each interface with that prefix.
+
+- Type: `list of string matching the pattern [a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}|[a-zA-Z0-9][a-zA-Z0-9_.-]{0,13}\*`
+- Default: `[ ]`
+- Example:
+
+  ```nix
+  [
+    "tailscale0"
+  ]
+  ```
 
 ### `networking.hostname.enable`
 

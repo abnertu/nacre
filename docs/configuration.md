@@ -46,6 +46,7 @@ Optional features include local AI, virtualization, a NetworkManager hotspot and
 | --- | --- |
 | Packages, their sources and holds | [Packages](packages.md) |
 | Native settings, kernel settings, PowerPanel and the hotspot | [System settings](system-settings.md) |
+| Firewall ports, trusted interfaces and forwarding | [Firewall](firewall.md) |
 | Desktop session, themes and Noctalia | [Desktop](desktop.md) |
 | llama.cpp models, offload and context under `programs.ai.llama.models` | [Local AI](ai.md) |
 | Instances under `services.gitlabRunner` | [GitLab Runner](gitlab-runner.md) |

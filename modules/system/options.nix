@@ -7,7 +7,6 @@ let
 
   bounded = low: high: types.ints.between low high;
   token = types.strMatching "[a-zA-Z0-9_+-]+";
-  port = bounded 1 65535;
   octet = "(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])";
   interfaceName = types.strMatching "[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}";
   localeName = enum [
@@ -76,71 +75,6 @@ in
         ];
         default = "shared";
         description = "IPv6 method of the access point: shared with clients, or off.";
-      };
-    };
-    firewall = section "UFW firewall" true {
-      provider = mkOption {
-        type = enum [ "ufw" ];
-        default = "ufw";
-        description = "Firewall manager. The only supported one is UFW.";
-      };
-      incoming = mkOption {
-        type = enum [ "deny" ];
-        default = "deny";
-        description = "Fixed default policy for incoming traffic.";
-      };
-      outgoing = mkOption {
-        type = enum [ "allow" ];
-        default = "allow";
-        description = "Fixed default policy for outgoing traffic.";
-      };
-      routed = mkOption {
-        type = enum [ "deny" ];
-        default = "deny";
-        description = "Fixed default policy for forwarded traffic.";
-      };
-      logging = mkOption {
-        type = enum [
-          "off"
-          "low"
-          "medium"
-          "high"
-          "full"
-        ];
-        default = "low";
-        description = "UFW logging level.";
-      };
-      rules = mkOption {
-        type = types.listOf (
-          types.submodule {
-            options = {
-              protocol = mkOption {
-                type = enum [
-                  "tcp"
-                  "udp"
-                ];
-                description = "Transport protocol that the rule allows.";
-              };
-              fromPort = mkOption {
-                type = port;
-                description = "Allowed port, or the first port of an allowed range.";
-              };
-              toPort = mkOption {
-                type = types.nullOr port;
-                default = null;
-                description = "Last port of an allowed range. Null allows `fromPort` alone.";
-              };
-            };
-          }
-        );
-        default = [ ];
-        example = [
-          {
-            protocol = "tcp";
-            fromPort = 22;
-          }
-        ];
-        description = "Incoming ports to allow on every interface. Nacre manages only these rules.";
       };
     };
   };

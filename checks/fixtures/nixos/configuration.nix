@@ -8,6 +8,14 @@
   time.timeZone = "Europe/Berlin";
   hardware.graphics = "amd";
   hardware.cpu.microcode = "amd";
+  # The lifecycle test probes these from its client node and a trusted veth.
+  networking.firewall.rules = [
+    {
+      protocol = "tcp";
+      fromPort = 8080;
+    }
+  ];
+  networking.firewall.trustedInterfaces = [ "trust0" ];
   users.users.fixture = {
     description = "Fixture";
     homeDirectory = "/home/fixture";

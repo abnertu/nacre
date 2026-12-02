@@ -1,27 +1,25 @@
 # System settings
 
-The system adapter owns locale, timezone, console, hostname, firewall, hotspot and selected native service settings. Core adapters own the remaining native files, units, group memberships, system accounts and kernel parameters. Their Nix-generated manifests define both convergence and purge. Home Manager does not own these `/etc` files.
+The system adapter owns locale, timezone, console, hostname, hotspot and selected native service settings. Core adapters own the remaining native files, units, group memberships, system accounts and kernel parameters. Their Nix-generated manifests define both convergence and purge. Home Manager does not own these `/etc` files.
 
 | Options | Native resources |
 | --- | --- |
 | `i18n`, `time`, `console` | Locale, timezone, keymap and font |
-| `networking.hostname`, `networking.firewall`, `networking.hotspot` | Hostname, UFW and an existing NetworkManager AP |
+| `networking.hostname`, `networking.hotspot` | Hostname and an existing NetworkManager AP |
 | `services.timesyncd`, `services.journald`, `services.logind`, `services.fstrim`, `services.powerpanel` | Native settings, service state and UPS configuration |
 
-Preflight checks files, ownership, commands and units before mutations. Missing interfaces or resources, conflicting providers and failed queries stop the core stage. Before the first adoption, inspect current ownership from a local session that permits recovery. Examine UFW, networking, time sync, storage discard and console settings carefully. See [Wi-Fi hotspot](#wi-fi-hotspot) to create the AP connection.
+Preflight checks files, ownership, commands and units before mutations. Missing interfaces or resources, conflicting providers and failed queries stop the core stage. Before the first adoption, inspect current ownership from a local session that permits recovery. Examine networking, time sync, storage discard and console settings carefully. See [Wi-Fi hotspot](#wi-fi-hotspot) to create the AP connection.
 
-UFW reports `disabled (routed)` while forwarding is off. Nacre requires a default drop policy on both kernel forwarding chains.
+[Firewall](firewall.md) describes the nftables firewall.
 
 When a setting goes away, Nacre returns it to its state before Nacre. The system receipt `/var/lib/nix-config/arch/receipts/system.json` records each change:
 
 - A drop-in goes away. systemd reloads and the service restarts. logind changes apply after the next boot.
 - The locale, console, time zone and hostname get their values before Nacre back. A file that Nacre created goes away.
 - The `locale.gen` block goes away, and `locale-gen` runs.
-- A UFW rule that Nacre added goes away. A rule whose port carries an established TCP connection stays, and the deployment stops.
-- A UFW withdrawal that disables UFW, lowers its logging or allows new application profiles stops the deployment. Run the named command from a local console if you want it.
 - The hotspot connection gets its properties back. An AP that Nacre brought up goes down. The connection and its credentials stay.
 
-A value that changed since Nacre set it stops the deployment. Restore it, or run `nacre forget <kind>:<name>` to leave it unmanaged. The kinds are `dropin`, `locale`, `console`, `timezone`, `hostname`, `ufw`, `firewall` and `hotspot`.
+A value that changed since Nacre set it stops the deployment. Restore it, or run `nacre forget <kind>:<name>` to leave it unmanaged. The kinds are `dropin`, `locale`, `console`, `timezone`, `hostname` and `hotspot`.
 
 ## Kernel modules and sysctl
 
@@ -84,14 +82,12 @@ Set `networking.hotspot.interface` and `.uplink` for the hardware. Otherwise, di
 ```bash
 nacre switch
 nmcli -f DEVICE,TYPE,STATE device status
-sudo ufw status verbose
+sudo nft list table inet nacre
 ```
 
-Changed AP properties can activate the connection again and briefly disconnect clients. An unchanged healthy AP keeps running. With firewall management, Nacre supplies IPv4 DHCP, gateway DNS and forwarding rules for the chosen subnet and uplink. NetworkManager supplies NAT. Other traffic stays default-deny.
+Changed AP properties can activate the connection again and briefly disconnect clients. An unchanged healthy AP keeps running. With the firewall, Nacre accepts IPv4 DHCP, gateway DNS and forwarding for the chosen subnet and uplink. NetworkManager supplies NAT. Other traffic stays default-deny.
 
 Check address assignment, DNS and internet access from a client. `iw dev <interface> info` shows radio state.
-
-After you change the subnet, interface or uplink, review stale manual rules. Deployment cannot determine who owns those rules.
 
 ## Changes and recovery
 

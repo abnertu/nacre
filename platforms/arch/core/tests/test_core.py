@@ -673,8 +673,7 @@ class CoreTests(Harness):
         self.assertIn(("systemctl", "restart", "nix-daemon.service"), self.native.calls)
         self.assertFalse((self.root / "var/lib/nix-config/arch").exists())
 
-    def test_purge_uninstalls_in_order_and_keeps_ufw(self):
-        self.manifest["units"].append(unit("ufw.service"))
+    def test_purge_uninstalls_in_order(self):
         self.deploy()
         self.native.calls.clear()
         self.core().purge()
@@ -685,7 +684,6 @@ class CoreTests(Harness):
             calls.index(("systemctl", "disable", "--now", "NetworkManager.service")),
         ]
         self.assertEqual(order, sorted(order))
-        self.assertTrue(self.native.unit("ufw.service")["enabled"])
         self.assertNotIn("i2c", self.native.groups)
         self.assertEqual(self.native.capabilities, {})
         self.assertEqual(self.native.sysctl["net.ipv4.ip_forward"], "0")

@@ -93,6 +93,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `networkmanager` | networkmanager | required | native | `networkmanager` |  |  |
 | `networkmanager-openconnect` | networkmanager | default | native | `networkmanager-openconnect` |  |  |
 | `networkmanager-openvpn` | networkmanager | default | native | `networkmanager-openvpn` |  |  |
+| `nftables` | firewall | required | native | `nftables` |  |  |
 | `nftables` | virt-manager | required | native | `nftables` |  |  |
 | `nix-output-monitor` | profile-dev | default | nix | - |  | yes |
 | `nm-connection-editor` | networkmanager | default | native | `nm-connection-editor` | yes |  |
@@ -159,7 +160,6 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `tumbler` | desktop | default | native | `tumbler` | yes |  |
 | `tuna` | base | default | native | `tuna` |  |  |
 | `tzdata` | time-zone | required | native | `tzdata` |  |  |
-| `ufw` | firewall | required | native | `ufw` |  |  |
 | `unzip` | profile-base | default | nix | `unzip` |  |  |
 | `util-linux` | base | required | native | `util-linux` |  |  |
 | `uwsm` | desktop | required | native | `uwsm` | yes |  |

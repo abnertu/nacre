@@ -46,7 +46,7 @@ BASE_PACKAGES = [
     "dosfstools",
     "networkmanager",
     "iptables",
-    "ufw",
+    "nftables",
     "iw",
     "kbd",
     "sudo",

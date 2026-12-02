@@ -11,14 +11,6 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, cast
 
-from firewall import (
-    Firewall,
-    declared_rules,
-    rule_refusal,
-    state_refusal,
-    withdraw_rule,
-    withdraw_state,
-)
 from hotspot import Hotspot, hotspot_drifted, withdraw_hotspot
 from nix_adapter import (
     AdapterContext,
@@ -68,7 +60,7 @@ NATIVE_COMMANDS: dict[str, tuple[str, ...]] = {
     "journal": ("systemctl", "systemd-tmpfiles", "journalctl"),
     "trim": ("systemctl", "lsblk"),
     "hotspot": ("nmcli", "ip", "iw"),
-    "firewall": ("systemctl", "ufw", "iptables", "ip6tables", "ss"),
+    "firewall": ("systemctl",),
 }
 # The pending-marker action of each setting.
 PENDING_ACTIONS = {
@@ -80,7 +72,6 @@ PENDING_ACTIONS = {
     "console": "console",
     "power": "power",
     "trim": "trim",
-    "firewall": "firewall",
     "hotspot": "hotspot",
 }
 
@@ -194,10 +185,6 @@ class System(BaseAdapter[SystemRequest]):
         kind = record["kind"]
         if kind == "dropin":
             return record["name"] in self.desired_dropins()
-        if kind == "ufw":
-            return record["name"] in declared_rules(self)
-        if kind == "firewall":
-            return d["firewall"] is not None
         if kind == "hotspot":
             hotspot = d["hotspot"]
             return hotspot is not None and hotspot["connection"] == record["name"]
@@ -245,8 +232,6 @@ class System(BaseAdapter[SystemRequest]):
     def drift(self, key: str, record: dict[str, Any]) -> bool:
         """Whether the state of a withdrawn record changed since Nacre set it."""
         kind = record["kind"]
-        if kind in ("ufw", "firewall"):
-            return False  # Withdrawal checks UFW itself.
         if kind == "hotspot":
             return hotspot_drifted(self, record)
         # A run that stopped before its change leaves the value before Nacre.
@@ -272,15 +257,6 @@ class System(BaseAdapter[SystemRequest]):
                     f"{subject} changed since Nacre set it; restore it, "
                     f"or run `nacre forget {key}` to leave it unmanaged"
                 )
-        if purge:  # Purge keeps UFW, so nothing about it can stop purge.
-            return
-        # Refuse UFW withdrawals here, before any change of this run.
-        for key, record in self.withdrawn().items():
-            refuse = {"ufw": rule_refusal, "firewall": state_refusal}.get(
-                record["kind"]
-            )
-            if refuse is not None and (refusal := refuse(self, key, record)):
-                raise Conflict(refusal)
 
     def withdraw(self, purge: bool = False) -> list[str]:
         """Return withdrawn settings to their state before Nacre.
@@ -289,12 +265,8 @@ class System(BaseAdapter[SystemRequest]):
         """
         withdrawn = self.withdrawn(purge)
         removed = self.withdraw_dropins(list(withdrawn.values()))
-        # Rules go before the UFW state that they belong to.
-        ordered = sorted(
-            withdrawn.items(), key=lambda item: item[1]["kind"] == "firewall"
-        )
-        for key, record in ordered:
-            self.withdraw_record(key, record, purge)
+        for key, record in withdrawn.items():
+            self.withdraw_record(key, record)
             self.drop(key)
         return removed
 
@@ -320,19 +292,12 @@ class System(BaseAdapter[SystemRequest]):
                 print("logind settings apply after the next boot.")
         return removed
 
-    def withdraw_record(self, key: str, record: dict[str, Any], purge: bool) -> None:
-        """Withdraw one record other than a drop-in.
-
-        Purge keeps UFW and its rules and only drops their records.
-        """
+    def withdraw_record(self, key: str, record: dict[str, Any]) -> None:
+        """Withdraw one record other than a drop-in."""
         kind = record["kind"]
-        if kind == "dropin" or (purge and kind in ("ufw", "firewall")):
+        if kind == "dropin":
             return
-        if kind == "ufw":
-            withdraw_rule(self, key, record)
-        elif kind == "firewall":
-            withdraw_state(self, key, record)
-        elif kind == "hotspot":
+        if kind == "hotspot":
             withdraw_hotspot(self, record)
         else:
             self.restore(key, record)
@@ -378,10 +343,6 @@ class System(BaseAdapter[SystemRequest]):
                 changes.append(Change("~", f"hostname -> {record['previous']}"))
             elif key == "locale:gen":
                 changes.append(Change("~", f"{record['path']} (remove managed block)"))
-            elif kind == "ufw":
-                changes.append(Change("~", f"ufw delete {record['name']}"))
-            elif kind == "firewall":
-                changes.append(Change("~", "UFW returns to its state before Nacre"))
             elif kind == "hotspot":
                 changes.append(
                     Change(
@@ -421,15 +382,13 @@ class System(BaseAdapter[SystemRequest]):
     def purge(self) -> None:
         """Withdraw the drop-ins this adapter owns; keep the system's own values.
 
-        Locale, timezone, hostname, console, firewall rules and the hotspot
-        profile are the machine's settings, so withdrawing management keeps
-        them as they are now.
+        The other settings return to their values before Nacre.
         """
         self.check_withdrawn(purge=True)
         removed = self.withdraw(purge=True)
         print(
             f"System settings purged: {len(removed)} drop-ins removed; the other "
-            "settings returned to their values before Nacre; UFW was kept."
+            "settings returned to their values before Nacre."
         )
 
     def localtime(self) -> str | None:
@@ -557,14 +516,26 @@ class System(BaseAdapter[SystemRequest]):
         self.check_services(installed)
         if d["hotspot"] is not None:
             Hotspot(self).preflight()
-        if d["firewall"] is not None:
-            Firewall(self).preflight(installed)
+        if d["firewall"]:
+            self.check_nftables_service()
+
+    def check_nftables_service(self) -> None:
+        """Refuse nftables.service: its /etc/nftables.conf flushes every table."""
+        state = self.unit("nftables.service")
+        if state.get("ActiveState") in ("active", "activating") or state.get(
+            "UnitFileState"
+        ) in ("enabled", "enabled-runtime"):
+            raise Conflict(
+                "nftables.service flushes the Nacre firewall table; "
+                "disable it with `systemctl disable --now nftables.service`"
+            )
 
     def check_native_commands(self) -> None:
         """Raise `Conflict` if a command that a declared setting needs is missing."""
         commands: set[str] = set()
         for setting, required in NATIVE_COMMANDS.items():
-            if self.desired.get(setting) is not None:
+            # A section is null when unmanaged; the firewall is a switch.
+            if self.desired.get(setting) not in (None, False):
                 commands.update(required)
         missing = sorted(c for c in commands if not self.native.available(c))
         if missing:
@@ -634,8 +605,6 @@ class System(BaseAdapter[SystemRequest]):
             self.converge_console(console)
         if d["trim"] is not None:
             self.converge_trim()
-        if d["firewall"] is not None:
-            Firewall(self).converge()
         if d["hotspot"] is not None:
             Hotspot(self).converge()
         print(
@@ -851,8 +820,6 @@ class System(BaseAdapter[SystemRequest]):
             path, text = self.trim_dropin(d["trimDropin"])
             changes.append(self.plan_file(path, text))
             changes += self.plan_unit("fstrim.timer")
-        if d["firewall"] is not None:
-            changes += Firewall(self).plan()
         if d["hotspot"] is not None:
             changes += Hotspot(self).plan()
         return changes

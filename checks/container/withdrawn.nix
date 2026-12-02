@@ -11,5 +11,6 @@
   users.systemUsers = lib.mkForce { };
   users.groups = lib.mkForce { };
   services.journald.enable = false;
+  networking.firewall.enable = false;
   boot.kernel.sysctl."net.ipv4.ip_forward" = lib.mkForce null;
 }

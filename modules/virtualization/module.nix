@@ -36,6 +36,31 @@ in
       programs.virt-manager.enable = true;
     }
     ++ lib.optional (cfg.enable && cfg.podman.enable) { virtualisation.podman.enable = true; };
+  # DHCP and DNS from the Podman and libvirt bridges, and forwarding from and to them.
+  config.networking.firewall = lib.mkIf cfg.enable (
+    let
+      bridges = [
+        "podman*"
+        "virbr*"
+      ];
+      service = protocol: port: interface: {
+        inherit interface protocol;
+        fromPort = port;
+      };
+    in
+    {
+      interfaceRules = lib.concatMap (interface: [
+        (service "udp" 67 interface)
+        (service "udp" 547 interface)
+        (service "udp" 53 interface)
+        (service "tcp" 53 interface)
+      ]) bridges;
+      forwardRules = lib.concatMap (interface: [
+        { input = interface; }
+        { output = interface; }
+      ]) bridges;
+    }
+  );
   # Container and guest networking: bridges, veth pairs and forwarding.
   config.boot = lib.mkIf cfg.enable {
     kernelModules = lib.mkDefault [

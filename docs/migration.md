@@ -2,6 +2,18 @@
 
 This version keeps no compatibility with the state of older versions. Each section migrates a machine from one older version or layout.
 
+## From 0.14.x
+
+Nacre 0.15 replaces UFW with its own nftables table. Do these steps on the machine:
+
+1. With the installed 0.14 Nacre, run `nacre purge`. UFW stays active.
+2. Remove `networking.firewall.provider` from the configuration. Map the old options:
+   - `logging`: `"off"` stays `"off"`. Each other level becomes `"refused"`.
+   - Manual UFW rules: declare them as `rules`, `interfaceRules` or `forwardRules`.
+3. Run `nacre upgrade self`. The deployment loads the Nacre table first, then disables UFW.
+
+A deployment stops on a receipt record of a kind that 0.15 does not know. Purge with 0.14 first.
+
 ## From 0.11.x
 
 Do these steps on the machine:

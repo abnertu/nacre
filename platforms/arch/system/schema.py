@@ -40,21 +40,6 @@ class Trim(TypedDict):
     enable: bool
 
 
-class Rule(TypedDict):
-    protocol: str
-    fromPort: int
-    toPort: int | None
-
-
-class Firewall(TypedDict):
-    provider: str
-    incoming: str
-    outgoing: str
-    routed: str
-    logging: str
-    rules: list[Rule]
-
-
 class Hotspot(TypedDict):
     connection: str
     ssid: str
@@ -84,7 +69,8 @@ class SystemManifest(TypedDict):
     journal: Journal | None
     power: Power | None
     trim: Trim | None
-    firewall: Firewall | None
+    # Whether Nacre's nftables firewall is enabled.
+    firewall: bool
     hotspot: Hotspot | None
     files: dict[str, str]
     trimDropin: str

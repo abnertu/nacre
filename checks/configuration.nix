@@ -294,10 +294,6 @@ assert
     "environment.etc.\"passwd\" names a path that another Nacre owner writes"
   ];
 assert
-  etcFailed { environment.etc."ufw/user.rules".text = "x"; } == [
-    "environment.etc.\"ufw/user.rules\" names a path that another Nacre owner writes"
-  ];
-assert
   etcFailed {
     environment.etc."a".text = "x";
     environment.etc."a/b".text = "y";
@@ -892,6 +888,14 @@ assert lib.all ({ module, message }: etcFailed module == [ message ]) [
     };
     message = "duplicate firewall rules";
   }
+  {
+    module.networking.firewall.provider = "ufw";
+    message = "networking.firewall.provider is removed: Nacre loads its own nftables ruleset in place of UFW; see docs/firewall.md";
+  }
+  {
+    module.networking.firewall.forwardRules = [ { from = "10.0.0.0/8"; } ];
+    message = "a firewall forward rule needs an input or an output interface";
+  }
 ];
 # An unmanaged hotspot is not checked.
 assert
@@ -908,11 +912,11 @@ assert minimalRole.lib.deploymentName == "fixture-minimal";
 assert !minimalRole.lib.configuration.desktop.enable;
 assert !(minimalRole.homeConfigurations."fixture@fixture".config.home.file ? ".zprofile");
 assert !roleBelowHost.config.desktop.enable;
-assert builtins.length (settingsOf merged).firewall.rules == 2;
+assert builtins.length merged.checked.networking.firewall.rules == 2;
 assert
   override.checked.networking.hostname.name == "overridden"
   && (settingsOf override).timeZone == "UTC";
-assert (settingsOf override).firewall.rules == [ ];
+assert override.checked.networking.firewall.rules == [ ];
 assert !disabled.checked.services.powerpanel.enable;
 assert !overriddenHome.config.programs.git.enable;
 assert builtins.elem pkgs.hello overriddenHome.config.home.packages;
@@ -920,7 +924,6 @@ assert headlessHome.config.systemd.user.services == { };
 assert !(headlessHome.config.home.file ? ".zprofile");
 assert !(headlessHome.config.xdg.configFile ? "noctalia/storage.toml");
 assert lib.all (name: (settingsOf disabled).${name} == null) [
-  "firewall"
   "locale"
   "timeZone"
   "timeSync"

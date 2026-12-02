@@ -62,15 +62,5 @@ assert lib.all (value: !(valid value)) [
   { services.journald.systemMaxUseMiB = 0; }
   { services.journald.maxRetentionDays = -1; }
   { console.keymap = "../us"; }
-  {
-    networking.firewall.rules = [
-      {
-        protocol = "tcp";
-        fromPort = 0;
-      }
-    ];
-  }
-  { networking.firewall.incoming = "allow"; }
-  { networking.firewall.command = "ufw reset"; }
 ];
 true

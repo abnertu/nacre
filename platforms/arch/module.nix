@@ -42,8 +42,6 @@ let
     "systemd/journald.conf.d/60-nix-config.conf"
     "systemd/logind.conf.d/60-nix-config.conf"
     "systemd/system/fstrim.timer.d/60-nix-config.conf"
-    "default/ufw"
-    "ufw/"
     # AI.
     "caddy/Caddyfile"
     "caddy/conf.d/nix-config-llama.caddy"

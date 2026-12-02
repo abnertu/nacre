@@ -1621,7 +1621,7 @@ class Core(BaseAdapter[CoreRequest]):
         """Uninstall: withdraw every record, then Nacre's own prerequisite state.
 
         Every record is checked for drift before any change. Units other than
-        network units and ufw.service stop first. Recorded files, runtime state
+        network units stop first. Recorded files, runtime state
         and the repository are withdrawn, then the nix.conf and initramfs
         blocks, with a rebuild of the images. systemd reloads after unit files
         went away. Network units stop last, so a purge over SSH completes its
@@ -1652,16 +1652,12 @@ class Core(BaseAdapter[CoreRequest]):
         print("Nacre is uninstalled; packages, accounts and user data were preserved.")
 
     def purge_units(self, network: bool) -> None:
-        """Disable the managed units of one group; ufw.service keeps running.
-
-        Stopping ufw.service would flush the rules that purge keeps.
-        """
+        """Disable the managed units of one group."""
         d = self.desired
         for unit in d["units"]:
             name = unit["name"]
             if (
                 unit["start"]
-                and name != "ufw.service"
                 and (name in NETWORK_UNITS) == network
                 and self.systemctl_ok("is-enabled", "--quiet", name)
             ):

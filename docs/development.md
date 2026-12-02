@@ -45,5 +45,5 @@ nix build --no-link --show-trace --print-build-logs \
   .#checks.x86_64-linux.system-settings-tests \
   .#checks.x86_64-linux.core-tests \
   .#checks.x86_64-linux.arch-switch-tests \
-  .#checks.x86_64-linux.system-firewall-integration
+  .#checks.x86_64-linux.firewall-ruleset
 ```

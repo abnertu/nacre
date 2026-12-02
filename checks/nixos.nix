@@ -80,7 +80,26 @@ let
     _: case: lib.any (message: lib.hasInfix case.expect message) (failed [ case.module ])
   ) allCases;
   missing = builtins.attrNames (lib.filterAttrs (_: ok: !ok) results);
+  # NixOS's own nftables service flushes the Nacre table: the NixOS system refuses it.
+  nftablesMessages =
+    let
+      machine = (import ../lib/mk-flake.nix { inherit inputs; }) {
+        modules = [
+          ./fixtures/nixos/configuration.nix
+          ./fixtures/nixos/generation-1.nix
+        ];
+        nixosModules = [
+          ./fixtures/nixos/hardware.nix
+          { networking.nftables.enable = true; }
+        ];
+      };
+    in
+    map (check: check.message) (
+      lib.filter (check: !check.assertion) machine.nixosConfigurations.nixfixture.config.assertions
+    );
 in
+assert lib.assertMsg (lib.any (lib.hasInfix "networking.nftables.enable flushes") nftablesMessages)
+  "NixOS accepts networking.nftables.enable";
 assert lib.assertMsg (failed [ ] == [ ]) "the NixOS fixture fails: ${toString (failed [ ])}";
 assert lib.assertMsg (missing == [ ]) "missing NixOS messages: ${toString missing}";
 pkgs.runCommand "nixos-policy" { } "touch $out"

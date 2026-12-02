@@ -30,7 +30,6 @@ runtime = importlib.util.module_from_spec(spec)
 sys.modules["runtime"] = runtime
 spec.loader.exec_module(runtime)
 System = runtime.System
-firewall = sys.modules["firewall"]
 
 
 class Fake(FakeNative):
@@ -44,12 +43,6 @@ class Fake(FakeNative):
         self.host = {"--static": "old", "--transient": "old"}
         self.units = {}
         self.active = True
-        self.rules = {("7777", "tcp", False), ("7777", "tcp", True)}
-        self.kernel = set(self.rules)
-        self.policy_ok = True
-        self.logging = "low"
-        self.profiles = "skip"
-        self.forwarding = True
         self.disks = [
             {"name": "vda", "type": "disk", "disc-max": 4096, "mountpoints": ["/"]}
         ]
@@ -71,19 +64,11 @@ class Fake(FakeNative):
             "ipv6.method": "shared",
         }
         self.device_uuid = ""
-        # Hotspot rules: ufw command -> the kernel rule it loads.
-        self.hotspot_rules = {}
-        self.added = []
-        self.hotspot_kernel = set()
         self.up = set()
         # Whether NetworkManager lists the hotspot connection.
         self.listed = True
         self.radio_follows = True
         self.radio = None
-        # Local ports of established inbound TCP connections: ss -Htn.
-        self.established: list[str] = []
-        # Listening ports for ss -Htln; None means the established ones.
-        self.listening: list[str] | None = None
 
     def unit(self, name):
         return self.units.setdefault(
@@ -112,10 +97,6 @@ class Fake(FakeNative):
             "iw": self.iw,
             "ip": self.ip,
             "lsblk": lambda _: (0, json.dumps({"blockdevices": self.disks})),
-            "ufw": self.ufw,
-            "ss": self.ss,
-            "iptables": lambda rest: self.iptables(rest, v6=False),
-            "ip6tables": lambda rest: self.iptables(rest, v6=True),
         }.get(cmd)
         if handler is None:
             raise AssertionError(args)
@@ -173,86 +154,6 @@ class Fake(FakeNative):
         info = [{"local": self.radio[2], "prefixlen": 24}] if self.radio else []
         return 0, json.dumps([{"addr_info": info}])
 
-    def ufw(self, rest):
-        if rest[:2] == ["status", "verbose"]:
-            return 0, self.ufw_status()
-        if rest[:2] == ["show", "added"]:
-            out = "Added user rules (see 'ufw status' for running firewall):\n"
-            return 0, out + "".join(
-                "ufw " + " ".join(rule) + "\n" for rule in self.added
-            )
-        if "delete" in rest[:2]:
-            return self.ufw_delete(list(rest))
-        if "on" in rest:
-            self.added.append(list(rest))
-            self.hotspot_kernel.add(self.hotspot_rules[tuple(rest)])
-        elif rest[0] == "allow":
-            port, protocol = rest[-1].split("/")
-            for v6 in (False, True):
-                self.rules.add((port, protocol, v6))
-            self.kernel = set(self.rules)
-        elif rest[0] == "logging":
-            self.logging = rest[1]
-        elif rest[0] == "app":
-            self.profiles = rest[-1]
-        elif rest[0] in ("--force", "reload"):
-            self.active = True
-            self.policy_ok = True
-            self.kernel = set(self.rules)
-            self.hotspot_kernel = {self.hotspot_rules[tuple(r)] for r in self.added}
-        else:
-            raise AssertionError(rest)
-        return 0, ""
-
-    def ss(self, rest):
-        if rest[0] == "-Htln":
-            ports = self.listening if self.listening is not None else self.established
-            return 0, "".join(
-                f"LISTEN 0 128 0.0.0.0:{port} 0.0.0.0:*\n" for port in ports
-            )
-        return 0, "".join(
-            f"0 0 10.0.0.2:{port} 10.0.0.9:51000\n" for port in self.established
-        )
-
-    def ufw_delete(self, rest):
-        # Real UFW deletes a route rule only as `ufw route delete ...`.
-        if rest[:2] == ["delete", "route"]:
-            raise AssertionError("ufw: Invalid syntax")
-        command = ["route", *rest[2:]] if rest[0] == "route" else rest[1:]
-        if "on" in command:
-            self.added.remove(command)
-            self.hotspot_kernel.discard(self.hotspot_rules[tuple(command)])
-        else:
-            port, protocol = command[-1].split("/")
-            self.rules -= {(port, protocol, v6) for v6 in (False, True)}
-            self.kernel = set(self.rules)
-        return 0, ""
-
-    def ufw_status(self):
-        if not self.active:
-            return "Status: inactive\n"
-        logging = "off" if self.logging == "off" else f"on ({self.logging})"
-        out = (
-            f"Status: active\nLogging: {logging}\n"
-            f"Default: deny (incoming), allow (outgoing), {'deny' if self.forwarding else 'disabled'} (routed)\n"
-            f"New profiles: {self.profiles}\n\nTo Action From\n-- ------ ----\n"
-        )
-        for port, protocol, v6 in sorted(self.rules):
-            suffix = " (v6)" if v6 else ""
-            out += f"{port}/{protocol}{suffix}    ALLOW IN    Anywhere{suffix}\n"
-        return out
-
-    def iptables(self, rest, *, v6):
-        if "-i" in rest:
-            return (0 if tuple(rest[3:]) in self.hotspot_kernel else 1), ""
-        if "-S" in rest:
-            chain = rest[-1]
-            policy = "ACCEPT" if chain == "OUTPUT" or not self.policy_ok else "DROP"
-            return 0, f"-P {chain} {policy}\n"
-        port = rest[rest.index("--dports" if "--dports" in rest else "--dport") + 1]
-        protocol = rest[rest.index("-p") + 1]
-        return (0 if (port, protocol, v6) in self.kernel else 1), ""
-
     def nmcli(self, rest):
         if "UUID,NAME" in rest:
             return f"{self.uuid}:hotspot\n" if self.listed else ""
@@ -308,10 +209,14 @@ class SystemTests(unittest.TestCase):
                 "journal",
                 "power",
                 "trim",
-                "firewall",
                 "hotspot",
             )
-        } | {"files": {}, "trimDropin": "[Timer]\nPersistent=false\n", "paths": {}}
+        } | {
+            "firewall": False,
+            "files": {},
+            "trimDropin": "[Timer]\nPersistent=false\n",
+            "paths": {},
+        }
         self.system = System(self.d, self.files, self.native)
         self.output = io.StringIO()
         self.enterContext(contextlib.redirect_stdout(self.output))
@@ -335,7 +240,7 @@ class SystemTests(unittest.TestCase):
             )
             self.assertEqual(sorted(os.listdir(directory)), modules)
 
-    def test_verbose_reaches_the_firewall_runner_through_the_entry_point(self):
+    def test_verbose_reaches_the_runner_through_the_entry_point(self):
         adapter_spec = importlib.util.spec_from_file_location(
             "system_adapter", RUNTIME_PATH.with_name("adapter.py")
         )
@@ -366,12 +271,6 @@ class SystemTests(unittest.TestCase):
                 ):
                     self.assertEqual(adapter.main(), 0)
                 self.assertIs(built[-1].native.verbose, verbose)
-        # The firewall runs its kernel checks on the adapter's runner.
-        self.firewall()
-        system = System(self.d, self.files, context=built[-1].context)
-        system.native = self.native
-        runtime.Firewall(system).kernel_drift([])
-        self.assertTrue(any(call[0] == "iptables" for call in self.native.calls))
 
     def receipt(self):
         path = self.root / "var/lib/nix-config/arch/receipts/system.json"
@@ -825,12 +724,6 @@ class SystemTests(unittest.TestCase):
             "ipv6": "shared",
         }
         self.native.unit("NetworkManager.service")
-        self.native.hotspot_rules = {
-            tuple(command): tuple(kernel)
-            for command, kernel in firewall.hotspot_firewall_rules(
-                "wlan0", "eth0", "192.0.2.1/24"
-            )
-        }
 
     def nmcli_writes(self):
         return [
@@ -863,8 +756,7 @@ class SystemTests(unittest.TestCase):
         self.converge()
         self.assertIn(self.native.uuid, self.native.up)
 
-    def test_purge_restores_the_hotspot_and_settings_but_keeps_ufw(self):
-        self.firewall()
+    def test_purge_restores_the_hotspot_and_settings(self):
         self.hotspot()
         before = dict(self.native.connection)
         self.timezone()
@@ -875,8 +767,6 @@ class SystemTests(unittest.TestCase):
             self.native.connection["802-11-wireless.ssid"],
             before["802-11-wireless.ssid"],
         )
-        self.assertTrue(self.native.added)
-        self.assertEqual(self.ufw_calls("delete") + self.ufw_calls("route"), [])
         localtime = self.files.path("/etc/localtime", symlink_leaf=True)
         self.assertFalse(localtime.is_symlink())
         self.assertEqual(self.receipt(), {})
@@ -942,183 +832,34 @@ class SystemTests(unittest.TestCase):
         self.assertEqual([call[2] for call in self.nmcli_writes()], ["up"])
         self.assertFalse(self.files.pending("hotspot"))
 
-    def firewall(self):
-        self.d["firewall"] = {
-            "logging": "low",
-            "rules": [{"protocol": "tcp", "fromPort": 7777, "toPort": None}],
-        }
-        self.write(
-            "/etc/default/ufw",
-            'IPV6=yes\nMANAGE_BUILTINS=no\nDEFAULT_INPUT_POLICY="DROP"\nDEFAULT_OUTPUT_POLICY="ACCEPT"\nDEFAULT_FORWARD_POLICY="DROP"\n',
-        )
-        self.native.unit("ufw.service").update(
-            ActiveState="active", UnitFileState="enabled"
-        )
-
-    def ufw_calls(self, verb):
-        return [call for call in self.native.calls if call[:2] == ("ufw", verb)]
-
-    def nacre_rule(self):
-        self.firewall()
-        self.d["firewall"]["rules"].append(
-            {"protocol": "tcp", "fromPort": 1234, "toPort": None}
-        )
-        self.converge()
-
-    def test_withdrawn_rule_that_nacre_added_is_deleted_and_others_stay(self):
-        self.nacre_rule()
-        self.d["firewall"]["rules"] = [
-            {"protocol": "tcp", "fromPort": 7777, "toPort": None}
-        ]
-        self.native.calls.clear()
-        self.converge()
-        self.assertEqual(
-            self.ufw_calls("delete"), [("ufw", "delete", "allow", "in", "1234/tcp")]
-        )
-        self.assertIn(("7777", "tcp", False), self.native.rules)
-        self.assertNotIn(("1234", "tcp", False), self.native.rules)
-
-    def test_rule_with_an_established_connection_is_kept_and_names_forget(self):
-        self.nacre_rule()
-        self.native.established = ["1234"]
-        self.d["firewall"]["rules"] = [
-            {"protocol": "tcp", "fromPort": 7777, "toPort": None}
-        ]
-        with self.assertRaisesRegex(
-            Conflict, "nacre forget ufw:allow in 1234/tcp.*ufw delete"
-        ):
-            self.converge()
-        self.assertIn(("1234", "tcp", False), self.native.rules)
-        System(
-            dict(self.d, forget="ufw:allow in 1234/tcp"), self.files, self.native
-        ).forget()
-        self.converge()
-        self.assertIn(("1234", "tcp", False), self.native.rules)
-
-    def test_firewall_withdrawal_that_would_disable_ufw_stops_before_any_change(self):
-        self.firewall()
-        self.d["firewall"]["rules"].append(
-            {"protocol": "tcp", "fromPort": 22, "toPort": None}
-        )
-        self.native.active = False
-        self.converge()
-        self.d["firewall"] = None
-        self.native.calls.clear()
-        with self.assertRaisesRegex(
-            Conflict, "ufw disable.*nacre forget firewall:state"
-        ):
-            self.converge()
-        self.assertTrue(self.native.active)
-        self.assertIn(("22", "tcp", False), self.native.rules)
-        self.assertEqual(self.ufw_calls("delete"), [])
-
-    def test_outbound_connection_does_not_block_a_rule_withdrawal(self):
-        self.nacre_rule()
-        self.native.established = ["1234"]
-        self.native.listening = []
-        self.d["firewall"]["rules"] = [
-            {"protocol": "tcp", "fromPort": 7777, "toPort": None}
-        ]
-        self.converge()
-        self.assertNotIn(("1234", "tcp", False), self.native.rules)
-
-    def test_firewall_withdrawal_restores_stricter_values_and_refuses_lower_logging(
-        self,
-    ):
-        self.firewall()
-        self.native.logging = "medium"
-        self.converge()
-        self.d["firewall"] = None
-        self.converge()
-        self.assertEqual(self.native.logging, "medium")
-        self.firewall()
-        self.native.logging = "off"
-        self.converge()
-        self.d["firewall"] = None
-        with self.assertRaisesRegex(Conflict, "ufw logging off"):
-            self.converge()
-
-    def test_withdrawn_hotspot_rules_are_deleted_with_their_own_syntax(self):
-        self.firewall()
-        self.hotspot()
-        self.converge()
-        self.assertTrue(self.native.added)
-        self.d["hotspot"] = None
-        self.native.calls.clear()
-        self.converge()
-        self.assertEqual(self.native.added, [])
-        self.assertTrue(self.ufw_calls("route"))
-
-    def test_purge_keeps_ufw_rules_and_drops_their_records(self):
-        self.nacre_rule()
-        self.native.calls.clear()
-        System(self.d, self.files, self.native).purge()
-        self.assertEqual(self.ufw_calls("delete"), [])
-        self.assertIn(("1234", "tcp", False), self.native.rules)
-        self.assertEqual(self.receipt(), {})
-
-    def test_firewall_adopts_rules_and_preserves_unowned_rules(self):
-        self.firewall()
-        self.native.rules.add(("1234", "udp", False))
+    def test_enabled_or_active_nftables_service_stops_preflight(self):
+        self.d["firewall"] = True
         self.system.converge()
-        self.assertFalse(
-            any(call[0] == "ufw" and call[1] != "status" for call in self.native.calls)
-        )
-        self.assertIn(("1234", "udp", False), self.native.rules)
-
-    def test_first_firewall_activation_accepts_forwarding_disabled(self):
-        self.firewall()
-        self.native.active = False
-        self.native.forwarding = False
-        self.native.policy_ok = False
-        self.native.unit("ufw.service").update(
-            ActiveState="inactive", UnitFileState="disabled"
-        )
-
-        self.converge()
-
-        self.assertTrue(self.native.policy_ok)
-        self.assertTrue(self.native.active)
-        self.assertFalse(self.files.pending("firewall"))
-
-    def test_firewall_adds_missing_ipv6_and_repairs_kernel_drift(self):
-        self.firewall()
-        self.native.rules.remove(("7777", "tcp", True))
-        self.system.converge()
-        self.assertIn(("ufw", "allow", "in", "7777/tcp"), self.native.calls)
-        self.native.calls.clear()
-        self.native.kernel.clear()
-        self.system.converge()
-        self.assertIn(("ufw", "reload"), self.native.calls)
-
-    def test_firewall_failure_retry_and_removal_does_not_retire(self):
-        self.firewall()
-        self.native.kernel.clear()
-        self.native.fail = ("ufw", "reload")
-        with self.assertRaises(Conflict):
-            self.system.converge()
-        self.assertTrue(self.files.pending("firewall"))
-        self.native.fail = None
-        self.system.converge()
-        self.assertFalse(self.files.pending("firewall"))
-        self.d["firewall"] = None
-        self.native.calls.clear()
-        self.system.converge()
-        # Withdrawal reads UFW, finds the state before Nacre, and changes nothing.
-        self.assertEqual(
-            [call for call in self.native.calls if call[:2] != ("ufw", "status")], []
-        )
-        self.assertTrue(self.native.active)
-
-    def test_firewall_conflicting_owner_and_unsafe_builtins(self):
-        self.firewall()
+        for state in ({"ActiveState": "active"}, {"UnitFileState": "enabled"}):
+            with self.subTest(state=state):
+                unit = self.native.unit("nftables.service")
+                saved = dict(unit)
+                unit.update(state)
+                with self.assertRaisesRegex(Conflict, "nftables.service"):
+                    self.system.converge()
+                unit.clear()
+                unit.update(saved)
+        self.d["firewall"] = False
         self.native.unit("nftables.service")["ActiveState"] = "active"
-        with self.assertRaises(Conflict):
-            self.system.converge()
-        self.native.unit("nftables.service")["ActiveState"] = "inactive"
-        self.write("/etc/default/ufw", "IPV6=yes\nMANAGE_BUILTINS=yes\n")
-        with self.assertRaises(Conflict):
-            self.system.converge()
+        self.system.converge()
+
+    def test_record_of_an_unknown_kind_makes_the_receipt_invalid(self):
+        self.timezone()
+        self.converge()
+        path = self.root / "var/lib/nix-config/arch/receipts/system.json"
+        data = json.loads(path.read_text())
+        data["records"]["ufw:allow in 22/tcp"] = {
+            "kind": "ufw",
+            "name": "allow in 22/tcp",
+        }
+        path.write_text(json.dumps(data))
+        with self.assertRaisesRegex(Conflict, "ufw:allow in 22/tcp.*does not know"):
+            self.converge()
 
     def plan(self):
         return [f"{change.kind} {change.text}" for change in self.system.plan()]
@@ -1126,9 +867,7 @@ class SystemTests(unittest.TestCase):
     def test_plan_reports_pending_work_without_doing_it_then_agrees(self):
         self.locale()
         self.timesync()
-        self.firewall()
         self.hotspot()
-        self.native.rules.remove(("7777", "tcp", True))
         before = sorted(
             (str(p), p.read_bytes()) for p in self.root.rglob("*") if p.is_file()
         )
@@ -1138,7 +877,6 @@ class SystemTests(unittest.TestCase):
             "~ /etc/locale.conf (content differs)",
             "+ /etc/systemd/timesyncd.conf.d/60-nix-config.conf",
             "~ restart systemd-timesyncd.service",
-            "+ ufw allow in 7777/tcp",
             "~ hotspot 802-11-wireless.ssid: old -> nix",
             "~ activate hotspot hotspot",
         ):
@@ -1160,18 +898,6 @@ class SystemTests(unittest.TestCase):
         self.native.unit("systemd-timesyncd.service")["UnitFileState"] = "masked"
         with self.assertRaises(Conflict):
             self.system.converge()
-
-    def test_firewall_range_and_policy_drift(self):
-        self.firewall()
-        self.d["firewall"]["rules"].append(
-            {"protocol": "udp", "fromPort": 27031, "toPort": 27036}
-        )
-        self.system.converge()
-        self.assertIn(("27031:27036", "udp", True), self.native.kernel)
-        self.native.policy_ok = False
-        self.native.calls.clear()
-        self.system.converge()
-        self.assertIn(("ufw", "reload"), self.native.calls)
 
     def test_missing_native_command_precedes_writes(self):
         self.locale()

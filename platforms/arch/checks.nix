@@ -1,5 +1,5 @@
 # Arch platform checks: adapter manifests and tests, the system-settings
-# interface, the firewall VM test, AI tools and the arch-switch tests.
+# interface, AI tools and the arch-switch tests.
 {
   pkgs,
   inputs,
@@ -58,9 +58,6 @@ in
         PY
         touch "$out"
       '';
-  system-firewall-integration = import ./system/tests/firewall-vm.nix {
-    inherit pkgs adapterPython inputs;
-  };
   system-settings-interface =
     assert import ./system/tests/interface.nix {
       inherit pkgs inputs;

@@ -5,7 +5,12 @@
   hostName,
   revision,
 }:
-{ lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   # Native packages come from nixpkgs too; Arch-only packages have none.
   nativePackages = lib.filter (entry: entry.install && entry.source == "native" && !entry.archOnly) (
@@ -26,6 +31,14 @@ in
     (import ./settings.nix { inherit checked hostName; })
   ]
   ++ checked.nixos.modules;
+  # Nacre's own nftables table is the firewall, as on Arch.
+  networking.firewall.enable = false;
+  assertions = [
+    {
+      assertion = !config.networking.nftables.enable;
+      message = "networking.nftables.enable flushes the Nacre firewall table; set the Nacre networking.firewall options instead";
+    }
+  ];
   nixpkgs.hostPlatform = checked.nixpkgs.hostPlatform;
   # claude-code is unfree; the homes allow unfree packages too.
   nixpkgs.config.allowUnfree = true;

@@ -12,6 +12,7 @@
   };
   bluetooth.module = ./bluetooth/module.nix;
   desktop.module = ./desktop/module.nix;
+  firewall.module = ./firewall/module.nix;
   fcitx5.home = [ { always = ./fcitx5/home.nix; } ];
   gitlab-runner.module = ./gitlab-runner/module.nix;
   graphical-session = {

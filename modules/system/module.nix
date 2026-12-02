@@ -9,7 +9,6 @@ let
     hotspot
     locale
     power
-    firewall
     ;
   hotspotAddressValid =
     let
@@ -36,7 +35,8 @@ in
   config = {
     system.settings = {
       hostname.enable = config.networking.hostname.enable;
-      firewall = setting config.networking.firewall;
+      # The system adapter refuses nftables.service while the firewall runs.
+      firewall = config.networking.firewall.enable;
       hotspot =
         if config.networking.networkmanager.enable then setting config.networking.hotspot else null;
       locale = setting config.i18n;
@@ -79,16 +79,6 @@ in
           assertion = power.powerKey != null || power.lidSwitch != null;
           message = "power must select an event";
         }
-      ]
-      ++ lib.optionals (firewall != null) [
-        {
-          assertion = lib.all (r: r.toPort == null || r.toPort >= r.fromPort) firewall.rules;
-          message = "invalid firewall port range";
-        }
-        {
-          assertion = lib.unique firewall.rules == firewall.rules;
-          message = "duplicate firewall rules";
-        }
       ];
 
     # Package inventory of logical names. modules/packages/catalog.nix maps them
@@ -129,10 +119,6 @@ in
           "vulkan-tools"
           "yt-dlp"
         ];
-      };
-      firewall = {
-        enable = config.networking.firewall.enable;
-        required = [ "ufw" ];
       };
       locale = {
         enable = config.i18n.enable;

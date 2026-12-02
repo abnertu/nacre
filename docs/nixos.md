@@ -57,4 +57,4 @@ These options fail evaluation on NixOS:
 - `packages.<name>.hold` and `manage = false`.
 - `arch.extensions` and a role other than `minimal`.
 
-The firewall is not yet part of the NixOS platform, so the NixOS default firewall applies.
+The NixOS firewall is off. Nacre loads its own nftables table, as on Arch. `networking.nftables.enable` in `nixosModules` fails evaluation. See [Firewall](firewall.md).

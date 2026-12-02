@@ -1,5 +1,4 @@
 # The managed native settings. An unmanaged setting keeps the NixOS default.
-# The firewall comes from .blueprints/nftables-firewall.md.
 { checked, hostName }:
 { lib, ... }:
 let

@@ -1,6 +1,14 @@
 # The second generation: it drops each item of the first and adds new ones.
 {
   packages.tree = { };
+  # A rule change and quiet logging: the firewall reloads its table.
+  networking.firewall.logging = "off";
+  networking.firewall.rules = [
+    {
+      protocol = "tcp";
+      fromPort = 8082;
+    }
+  ];
   systemd.services.fixture-second = {
     description = "Fixture service of the second generation";
     serviceConfig = {

@@ -228,5 +228,4 @@ distroOnly [
   pacman-contrib.nix = false;
   realtime-privileges.nix = false;
   rtirq.nix = false;
-  ufw.nix = false;
 }

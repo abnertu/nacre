@@ -24,8 +24,6 @@ KINDS = (
     "console",
     "timezone",
     "hostname",
-    "firewall",
-    "ufw",
     "hotspot",
 )
 
@@ -53,8 +51,20 @@ def load_receipt(files: Files) -> Receipt:
             f"receipt {RECEIPT} is corrupt; inspect it, then restore it or remove it"
         ) from None
     data = cast("dict[str, object]", value) if isinstance(value, dict) else {}
-    if data.get("version") != VERSION or not isinstance(data.get("records"), dict):
+    records = data.get("records")
+    if data.get("version") != VERSION or not isinstance(records, dict):
         raise Conflict(f"receipt {RECEIPT} has an unknown format")
+    for key, record in cast("dict[str, object]", records).items():
+        kind = (
+            cast("dict[str, object]", record).get("kind")
+            if isinstance(record, dict)
+            else None
+        )
+        if kind not in KINDS or key.partition(":")[0] != kind:
+            raise Conflict(
+                f"receipt {RECEIPT} has a record {key} that this version does not know; "
+                "purge with the Nacre version that wrote it first"
+            )
     return cast(Receipt, data)
 
 

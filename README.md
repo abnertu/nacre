@@ -36,6 +36,7 @@ bash <(curl -fsSL https://github.com/abnertu/nacre/releases/latest/download/inst
 | [Configuration](docs/configuration.md) | The machine flake, roles, features, users and homes |
 | [Native files](docs/native-files.md) | Files under `/etc`, system units and machine extensions |
 | [System settings](docs/system-settings.md) | Native settings, kernel settings, GRUB, PowerPanel and the hotspot |
+| [Firewall](docs/firewall.md) | The nftables firewall, its rules, logging and troubleshooting |
 | [Packages](docs/packages.md) | Add, withdraw and hold packages, and change their source |
 | [Desktop](docs/desktop.md) | Session, themes, application settings, Noctalia and Hyprland sources |
 | [Local AI](docs/ai.md) | Prepare models and serve loopback APIs |
