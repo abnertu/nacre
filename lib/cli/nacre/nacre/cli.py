@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .checkhealth import checkhealth
-from .common import Refusal, Usage, config_home, revision, styled
-from .deploy import MODES, deploy, forget
+from .common import Refusal, Usage, config_home, on_nixos, revision, styled
+from .deploy import deploy, forget
 from .generations import list_generations, rollback
 from .install import Installer
 from .machine import Machine, find_flake
@@ -127,6 +127,8 @@ def run(argv: list[str]) -> int:
         raise Usage
     command, args = argv[0], argv[1:]
     if command == "install":
+        if on_nixos():
+            raise Refusal("install is not supported on NixOS")
         machine = Machine(
             flake or config_home() / "nacre", options.verbose, options.overrides
         )
@@ -234,21 +236,36 @@ def upgrade_command(machine: Machine, args: list[str]) -> int:
     raise Usage
 
 
+def arch_only(
+    name: str, handler: Callable[[Machine, list[str]], int]
+) -> Callable[[Machine, list[str]], int]:
+    """A command that needs Arch state: it refuses on a NixOS machine."""
+
+    def guarded(machine: Machine, args: list[str]) -> int:
+        if on_nixos():
+            raise Refusal(f"{name} is not supported on NixOS")
+        return handler(machine, args)
+
+    return guarded
+
+
 COMMANDS: dict[str, Callable[[Machine, list[str]], int]] = {
-    **{mode: deployment(mode) for mode in MODES if mode != "update"},
+    "plan": deployment("plan"),
+    "switch": deployment("switch"),
+    "purge": arch_only("purge", deployment("purge")),
     "upgrade": upgrade_command,
-    "forget": forget_command,
+    "forget": arch_only("forget", forget_command),
     "check": no_arguments(check),
     "build": no_arguments(build),
     "status": no_arguments(status),
     "checkhealth": no_arguments(checkhealth),
     "packages": no_arguments(packages),
-    "changes": changes_command,
-    "generations": no_arguments(lambda _: list_generations()),
-    "rollback": rollback_command,
-    "ai": ai_command,
-    "hotspot": hotspot_command,
-    "noctalia": noctalia_command,
+    "changes": arch_only("changes", changes_command),
+    "generations": arch_only("generations", no_arguments(lambda _: list_generations())),
+    "rollback": arch_only("rollback", rollback_command),
+    "ai": arch_only("ai", ai_command),
+    "hotspot": arch_only("hotspot", hotspot_command),
+    "noctalia": arch_only("noctalia", noctalia_command),
 }
 
 

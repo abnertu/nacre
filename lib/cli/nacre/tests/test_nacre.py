@@ -1184,6 +1184,150 @@ class NacreTests(unittest.TestCase):
                 self.assertEqual(self.run_nacre(*args).returncode, 2)
         self.assertEqual(self.recorded(), [])
 
+    def nixos_machine(self):
+        """A NixOS checkout: a committed Git flake, a current and a booted system."""
+        git = [
+            "git",
+            "-C",
+            str(self.flake),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+        ]
+        subprocess.run([*git[:3], "init", "-q"], check=True)
+        subprocess.run([*git, "add", "flake.nix"], check=True)
+        subprocess.run([*git, "commit", "-qm", "init"], check=True)
+        head = subprocess.run(
+            [*git[:3], "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+        (self.root / "etc").mkdir(exist_ok=True)
+        (self.root / "etc/NIXOS").write_text("")
+        for system in ("current-system", "booted-system"):
+            (self.root / "run" / system).mkdir(parents=True)
+            (self.root / "run" / system / "kernel").symlink_to(self.root / "kernel-a")
+        bin_dir = self.root / "bin"
+        self.script(bin_dir / "nixos-version", 'echo "${SYSTEM_REVISION:-}"')
+        self.script(
+            bin_dir / "systemctl",
+            'case "$*" in\n'
+            '  "--failed --plain --no-legend") echo "${FAILED:-}" ;;\n'
+            '  "--user --failed --plain --no-legend") ;;\n'
+            "  *) exit 1 ;;\n"
+            "esac",
+        )
+        return head, {"NACRE_ROOT": str(self.root)}
+
+    def test_nixos_refuses_arch_only_commands(self):
+        _, env = self.nixos_machine()
+        for args in (
+            ("purge",),
+            ("forget", "file:x"),
+            ("rollback",),
+            ("generations",),
+            ("changes",),
+            ("ai", "prepare"),
+            ("hotspot", "prepare"),
+            ("noctalia", "capture"),
+        ):
+            with self.subTest(args):
+                result = self.run_nacre(*args, **env)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(f"{args[0]} is not supported on NixOS", result.stderr)
+        self.assertFalse(
+            any(call.startswith(("deploy", "sudo")) for call in self.recorded())
+        )
+
+    def test_install_refuses_on_nixos(self):
+        (self.root / "etc").mkdir()
+        (self.root / "etc/NIXOS").write_text("")
+        result = self.run_nacre("install", "--yes", NACRE_ROOT=str(self.root))
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("install is not supported on NixOS", result.stderr)
+        self.assertEqual(self.recorded(), [])
+
+    def test_nixos_packages_reads_the_current_system(self):
+        _, env = self.nixos_machine()
+        user = pwd.getpwuid(os.getuid()).pw_name
+        rows = [
+            {
+                "name": "curl",
+                "source": "native",
+                "native": "curl",
+                "manager": "nixos",
+                "owner": "base",
+                "kind": "required",
+                "hold": False,
+                "homes": [],
+            },
+            {
+                "name": "qemu-desktop",
+                "source": "native",
+                "native": "qemu",
+                "manager": "nixos",
+                "owner": "kvm",
+                "kind": "required",
+                "hold": False,
+                "homes": [],
+            },
+            {
+                "name": "bat",
+                "source": "nix",
+                "native": None,
+                "manager": "nix",
+                "owner": "profile-base",
+                "kind": "default",
+                "hold": False,
+                "homes": [user],
+            },
+        ]
+        (self.root / "manifest.json").write_text(json.dumps(rows))
+        (self.root / "run/current-system/nacre-packages.json").write_text('["curl"]')
+        result = self.run_nacre(
+            "packages", FAKE_EVAL=str(self.root / "manifest.json"), **env
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        table = {
+            line.split()[0]: line.split()
+            for line in result.stdout.split("\n\n")[0].splitlines()[1:]
+        }
+        self.assertEqual(table["curl"][3:], ["NixOS", "base", "required", "installed"])
+        self.assertEqual(table["qemu-desktop"][-1], "pending")
+        self.assertEqual(table["bat"][-1], "pending")
+        self.assertNotIn("Unmanaged", result.stdout)
+        self.assertNotIn("Duplicates", result.stdout)
+
+    def test_nixos_checkhealth_reports_nixos_findings(self):
+        head, env = self.nixos_machine()
+        (self.flake / "untracked.txt").write_text("")
+        result = self.run_nacre("checkhealth", SYSTEM_REVISION=head, **env)
+        self.assertEqual(result.returncode, 0, result.stdout)
+        labels = [line.split()[1] for line in result.stdout.splitlines()]
+        self.assertEqual(labels, ["switch", "kernel", "failed", "started", "leftover"])
+
+        (self.root / "run/booted-system/kernel").unlink()
+        (self.root / "run/booted-system/kernel").symlink_to(self.root / "kernel-b")
+        (self.flake / "flake.nix").write_text("{ }")
+        result = self.run_nacre(
+            "checkhealth",
+            SYSTEM_REVISION="0" * 40,
+            FAILED="broken.service loaded failed failed Broken",
+            **env,
+        )
+        self.assertEqual(result.returncode, 1)
+        warnings = {
+            line.split()[1]: line
+            for line in result.stdout.splitlines()
+            if line.startswith("warn")
+        }
+        self.assertEqual(sorted(warnings), ["failed", "kernel", "switch"])
+        self.assertIn("0" * 40, warnings["switch"])
+        self.assertIn("uncommitted", warnings["switch"])
+        self.assertIn("reboot", warnings["kernel"])
+
+        unrecorded = self.run_nacre("checkhealth", **env)
+        self.assertIn("pass self to nacre.lib.mkFlake", unrecorded.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

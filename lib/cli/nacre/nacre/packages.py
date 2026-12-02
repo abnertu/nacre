@@ -10,11 +10,17 @@ import subprocess
 from dataclasses import dataclass
 from typing import TypedDict, cast
 
-from .common import Refusal, query, styled
+from .common import ROOT, Refusal, on_nixos, query, styled
 from .generations import profile
 from .machine import Machine
 
-MANAGERS = {"pacman": "pacman", "aur": "AUR", "lizardbyte": "LizardByte", "nix": "Nix"}
+MANAGERS = {
+    "pacman": "pacman",
+    "aur": "AUR",
+    "lizardbyte": "LizardByte",
+    "nix": "Nix",
+    "nixos": "NixOS",
+}
 COLUMNS = ("NAME", "SOURCE", "NATIVE", "MANAGER", "OWNER", "KIND", "STATE")
 
 
@@ -95,24 +101,37 @@ def home_names() -> set[str] | None:
     return set(cast(list[str], names)) if isinstance(names, list) else None
 
 
+def system_names() -> set[str]:
+    """The logical names of the current NixOS system's packages."""
+    try:
+        text = (ROOT / "run/current-system/nacre-packages.json").read_text()
+    except OSError:
+        return set()
+    names: object = json.loads(text)
+    return set(cast(list[str], names)) if isinstance(names, list) else set()
+
+
 @dataclass
 class State:
-    """What pacman and the active home generation hold."""
+    """What pacman or the current NixOS system, and the active home generation hold."""
 
     installed: set[str]
     explicit: set[str]
     foreign: set[str]
     home: set[str] | None
     user: str
+    system: set[str]
 
     @classmethod
     def probe(cls) -> State:
+        nixos = on_nixos()
         return cls(
-            installed=lines("pacman", "-Qq") or set(),
-            explicit=lines("pacman", "-Qqe") or set(),
-            foreign=lines("pacman", "-Qqm") or set(),
+            installed=set() if nixos else lines("pacman", "-Qq") or set(),
+            explicit=set() if nixos else lines("pacman", "-Qqe") or set(),
+            foreign=set() if nixos else lines("pacman", "-Qqm") or set(),
             home=home_names(),
             user=pwd.getpwuid(os.getuid()).pw_name,
+            system=system_names() if nixos else set(),
         )
 
     def in_home(self, row: Row) -> bool:
@@ -120,6 +139,8 @@ class State:
 
     def describe(self, row: Row) -> str:
         """installed or missing; for Nix, in this home, pending or not in this home."""
+        if row["manager"] == "nixos":
+            return "installed" if row["name"] in self.system else "pending"
         if row["manager"] != "nix":
             return "installed" if row["native"] in self.installed else "missing"
         if self.in_home(row):
@@ -189,6 +210,9 @@ def packages(machine: Machine) -> int:
     header, *body = table(records)
     print(styled(header, "1;36"))
     print("\n".join(body))
+    # Unmanaged and duplicate packages compare pacman state, which NixOS lacks.
+    if on_nixos():
+        return 0
     extra = unmanaged(rows, state)
     print("\n" + styled(f"Unmanaged ({len(extra)})", "1;36"))
     for name in extra:

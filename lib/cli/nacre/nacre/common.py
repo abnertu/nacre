@@ -12,6 +12,13 @@ from typing import TextIO
 
 # Tests point this at a temporary root.
 ROOT = Path(os.environ.get("NACRE_ROOT") or "/")
+
+
+def on_nixos() -> bool:
+    """Whether this host runs NixOS."""
+    return (ROOT / "etc/NIXOS").exists()
+
+
 PENDING_DIR = ROOT / "var/lib/nix-config/arch"
 NAME = re.compile(r"[a-z][a-z0-9_-]*")
 

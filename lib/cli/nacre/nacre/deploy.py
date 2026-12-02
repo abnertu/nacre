@@ -10,7 +10,6 @@ from .checkhealth import checkhealth
 from .common import now, revision
 from .machine import Machine, append_record, write_record
 
-MODES = ("plan", "switch", "update", "purge")
 FLAGS = {"plan": ["--plan"], "update": ["--update"], "purge": ["--purge"]}
 
 

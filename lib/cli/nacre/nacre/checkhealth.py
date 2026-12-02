@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from .common import ROOT, config_home, pending_work, query, revision
+from .common import ROOT, config_home, on_nixos, pending_work, query, revision
 from .generations import current_generation, link
 from .machine import Machine, record_path
 from .packages import ManifestError, State, duplicates, load_manifest
@@ -32,16 +32,26 @@ class Finding:
 
 def checkhealth(machine: Machine) -> int:
     """Print one line for each check; return 1 if any found a problem."""
-    checks: list[Callable[[Machine], Finding]] = [
-        check_switch,
-        check_pending,
-        check_kernel,
-        check_failed_units,
-        check_idle_units,
-        check_noctalia,
-        check_backups,
-        check_packages,
-    ]
+    checks: list[Callable[[Machine], Finding]] = (
+        [
+            check_system_revision,
+            check_booted_kernel,
+            check_failed_units,
+            check_idle_units,
+            check_backups,
+        ]
+        if on_nixos()
+        else [
+            check_switch,
+            check_pending,
+            check_kernel,
+            check_failed_units,
+            check_idle_units,
+            check_noctalia,
+            check_backups,
+            check_packages,
+        ]
+    )
     problems = 0
     for check in checks:
         finding = check(machine)
@@ -66,6 +76,53 @@ def check_switch(machine: Machine) -> Finding:
     else:
         problem = None
     return Finding("switch", problem, f"checkout matches the last switch ({current})")
+
+
+def check_system_revision(machine: Machine) -> Finding:
+    """Whether the current NixOS system was built from the checkout's commit."""
+    head = query("git", "-C", str(machine.flake), "rev-parse", "HEAD") or "unknown"
+    # Untracked files do not count, as for Nix's dirtyRev and git describe --dirty.
+    dirty = bool(
+        query(
+            "git",
+            "-C",
+            str(machine.flake),
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+        )
+    )
+    built = query("nixos-version", "--configuration-revision") or ""
+    if not built:
+        problem = (
+            "the current system records no revision; "
+            "pass self to nacre.lib.mkFlake in flake.nix, then run nacre switch"
+        )
+    elif built != head:
+        problem = f"checkout is at {head}, the current system is from {built}; run nacre switch"
+    elif dirty:
+        problem = (
+            "the checkout has uncommitted changes; commit them, then run nacre switch"
+        )
+    else:
+        problem = None
+    if problem and dirty and built != head:
+        problem += "; the checkout also has uncommitted changes"
+    return Finding(
+        "switch", problem, f"the current system is from the checkout ({head})"
+    )
+
+
+def check_booted_kernel(_: Machine) -> Finding:
+    """Whether the booted kernel is the current system's kernel."""
+    current = (ROOT / "run/current-system/kernel").resolve()
+    booted = (ROOT / "run/booted-system/kernel").resolve()
+    problem = (
+        f"booted kernel {booted} differs from the current system's {current}; reboot"
+        if current != booted
+        else None
+    )
+    return Finding("kernel", problem, "the booted kernel is current")
 
 
 def check_pending(_: Machine) -> Finding:
