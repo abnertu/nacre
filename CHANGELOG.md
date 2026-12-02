@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0 (2026-12-02)
+
+### Features
+
+- **cli**: Rename purge to uninstall (breaking)
+
 ## 0.17.0 (2026-12-02)
 
 ### Features
