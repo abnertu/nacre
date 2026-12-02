@@ -79,6 +79,9 @@ jobs:
           python3 scripts/build_install_asset.py "$RUNNER_TEMP/install.sh"
           printf 'sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/install.sh" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
       - name: Verify ISO Provisioning, Boot, and Recovery
+        env:
+          # The guest's flake locking queries the GitHub API; unauthenticated calls hit its rate limit.
+          NACRE_TEST_GITHUB_TOKEN: ${{ github.token }}
         run: |
           iso_test_args=()
           if [[ $GITHUB_REF_TYPE == tag ]]; then

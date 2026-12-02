@@ -27,6 +27,11 @@ USER = "fixture"
 PASSWORD = "nacre-disposable-guest-only"
 GIT_AUTH = "Basic " + base64.b64encode(f"{USER}:{PASSWORD}".encode()).decode()
 RESTORE_CORE_VERSION = "0.0.710"
+# An optional GitHub token for the guest's Nix, so flake locking in CI is not
+# rate limited. QEMU passes it as a fw_cfg file: it never reaches a command
+# line or the serial log.
+TOKEN_ENV = "NACRE_TEST_GITHUB_TOKEN"
+TOKEN_NAME = "opt/nacre/github-token"
 
 
 def call(*args, **kwargs):
@@ -340,6 +345,9 @@ def guest_command(case, code, iso=None):
         "-device",
         "virtio-blk-pci,drive=target,serial=nacre-fixture",
     ]
+    token = case.parent / "github-token"
+    if token.exists():
+        command += ["-fw_cfg", f"name={TOKEN_NAME},file={token}"]
     if iso:
         command += [
             "-cdrom",
@@ -397,6 +405,14 @@ def login(guest, hostname):
     guest.expect("type=session")
     time.sleep(1)
     guest.shell('test "$(id -un)" = fixture && stty -echo && sudo -n -v')
+    # Give the user's Nix the token that QEMU passed, without printing it.
+    raw = f"/sys/firmware/qemu_fw_cfg/by_name/{TOKEN_NAME}/raw"
+    guest.shell(
+        f"sudo modprobe qemu_fw_cfg && if sudo test -r {raw}; then "
+        "install -d ~/.config/nix && "
+        "{ grep -qs '^access-tokens' ~/.config/nix/nix.conf || "
+        f"printf 'access-tokens = github.com=%s\\n' \"$(sudo cat {raw})\" >> ~/.config/nix/nix.conf; }}; fi"
+    )
 
 
 def resume(guest, revision, lock_hash):
@@ -576,6 +592,9 @@ def run(repo, iso, firmware, variables, mode, release_asset):
             raise RuntimeError("The Arch ISO does not match the pinned SHA-256")
     with tempfile.TemporaryDirectory(prefix="nacre-iso-test-") as directory:
         work = Path(directory)
+        if token := os.environ.get(TOKEN_ENV):
+            (work / "github-token").write_text(token)
+            (work / "github-token").chmod(0o600)
         public = work / "release"
         public.mkdir()
         for member, name in (
