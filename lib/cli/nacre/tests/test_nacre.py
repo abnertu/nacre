@@ -240,27 +240,38 @@ class NacreTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any(call.startswith("deploy") for call in self.recorded()))
 
-    def test_rollback_activates_an_earlier_home_generation(self):
-        profiles = self.home / ".local/state/nix/profiles"
-        profiles.mkdir(parents=True)
+    def system_generations(self, profile):
+        """System generations 3, 5 and 7 of `profile`; 7 is current."""
+        profiles = self.root / "nix/var/nix/profiles"
+        profiles.mkdir(parents=True, exist_ok=True)
         for number in (3, 5, 7):
-            generation = self.root / f"generation-{number}"
-            generation.mkdir()
+            generation = self.root / f"system-{number}"
+            (generation / "bin").mkdir(parents=True)
             self.script(
-                generation / "activate",
-                f'echo "activate {number} $*" >> {self.calls}  # --driver-version',
+                generation / "bin/fixture-deployment",
+                f'echo "deployment {number}" >> {self.calls}',
             )
-            (profiles / f"home-manager-{number}-link").symlink_to(generation)
-        (profiles / "home-manager").symlink_to("home-manager-7-link")
-        self.assertEqual(self.run_nacre("rollback").returncode, 0)
-        self.assertEqual(self.recorded(), ["activate 5 --driver-version 0"])
-        self.run_nacre("rollback", "3")
-        self.assertEqual(self.recorded()[-1], "activate 3 --driver-version 0")
-        (profiles / "home-manager").unlink()
-        (profiles / "home-manager").symlink_to("home-manager-3-link")
-        result = self.run_nacre("rollback")
+            (profiles / f"{profile}-{number}-link").symlink_to(generation)
+        (profiles / profile).symlink_to(f"{profile}-7-link")
+        return profiles / profile
+
+    def test_rollback_runs_an_earlier_arch_deployment(self):
+        env = {"NACRE_ROOT": str(self.root)}
+        current = self.system_generations("nix-config-system")
+        listing = self.run_nacre("generations", **env)
+        self.assertEqual(listing.returncode, 0, listing.stderr)
+        self.assertEqual(
+            [line.split()[:2] for line in listing.stdout.splitlines()][-1], ["*", "7"]
+        )
+        self.assertEqual(self.run_nacre("rollback", **env).returncode, 0)
+        self.assertEqual(self.recorded(), ["deployment 5"])
+        self.run_nacre("rollback", "3", **env)
+        self.assertEqual(self.recorded()[-1], "deployment 3")
+        current.unlink()
+        current.symlink_to("nix-config-system-3-link")
+        result = self.run_nacre("rollback", **env)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("no home generation", result.stderr)
+        self.assertIn("no system generation", result.stderr)
 
     def test_changes_lists_package_events_since_the_last_update(self):
         log = self.root / "var/log/pacman.log"
@@ -1218,13 +1229,23 @@ class NacreTests(unittest.TestCase):
         )
         return head, {"NACRE_ROOT": str(self.root)}
 
+    def test_nixos_rollback_sets_the_system_profile_and_switches(self):
+        _, env = self.nixos_machine()
+        profile = self.system_generations("system")
+        self.assertEqual(self.run_nacre("rollback", **env).returncode, 0)
+        target = self.root / "system-5"
+        calls = self.recorded()
+        self.assertEqual(calls[0], f"sudo nix-env -p {profile} --set {target}")
+        self.assertTrue(
+            calls[1].startswith("sudo systemd-run")
+            and calls[1].endswith(f"{target}/bin/switch-to-configuration switch")
+        )
+
     def test_nixos_refuses_arch_only_commands(self):
         _, env = self.nixos_machine()
         for args in (
             ("purge",),
             ("forget", "file:x"),
-            ("rollback",),
-            ("generations",),
             ("changes",),
             ("ai", "prepare"),
             ("hotspot", "prepare"),

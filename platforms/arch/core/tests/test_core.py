@@ -715,8 +715,13 @@ class CoreTests(Harness):
 
     def test_purge_uninstalls_in_order(self):
         self.deploy()
+        profiles = self.root / "nix/var/nix/profiles"
+        profiles.mkdir(parents=True)
+        (profiles / "nix-config-system-1-link").symlink_to(self.root / "boot")
+        (profiles / "nix-config-system").symlink_to("nix-config-system-1-link")
         self.native.calls.clear()
         self.core().purge()
+        self.assertEqual(list(profiles.iterdir()), [])
         calls = self.native.calls
         order = [
             calls.index(("systemctl", "disable", "--now", "libvirtd.socket")),

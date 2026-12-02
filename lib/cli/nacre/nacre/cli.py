@@ -47,8 +47,8 @@ Inspection
   checkhealth              report problems that need attention; changes nothing
   packages                 list declared, unmanaged and duplicate packages; changes nothing
   changes [--since TIME]   package changes since the last update (or TIME)
-  generations              list home generations
-  rollback [GENERATION]    activate an earlier home generation (Arch is not rolled back)
+  generations              list system generations
+  rollback [GENERATION]    switch to an earlier system generation with its home
 
 Source
   check                    run every flake check
@@ -261,8 +261,8 @@ COMMANDS: dict[str, Callable[[Machine, list[str]], int]] = {
     "checkhealth": no_arguments(checkhealth),
     "packages": no_arguments(packages),
     "changes": arch_only("changes", changes_command),
-    "generations": arch_only("generations", no_arguments(lambda _: list_generations())),
-    "rollback": arch_only("rollback", rollback_command),
+    "generations": no_arguments(lambda _: list_generations()),
+    "rollback": rollback_command,
     "ai": arch_only("ai", ai_command),
     "hotspot": arch_only("hotspot", hotspot_command),
     "noctalia": arch_only("noctalia", noctalia_command),

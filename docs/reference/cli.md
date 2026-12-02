@@ -28,8 +28,8 @@ Inspection
   checkhealth              report problems that need attention; changes nothing
   packages                 list declared, unmanaged and duplicate packages; changes nothing
   changes [--since TIME]   package changes since the last update (or TIME)
-  generations              list home generations
-  rollback [GENERATION]    activate an earlier home generation (Arch is not rolled back)
+  generations              list system generations
+  rollback [GENERATION]    switch to an earlier system generation with its home
 
 Source
   check                    run every flake check

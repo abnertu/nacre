@@ -14,6 +14,17 @@ HOME = Path(sys.argv.pop()).read_text()
 DEPLOY = Path(sys.argv.pop()).read_text()
 
 
+def registration(root):
+    """The system profile and a fake sudo that records its registration."""
+    fake = root / "fakebin"
+    fake.mkdir(exist_ok=True)
+    (fake / "sudo").write_text(
+        f'#!{shutil.which("bash")}\necho "sudo $*" >> {root}/calls\n'
+    )
+    (fake / "sudo").chmod(0o755)
+    return f"system_profile={root}/profile\nPATH={fake}:$PATH\n"
+
+
 class DeploymentTests(unittest.TestCase):
     def test_order_and_argument_rejection_before_arch(self):
         for status, args in (
@@ -40,6 +51,7 @@ class DeploymentTests(unittest.TestCase):
                     path.chmod(0o755)
                 script = (
                     f"set -euo pipefail\ndeployment_name=fixture\narch_switch={root}/arch\nhome_switch={root}/home\n"
+                    + registration(root)
                     + DEPLOY
                 )
                 result = subprocess.run(
@@ -53,13 +65,49 @@ class DeploymentTests(unittest.TestCase):
                     else []
                 )
                 self.assertEqual(
-                    calls,
+                    [call.split()[0] for call in calls],
                     []
                     if rejected
                     else ["arch"]
                     if status or args == ["--purge"]
-                    else ["arch", "home"],
+                    else ["arch", "home", "sudo"],
                 )
+
+    def test_switch_registers_a_new_system_generation_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("arch", "home"):
+                (root / name).write_text(f"#!{shutil.which('bash')}\n")
+                (root / name).chmod(0o755)
+            deployment = root / "deployment"
+            (deployment / "bin").mkdir(parents=True)
+            script = (
+                f"set -euo pipefail\ndeployment_name=fixture\narch_switch={root}/arch\nhome_switch={root}/home\n"
+                + registration(root)
+                + DEPLOY
+            )
+            for current in (root, deployment):
+                with self.subTest(current=current):
+                    (root / "calls").unlink(missing_ok=True)
+                    (root / "profile").unlink(missing_ok=True)
+                    (root / "profile").symlink_to(current)
+                    result = subprocess.run(
+                        ["bash", "-c", script, "deploy"],
+                        capture_output=True,
+                        cwd=deployment / "bin",
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    calls = (
+                        (root / "calls").read_text().splitlines()
+                        if (root / "calls").exists()
+                        else []
+                    )
+                    self.assertEqual(
+                        calls,
+                        [f"sudo nix-env --profile {root}/profile --set {deployment}"]
+                        if current == root
+                        else [],
+                    )
 
     def test_forget_runs_only_arch_with_the_record(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -73,6 +121,7 @@ class DeploymentTests(unittest.TestCase):
                 path.chmod(0o755)
             script = (
                 f"set -euo pipefail\ndeployment_name=fixture\narch_switch={root}/arch\nhome_switch={root}/home\n"
+                + registration(root)
                 + DEPLOY
             )
             for args, code in (
@@ -102,6 +151,7 @@ class DeploymentTests(unittest.TestCase):
                 path.chmod(0o755)
             script = (
                 f"set -euo pipefail\ndeployment_name=fixture\narch_switch={root}/arch\nhome_switch={root}/home\n"
+                + registration(root)
                 + DEPLOY
             )
             result = subprocess.run(

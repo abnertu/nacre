@@ -194,6 +194,7 @@ pkgs.testers.runNixOSTest {
 
       with subtest("plan changes nothing"):
           before = machine.succeed("readlink -f /run/current-system")
+          first_system = before.strip()
           system_uid = machine.succeed("id -u fixture-sys").strip()
           plan = machine.succeed("${deploy} --plan 2>&1")
           assert "would" in plan, plan
@@ -203,6 +204,8 @@ pkgs.testers.runNixOSTest {
 
       with subtest("switch activates the second generation"):
           firewall_invocation = machine.succeed("systemctl show -P InvocationID nacre-firewall.service")
+          # The booted test system is not registered; register it as the first generation.
+          machine.succeed("nix-env -p /nix/var/nix/profiles/system --set $(readlink -f /run/current-system)")
           machine.succeed("${deploy}")
           current = machine.succeed("readlink -f /run/current-system").strip()
           assert current != before.strip()
@@ -250,5 +253,16 @@ pkgs.testers.runNixOSTest {
           )
           machine.fail("systemctl is-active nacre-firewall-fallback.service")
           client.succeed("curl -sf --max-time 5 http://${machineIP}:8082/")
+
+      with subtest("rollback switches the whole system to the first generation"):
+          machine.succeed("mkdir -p /tmp/checkout && echo '{}' > /tmp/checkout/flake.nix")
+          nacre = machine.succeed("su - fixture -c 'command -v nacre'").strip()
+          listing = machine.succeed(f"{nacre} --dir /tmp/checkout generations")
+          assert len(listing.splitlines()) == 2, listing
+          machine.succeed(f"{nacre} --dir /tmp/checkout rollback")
+          assert machine.succeed("readlink -f /run/current-system").strip() == first_system
+          machine.succeed("systemctl is-active fixture-hello.service")
+          machine.wait_for_unit("nacre-home-fixture.service")
+          machine.fail("test -e /home/fixture/nacre-generation")
     '';
 }

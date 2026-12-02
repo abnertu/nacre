@@ -303,6 +303,13 @@ if nacre_table || podman exec "$name" systemctl is-active --quiet nacre-firewall
 fi
 ! ufw_active || fail 'UFW came back after the firewall withdrawal'
 
+profile=/nix/var/nix/profiles/nix-config-system
+[[ $(podman exec "$name" readlink -f "$profile") == "$withdrawn" ]] ||
+  fail 'the withdrawal deployment is not the current system generation'
+previous=$(podman exec "$name" readlink "$profile" | sed -E 's/-([0-9]+)-link$/ \1/' | awk '{print $2 - 1}')
+[[ $(podman exec "$name" readlink -f "$profile-$previous-link") == "$deployment" ]] ||
+  fail 'the previous system generation is not the full deployment'
+
 step 'An update withdraws the package that Nacre installed'
 podman exec "$name" pacman -Q tree >/dev/null || fail 'the declared package tree is missing'
 deploy_from "$withdrawn" withdrawn-update.log --update || {
@@ -330,6 +337,9 @@ if nacre_table || podman exec "$name" test -e /etc/systemd/system/nacre-firewall
   fail 'purge kept the Nacre firewall'
 fi
 ! ufw_active || fail 'UFW came back after purge'
+if podman exec "$name" sh -c 'ls /nix/var/nix/profiles/nix-config-system* >/dev/null 2>&1'; then
+  fail 'purge kept the system generations'
+fi
 podman exec "$name" pacman -Q >/dev/null || fail 'pacman is unusable after purge'
 if podman exec "$name" test -e /var/lib/nix-config/arch; then fail 'purge kept pending state'; fi
 if podman exec "$name" grep -q 'BEGIN nix-config' /etc/nix/nix.conf /etc/pacman.conf; then

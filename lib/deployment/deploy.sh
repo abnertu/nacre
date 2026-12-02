@@ -82,4 +82,10 @@ if ((purge_seen || forget_seen)); then
   exit 0
 fi
 printf '\n==> Phase 2/2: Home Manager Activation <==\n\n' >&2
-exec "$home_switch" "${home_switch_args[@]}"
+"$home_switch" "${home_switch_args[@]}"
+# Register this deployment as the newest system generation, unless it is the
+# current one; `nacre rollback` switches back to an earlier one.
+deployment=$(dirname "$(dirname "$(readlink -f "$0")")")
+if [[ $(readlink -f "$system_profile" || true) != "$deployment" ]]; then
+  sudo nix-env --profile "$system_profile" --set "$deployment"
+fi

@@ -64,6 +64,8 @@ STORE = "/nix/store"
 SYSUSERS = "/etc/sysusers.d/60-nix-config.conf"
 # The shell of every system account that Nacre declares.
 NOLOGIN = "/usr/bin/nologin"
+# The profile whose generations are the deployments (lib/deployment/package.nix).
+SYSTEM_PROFILE = "nix-config-system"
 # The shadow expiry day of a system account that withdrawal disabled.
 DISABLED = "1"
 # nobody and nogroup: system IDs above SYS_UID_MAX on every distribution.
@@ -1751,6 +1753,11 @@ class Core(BaseAdapter[CoreRequest]):
         self.withdraw_accounts(set(), set(), purge=True)
         if self.remove(SYSUSERS):
             print(f"removed {SYSUSERS}; system accounts are disabled and stay")
+        # The system generations are Nacre's too; their GC roots go with them.
+        profiles = self.root / "nix/var/nix/profiles"
+        for link in profiles.glob(f"{SYSTEM_PROFILE}*"):
+            if link.is_symlink():
+                link.unlink()
         state = self.files.path(STATE)
         if state.exists():
             shutil.rmtree(state)

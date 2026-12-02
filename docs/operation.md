@@ -45,6 +45,8 @@ To try local Nacre changes, pass `--override-input nacre path:<checkout>` to `pl
 
 `changes` reads package changes from the pacman log since the start of the last update. `--since` takes an ISO date or time.
 `packages` is described in [Inspect packages](packages.md#inspect-packages).
+`generations` lists the system generations. Each switch registers one: the NixOS system profile, or `/nix/var/nix/profiles/nix-config-system` on Arch. A system generation embeds its home generation.
+`rollback [GENERATION]` switches to an earlier system generation with its home, by default the one before the current one. The switch registers it as the newest generation. An Arch rollback refuses packages that its generation declares but the host lacks; run its deployment with `--update` then.
 The next `switch` after a `rollback` activates the current declaration again.
 
 ## Failure boundaries
@@ -83,6 +85,7 @@ A module can skip as `not ready` only before its preparation has ever completed.
 - The repository, the `nix.conf` block and the initramfs block. The boot images are rebuilt.
 - The GRUB kernel argument drop-in. The menu is regenerated from the native defaults.
 - The deployment state under `/var/lib/nix-config/arch`.
+- The system generations under `/nix/var/nix/profiles/nix-config-system`.
 
 Purge keeps these items:
 
