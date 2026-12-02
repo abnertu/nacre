@@ -73,7 +73,7 @@ A module can skip as `not ready` only before its preparation has ever completed.
 
 ## Purge
 
-`nacre purge` uninstalls Nacre. The core and system adapters check every record for drift before any extension hook or retirement runs. Then purge withdraws everything that a deployment would withdraw when all declarations go away:
+`nacre purge` is the exit from Nacre: use it to stop managing the machine with Nacre, or before you adopt a breaking release. For day-to-day changes, set an option to `false` or remove its declaration instead. Purge leaves no system generation to roll back to. The core and system adapters check every record for drift before any extension hook or retirement runs. Then purge withdraws everything that a deployment would withdraw when all declarations go away:
 
 - Policy retired by explicitly opted-in extension adapters.
 - The AI Tailscale route, Caddy site and llama-swap configuration.

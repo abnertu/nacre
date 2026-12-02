@@ -1831,7 +1831,9 @@ class Core(BaseAdapter[CoreRequest]):
         state = self.files.path(STATE)
         if state.exists():
             shutil.rmtree(state)
-        print("Nacre is uninstalled; packages, accounts and user data were preserved.")
+        print(
+            "Nacre is uninstalled; packages from before Nacre, accounts and user data stay."
+        )
 
     def purge_units(self, network: bool) -> None:
         """Disable the authored units of one group; restore its packaged units."""
