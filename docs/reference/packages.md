@@ -84,7 +84,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `loupe` | desktop | default | native | `loupe` | yes |  |
 | `lsd` | profile-base | required | nix | `lsd` |  |  |
 | `mpv` | desktop | default | native | `mpv` | yes |  |
-| `mpv-mpris` | desktop | default | native | `mpv-mpris` (AUR) | yes |  |
+| `mpv-mpris` | desktop | default | native | `mpv-mpris` | yes |  |
 | `mpvpaper` | desktop | default | native | `mpvpaper` (AUR) | yes |  |
 | `mtr` | base | default | native | `mtr` |  |  |
 | `neovim` | neovim | required | nix | `neovim` |  |  |

@@ -88,6 +88,7 @@ distroOnly [
   "inter-font"
   "loupe"
   "mpv"
+  "mpv-mpris"
   "noctalia"
   "noto-fonts"
   "noto-fonts-emoji"
@@ -159,10 +160,6 @@ distroOnly [
   codex.arch.aur = "openai-codex-bin";
   gh.arch = "github-cli";
   git-credential-manager.arch.aur = "git-credential-manager-bin";
-  mpv-mpris = {
-    arch.aur = true;
-    distroOnly = true;
-  };
   mpvpaper = {
     arch.aur = true;
     distroOnly = true;
