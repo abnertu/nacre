@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.15.0 (2026-12-02)
+
+### Features
+
+- **cli**: Support NixOS hosts in packages and checkhealth
+- **nixos**: Run the minimal role on NixOS from the same policy
+- **systemd**: Reload a running unit when its reload triggers change
+- **firewall**: Load one nftables table on Arch and NixOS in place of UFW (breaking)
+
+### Documentation
+
+- **nixos**: Describe the NixOS platform and its differences from Arch
+- **agents**: State the declarative contract that both platforms follow
+- Drop the migration guide until 1.0.0
+
 ## 0.14.0 (2026-12-01)
 
 ### Features
