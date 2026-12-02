@@ -2,7 +2,9 @@
 # A name without an entry maps to itself in pacman and in nixpkgs.
 # - `arch`: a pacman name, `{ aur = <name> | true; }` or `{ lizardbyte = <name>; }`.
 #   `aur = true` selects the AUR package of the logical name.
-# - `nix`: an attribute path in nixpkgs.
+# - `nix`: an attribute path in nixpkgs, or `false` for an Arch-only package
+#   without a NixOS counterpart. NixOS skips such a native package, and
+#   `source = "nix"` fails.
 # - `distroOnly`: distribution-only. Only the distribution installs it, and
 #   `source = "nix"` fails.
 # - `nixOnly`: no distribution package provides it. `source = "native"` fails.
@@ -86,8 +88,6 @@ distroOnly [
   "inter-font"
   "loupe"
   "mpv"
-  "network-manager-applet"
-  "nm-connection-editor"
   "noctalia"
   "noto-fonts"
   "noto-fonts-emoji"
@@ -200,4 +200,33 @@ distroOnly [
     arch.aur = "zen-browser-bin";
     distroOnly = true;
   };
+  # Packages whose nixpkgs name differs from the logical name.
+  bluez-utils.nix = "bluez";
+  ca-certificates.nix = "cacert";
+  edk2-ovmf.nix = "OVMF";
+  libnewt.nix = "newt";
+  network-manager-applet = {
+    nix = "networkmanagerapplet";
+    distroOnly = true;
+  };
+  nm-connection-editor = {
+    nix = "networkmanagerapplet";
+    distroOnly = true;
+  };
+  nvtop.nix = "nvtopPackages.full";
+  procps-ng.nix = "procps";
+  qemu-desktop.nix = "qemu";
+  # Arch-only packages: Arch tooling, Arch package groups, and packages that
+  # NixOS loads through its own options (microcode, Mesa drivers).
+  amd-ucode.nix = false;
+  intel-ucode.nix = false;
+  lib32-vulkan-radeon.nix = false;
+  vulkan-radeon.nix = false;
+  base-devel.nix = false;
+  ca-certificates-utils.nix = false;
+  linux-headers.nix = false;
+  pacman-contrib.nix = false;
+  realtime-privileges.nix = false;
+  rtirq.nix = false;
+  ufw.nix = false;
 }

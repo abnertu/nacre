@@ -68,6 +68,14 @@ let
 in
 {
   config = lib.mkIf (config.deployment.platform == "arch") {
-    assertions = etcAssertions ++ unitAssertions;
+    assertions =
+      etcAssertions
+      ++ unitAssertions
+      ++ [
+        {
+          assertion = config.hardware.initramfs.images != [ ];
+          message = "hardware.initramfs.images must name at least one /boot initramfs image on Arch";
+        }
+      ];
   };
 }

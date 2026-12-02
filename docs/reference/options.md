@@ -155,12 +155,12 @@ Groups that the deployment user joins for features.
 
 Platform that realizes the configuration on the host.
 
-- Type: `value "arch" (singular enum)`
+- Type: `one of "arch", "nixos"`
 - Default: `"arch"`
 
 ### `deployment.username`
 
-Existing administrator account that runs the deployment.
+Administrator account that runs the deployment. On Arch it must exist before deployment.
 
 - Type: `string matching the pattern [a-z][a-z0-9_-]*`
 - Default: none
@@ -293,10 +293,10 @@ Whether to enable managed initramfs module addition.
 
 ### `hardware.initramfs.images`
 
-Expected native /boot initramfs images.
+Expected native /boot initramfs images. Arch needs at least one.
 
-- Type: `non-empty (list of string matching the pattern /boot/[^/]+(/[^/]+)*)`
-- Default: none
+- Type: `list of string matching the pattern /boot/[^/]+(/[^/]+)*`
+- Default: `[ ]`
 
 ### `hardware.initramfs.modules`
 
@@ -2223,7 +2223,7 @@ Home directory of the system account: `/` or a normalized absolute path.
 
 ### `users.users`
 
-Existing human login accounts, keyed by user name.
+Human login accounts, keyed by user name. On Arch they must exist before deployment. NixOS creates them.
 
 - Type: `attribute set of (submodule)`
 - Default: `{ }`
@@ -2279,7 +2279,7 @@ Home Manager overrides merged after the reusable configuration.
 
 ### `users.users.<name>.homeDirectory`
 
-Existing login home: named path segments under /home.
+Login home: named path segments under /home.
 
 - Type: `string matching the pattern /home/[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*`
 - Default: none

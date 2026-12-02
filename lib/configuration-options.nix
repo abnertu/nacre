@@ -42,7 +42,7 @@ let
       };
       homeDirectory = mkOption {
         type = types.strMatching "/home/[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*";
-        description = "Existing login home: named path segments under /home.";
+        description = "Login home: named path segments under /home.";
       };
       stateVersion = mkOption {
         type = types.strMatching "[0-9]{2}\\.[0-9]{2}";
@@ -206,15 +206,26 @@ in
     description = "Platform that Nix builds for, such as `x86_64-linux`.";
   };
 
+  # Each feature with a NixOS module states it here; the NixOS platform imports the list.
+  nixos.modules = mkOption {
+    type = types.listOf types.deferredModule;
+    default = [ ];
+    internal = true;
+    description = "NixOS modules that features contribute to the NixOS platform.";
+  };
+
   deployment = {
     platform = mkOption {
-      type = types.enum [ "arch" ];
+      type = types.enum [
+        "arch"
+        "nixos"
+      ];
       default = "arch";
       description = "Platform that realizes the configuration on the host.";
     };
     username = mkOption {
       type = named;
-      description = "Existing administrator account that runs the deployment.";
+      description = "Administrator account that runs the deployment. On Arch it must exist before deployment.";
     };
     groups = mkOption {
       type = types.listOf named;
@@ -233,8 +244,9 @@ in
         description = "Modules that the host must load early, added to the initramfs.";
       };
       images = mkOption {
-        type = types.nonEmptyListOf (types.strMatching "/boot/[^/]+(/[^/]+)*");
-        description = "Expected native /boot initramfs images.";
+        type = types.listOf (types.strMatching "/boot/[^/]+(/[^/]+)*");
+        default = [ ];
+        description = "Expected native /boot initramfs images. Arch needs at least one.";
       };
     };
   };
@@ -242,7 +254,7 @@ in
   users.users = mkOption {
     type = types.attrsOf user;
     default = { };
-    description = "Existing human login accounts, keyed by user name.";
+    description = "Human login accounts, keyed by user name. On Arch they must exist before deployment. NixOS creates them.";
   };
 
   users.groups = mkOption {

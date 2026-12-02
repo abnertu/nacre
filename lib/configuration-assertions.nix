@@ -80,6 +80,10 @@ let
           message = "${label}.source cannot be nix: only the distribution installs ${name}";
         }
         {
+          assertion = !entry.archOnly || entry.source != "nix";
+          message = "${label}.source cannot be nix: ${name} is Arch-only and nixpkgs has no counterpart";
+        }
+        {
           assertion = !entry.nixOnly || entry.source != "native";
           message = "${label}.source cannot be native: no distribution package provides ${name}";
         }
@@ -90,19 +94,32 @@ let
       ]
     ) resolvedPackages
     # tryEval turns a nixpkgs throw alias into a failed rule.
-    ++ map (entry: {
-      assertion =
-        let
-          path = lib.splitString "." entry.nix;
-          found = builtins.tryEval (
-            lib.hasAttrByPath path pkgs && lib.isDerivation (lib.getAttrFromPath path pkgs)
-          );
-        in
-        found.success && found.value;
-      message = "packages.${entry.name}.nix: nixpkgs has no package ${entry.nix}${
-        lib.optionalString (entry.owners != [ ]) ", which ${lib.concatStringsSep ", " entry.owners} offers"
-      }";
-    }) (lib.filter (entry: entry.install && entry.source == "nix") resolvedPackages)
+    ++
+      map
+        (entry: {
+          assertion =
+            let
+              path = lib.splitString "." entry.nix;
+              found = builtins.tryEval (
+                lib.hasAttrByPath path pkgs && lib.isDerivation (lib.getAttrFromPath path pkgs)
+              );
+            in
+            found.success && found.value;
+          message = "packages.${entry.name}.nix: nixpkgs has no package ${entry.nix}${
+            lib.optionalString (entry.owners != [ ]) ", which ${lib.concatStringsSep ", " entry.owners} offers"
+          }";
+        })
+        (
+          lib.filter (
+            entry:
+            entry.install
+            && (
+              entry.source == "nix"
+              # NixOS installs native packages from nixpkgs too.
+              || (config.deployment.platform == "nixos" && entry.source == "native" && !entry.archOnly)
+            )
+          ) resolvedPackages
+        )
     ++ lib.mapAttrsToList (archName: entries: {
       assertion = builtins.length entries == 1;
       message = "packages ${

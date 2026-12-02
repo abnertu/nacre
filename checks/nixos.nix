@@ -1,0 +1,86 @@
+# NixOS policy messages: each configuration that the NixOS platform does not
+# support fails evaluation with a message that names the option and NixOS.
+{
+  lib,
+  pkgs,
+  inputs,
+}:
+let
+  failed =
+    extra:
+    map (check: check.message) (
+      lib.filter (check: !check.assertion)
+        (import ../lib/eval-configuration.nix {
+          inherit lib inputs;
+          modules = [ ./fixtures/nixos/configuration.nix ] ++ extra;
+        }).config.assertions
+    );
+  # Each case: a module and a fragment of the message it must produce.
+  cases = {
+    role = {
+      module = {
+        role = lib.mkForce "workstation";
+      };
+      expect = "role = \"workstation\" is not supported on NixOS";
+    };
+    extensions = {
+      module.arch.extensions.fixture = {
+        label = "fixture";
+        adapter = ./fixtures/extension/adapter.py;
+      };
+      expect = "arch.extensions is Arch-only and not supported on NixOS";
+    };
+    hold = {
+      module.packages.curl.hold = true;
+      expect = "packages.curl.hold and manage = false are not supported on NixOS";
+    };
+    reservedEtc = {
+      module.environment.etc.hostname.text = "other\n";
+      expect = "environment.etc.\"hostname\" names a path that NixOS writes";
+    };
+  };
+  # Each unsupported feature, switched on.
+  unsupported = {
+    "desktop.enable".desktop.enable = true;
+    "programs.ai.llama.enable".programs.ai.llama.enable = true;
+    "programs.ai.claudeDesktop.enable".programs.ai.claudeDesktop.enable = true;
+    "services.gitlabRunner.enable".services.gitlabRunner = {
+      enable = true;
+      configFiles = [ ./fixtures/runner-public/instances/frontend.toml ];
+    };
+    "programs.sunshine.enable".programs.sunshine.enable = true;
+    "networking.hotspot.enable".networking.hotspot = {
+      enable = true;
+      connection = "fixture-ap";
+      ssid = "Fixture";
+      interface = "wifi0";
+      uplink = "eth0";
+      channel = 36;
+      address = "192.0.2.1/24";
+    };
+    "services.powerpanel.enable".services.powerpanel.enable = true;
+    "hardware.openrazer.enable".hardware.openrazer.enable = true;
+    "boot.grub.kernelParams".boot.grub.kernelParams = [ "quiet" ];
+    "security.fileCapabilities".security.fileCapabilities = [
+      {
+        package = "iputils";
+        path = "/usr/bin/ping";
+        capability = "cap_net_raw+ep";
+      }
+    ];
+    "systemd.user.enabledUnits".systemd.user.enabledUnits = [ "example.service" ];
+  };
+  allCases =
+    cases
+    // lib.mapAttrs (option: module: {
+      inherit module;
+      expect = "${option} is not supported on NixOS";
+    }) unsupported;
+  results = lib.mapAttrs (
+    _: case: lib.any (message: lib.hasInfix case.expect message) (failed [ case.module ])
+  ) allCases;
+  missing = builtins.attrNames (lib.filterAttrs (_: ok: !ok) results);
+in
+assert lib.assertMsg (failed [ ] == [ ]) "the NixOS fixture fails: ${toString (failed [ ])}";
+assert lib.assertMsg (missing == [ ]) "missing NixOS messages: ${toString missing}";
+pkgs.runCommand "nixos-policy" { } "touch $out"

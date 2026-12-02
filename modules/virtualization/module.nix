@@ -27,7 +27,15 @@ in
     };
   };
   config.deployment.groups = lib.optional kvm "kvm";
-  config.systemd.units."libvirtd.socket" = lib.mkIf gui { package = "libvirt"; };
+  config.systemd.units."libvirtd.socket" = lib.mkIf (gui && config.deployment.platform == "arch") {
+    package = "libvirt";
+  };
+  config.nixos.modules =
+    lib.optional gui {
+      virtualisation.libvirtd.enable = true;
+      programs.virt-manager.enable = true;
+    }
+    ++ lib.optional (cfg.enable && cfg.podman.enable) { virtualisation.podman.enable = true; };
   # Container and guest networking: bridges, veth pairs and forwarding.
   config.boot = lib.mkIf cfg.enable {
     kernelModules = lib.mkDefault [

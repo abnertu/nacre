@@ -38,7 +38,10 @@ let
       throw "unknown profile: ${name}"
   ) profiles;
 in
-assert lib.assertMsg (platform == "arch") "unsupported platform: ${platform}";
+assert lib.assertMsg (builtins.elem platform [
+  "arch"
+  "nixos"
+]) "unsupported platform: ${platform}";
 inputs.home-manager.lib.homeManagerConfiguration {
   inherit pkgs;
 

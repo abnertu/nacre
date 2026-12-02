@@ -46,4 +46,15 @@ in
       defaults = [ "amdgpu_top" ];
     };
   };
+  # NixOS loads microcode and the Mesa drivers through its own options.
+  config.nixos.modules = [
+    {
+      hardware.cpu.amd.updateMicrocode = lib.mkIf (microcode == "amd") true;
+      hardware.cpu.intel.updateMicrocode = lib.mkIf (microcode == "intel") true;
+      hardware.graphics = lib.mkIf (config.hardware.graphics == "amd") {
+        enable = true;
+        enable32Bit = true;
+      };
+    }
+  ];
 }

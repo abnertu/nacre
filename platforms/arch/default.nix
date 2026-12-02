@@ -6,6 +6,7 @@
   inputs,
   lib,
   configuration,
+  ...
 }:
 let
   inherit (configuration) config checked;

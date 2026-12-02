@@ -35,9 +35,9 @@ let
         description = "The Arch package. Null means the pacman package of the logical name.";
       };
       nix = mkOption {
-        type = types.nullOr types.str;
+        type = types.nullOr (types.either types.str (types.enum [ false ]));
         default = null;
-        description = "The nixpkgs attribute path. Null means the logical name.";
+        description = "The nixpkgs attribute path. Null means the logical name. False marks an Arch-only package.";
       };
       distroOnly = mkOption {
         type = types.bool;
@@ -178,7 +178,8 @@ let
       install = entry == null || (entry.enable && entry.manage);
       hold = entry != null && entry.hold;
       arch = resolveArch name (platform "arch");
-      nix = if platform "nix" != null then platform "nix" else name;
+      nix = if lib.isString (platform "nix") then platform "nix" else name;
+      archOnly = platform "nix" == false;
       distroOnly = known.distroOnly or false;
       nixOnly = known.nixOnly or false;
       # The profiles whose homes receive a Nix package; null means every home.

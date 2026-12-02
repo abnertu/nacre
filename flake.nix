@@ -119,6 +119,14 @@
           )
         } "$out/reference/packages.md"
       '';
+      # The NixOS fixture machine, built through the same entry point.
+      nixosMachine = mkFlake {
+        modules = [
+          ./checks/fixtures/nixos/configuration.nix
+          ./checks/fixtures/nixos/generation-1.nix
+        ];
+        nixosModules = [ ./checks/fixtures/nixos/hardware.nix ];
+      };
       extensionPurge = mkFlake {
         modules = [
           fixture
@@ -202,6 +210,10 @@
           inherit nixAdapter;
         };
         arch-home = home.activationPackage;
+        nixos-policy = import ./checks/nixos.nix { inherit lib pkgs inputs; };
+        nixos-system = nixosMachine.nixosConfigurations.nixfixture.config.system.build.toplevel;
+        nixos-deployment = nixosMachine.packages.${system}.deployment;
+        nixos-lifecycle = import ./platforms/nixos/tests/lifecycle.nix { inherit inputs pkgs; };
       }
       // (import ./checks {
         inherit lib pkgs;

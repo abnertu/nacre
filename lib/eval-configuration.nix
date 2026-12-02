@@ -18,6 +18,7 @@ let
       ./configuration-assertions.nix
       ../roles
       ../platforms/arch/module.nix
+      ../platforms/nixos/module.nix
       (
         { config, ... }:
         {
@@ -45,9 +46,10 @@ let
       role
       deployment
       virtualization
-      arch
       resolvedPackages
       ;
+    # The derived Arch values exist only on Arch.
+    arch = if cfg.deployment.platform == "arch" then cfg.arch else null;
     inherit (cfg.networking.hostname) name;
     inherit (cfg.hardware) graphics openrazer initramfs;
     inherit (cfg.boot) kernelModules;

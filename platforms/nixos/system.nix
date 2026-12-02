@@ -1,0 +1,43 @@
+# The NixOS module that realizes the checked Nacre configuration.
+{
+  checked,
+  homeConfigurations,
+  hostName,
+  revision,
+}:
+{ lib, pkgs, ... }:
+let
+  # Native packages come from nixpkgs too; Arch-only packages have none.
+  nativePackages = lib.filter (entry: entry.install && entry.source == "native" && !entry.archOnly) (
+    builtins.attrValues checked.resolvedPackages
+  );
+in
+{
+  imports = [
+    (import ./homes.nix {
+      # As on Arch, the deployment activates the deployment user's home only.
+      homeConfigurations = lib.filterAttrs (
+        name: _: name == "${checked.deployment.username}@${hostName}"
+      ) homeConfigurations;
+      inherit hostName;
+    })
+    (import ./accounts.nix { inherit checked; })
+    (import ./native.nix { inherit checked; })
+    (import ./settings.nix { inherit checked hostName; })
+  ]
+  ++ checked.nixos.modules;
+  nixpkgs.hostPlatform = checked.nixpkgs.hostPlatform;
+  # claude-code is unfree; the homes allow unfree packages too.
+  nixpkgs.config.allowUnfree = true;
+  system.configurationRevision = lib.mkIf (revision != null) revision;
+  environment.systemPackages = map (
+    entry: lib.getAttrFromPath (lib.splitString "." entry.nix) pkgs
+  ) nativePackages;
+  # The logical names of the system packages, as each home records its own,
+  # so `nacre packages` compares names, never store paths.
+  system.systemBuilderCommands = ''
+    cp ${
+      builtins.toFile "nacre-packages.json" (builtins.toJSON (map (entry: entry.name) nativePackages))
+    } "$out/nacre-packages.json"
+  '';
+}
