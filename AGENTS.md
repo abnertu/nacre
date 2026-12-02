@@ -116,6 +116,8 @@ Assign one owner to each resource. Feature modules state requirements through pl
 One configuration gives the same effect on Arch and NixOS. These rules apply on both platforms:
 
 - Each deployment makes every resource that Nacre manages match the declaration, including removals.
+- Packages converge only in `nacre upgrade system`. A routine switch stops while a declared package is missing. `nacre plan` lists pending removals.
+- An optional module whose preparation never completed skips as `not ready`.
 - A withdrawn resource returns to its state before Nacre.
 - `nacre plan` lists each change before it happens.
 - A withdrawal that would destroy something beyond recovery disables the resource or leaves management instead.
@@ -125,31 +127,27 @@ One configuration gives the same effect on Arch and NixOS. These rules apply on 
 - The deployment artifact embeds the exact Home Manager activation package.
 - Complete Arch convergence before activating the embedded home generation. Never evaluate a home again at runtime.
 - The two stages share no rollback transaction.
-- Stop immediately on core failures.
-- An optional module can skip as `not ready` only if its required preparation never completed.
-- Treat each of these conditions as an error:
+- Stop immediately on each of these core errors:
   - Invalid receipts.
   - Checksum drift.
   - Ownership conflicts.
   - Missing declared core hardware.
   - Command failures.
   - Runtime drift, including a readiness change after preflight.
-- Only `--update` does pacman and AUR convergence. `--purge` also removes the packages that Nacre installed.
-- Preserve kernel gates, locks and pending markers. Record the intent before a mutation, and clear it after success.
+- Preserve kernel gates, locks and pending markers.
 - Leave unchanged files and healthy services untouched.
 - Failure diagnostics keep stdout, stderr and partial timeout output, with secrets redacted.
 - `--verbose` reaches Nix, Home Manager and privileged adapters.
 - A withdrawn `environment.etc` entry removes the file that Nacre created, or restores the adopted original.
 - A withdrawn authored unit stops, is disabled and goes away. A withdrawn packaged unit returns to its enabled and active state before Nacre.
-- A withdrawn system setting returns to its value before Nacre.
-- A removed extension runs its recorded purge phase when it opted in with `purge = true`.
-- Withdrawn group memberships, file capabilities, sysctl keys, kernel modules, the repository and the AI services return to their state before Nacre. `wheel` stays.
+- A removed extension runs its recorded purge phase when it opted in with `purge = true`. An extension without a purge phase only leaves management, because Nacre cannot revert machine code.
+- Withdrawn group memberships, file capabilities, sysctl keys, kernel modules, the repository and the AI services return to their state before Nacre. `wheel` stays, because removing it can lock the operator out of sudo.
 - A withdrawn service account is disabled and stays, so its UID is never reused. Withdrawn system groups stay. Nacre drops their records and their sysusers lines.
 - `--update` removes a withdrawn package that Nacre installed. A package that existed before Nacre stays. A package that another package needs stays as a dependency.
-- Save each receipt record before its native change, so a crash in between leaves a record that withdrawal can revert.
-- A withdrawn file that changed since Nacre wrote it stops the deployment.
+- Record the intent and each receipt record before its native change, and clear the intent after success. A crash in between then leaves a record that withdrawal can revert.
+- A withdrawn file that changed since Nacre wrote it stops the deployment, so an operator edit is never lost. `nacre forget` leaves it unmanaged.
 - `--purge` uninstalls Nacre through the withdrawal path and skips Home Manager. It removes the packages that Nacre installed, except the owner of a login shell. It keeps accounts, registrations and mutable data.
-- Deployment does no directory backups or garbage collection. It saves only the original of an adopted file, to restore it on withdrawal.
+- Deployment does no directory backups or garbage collection. It saves only the originals of adopted files.
 - Adopted originals can hold secrets. Never print, log or copy them outside `/var/lib/nix-config/arch/adopted/`.
 - Keep backward compatibility out of the code. A host of an older version purges with that version first.
 - Verify the prepared AI source selector, build receipt, and each model identity and checksum before services converge.
