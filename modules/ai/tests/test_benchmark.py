@@ -38,6 +38,10 @@ class BenchmarkTests(unittest.TestCase):
         self.total_file.write_text(str(8 * 1024 * 1024 * 1024))
         self.used_file.write_text("0")
         self.output = self.root / "result.json"
+        # The host reserve reads this file, never the host's memory, which
+        # parallel builds and VM tests use up.
+        self.meminfo = self.root / "meminfo"
+        self.meminfo.write_text(f"MemAvailable: {64 * 1024 * 1024} kB\n")
 
     def install_binary(self, body):
         # put() replaces a cgroup file atomically: the benchmark polls these
@@ -80,6 +84,8 @@ class BenchmarkTests(unittest.TestCase):
                 "2",
                 "--gpu-layers",
                 "0",
+                "--meminfo-path",
+                str(self.meminfo),
                 *extra,
             ]
         )
@@ -330,9 +336,8 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_host_reserve_failure_prevents_launch(self):
         self.install_binary("print('[{\"avg_ts\":5}]')\n")
-        meminfo = self.root / "meminfo"
-        meminfo.write_text("MemAvailable: 1 kB\n")
-        self.assertEqual(self.cli("--meminfo-path", str(meminfo)), 1)
+        self.meminfo.write_text("MemAvailable: 1 kB\n")
+        self.assertEqual(self.cli(), 1)
         self.assertIn(
             "host memory reserve breach", json.loads(self.output.read_text())["error"]
         )
