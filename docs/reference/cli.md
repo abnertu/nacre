@@ -18,7 +18,7 @@ Setup
 Deployment
   plan                     show what switch would change; changes nothing
   switch                   converge Arch, then activate the home generation
-  upgrade system           switch, also upgrading declared pacman and AUR packages
+  upgrade system           move arch.snapshot to yesterday, then switch and upgrade packages
   upgrade self [--yes]     pin the newest Nacre on the checkout's channel, plan, then switch
   purge                    remove managed Arch state; skips Home Manager
   forget KIND:NAME         leave one drifted record unmanaged; changes no file

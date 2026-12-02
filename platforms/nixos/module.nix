@@ -36,6 +36,8 @@ let
     "boot.grub.kernelParams" = config.boot.grub.kernelParams != [ ];
     "security.fileCapabilities" = config.security.fileCapabilities != [ ];
     "systemd.user.enabledUnits" = config.systemd.user.enabledUnits != [ ];
+    # flake.lock pins the NixOS packages.
+    "arch.snapshot" = config.arch.snapshot != null;
   };
   # A packaged unit must name a declared package. An Arch-only package uses
   # the unit that NixOS supplies, as a unit without a package does.

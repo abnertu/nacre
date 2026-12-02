@@ -127,12 +127,13 @@ def rollback(requested: str | None) -> int:
             "switch",
         ]
         return subprocess.run(command, check=False).returncode
-    # An Arch generation is a deployment: its one program switches to it.
+    # An Arch generation is a deployment: its one program switches to it, and
+    # --update installs the packages of its locked archive date.
     programs = sorted((path / "bin").iterdir())
     if len(programs) != 1:
         print(f"nacre: system generation {target} has no deployment", file=sys.stderr)
         return 1
-    os.execv(programs[0], [str(programs[0])])
+    os.execv(programs[0], [str(programs[0]), "--update"])
 
 
 def rollback_target(requested: str | None) -> int | None:

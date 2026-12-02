@@ -65,6 +65,16 @@ A trailing slash reserves a directory. environment.etc cannot name them.
 - Type: `list of string`
 - Default: `[ ]`
 
+### `arch.snapshot`
+
+Arch Linux Archive date whose repository packages `nacre upgrade system` installs,
+downgrades included. `nacre upgrade system` moves it to yesterday first.
+Null follows the configured mirrors. AUR and LizardByte packages are never locked.
+
+- Type: `null or string matching the pattern [0-9]{4}-[0-9]{2}-[0-9]{2}`
+- Default: `null`
+- Example: `"2026-12-01"`
+
 ## `boot`
 
 ### `boot.grub.kernelParams`

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import json
 import os
 import pwd
@@ -414,6 +415,10 @@ class Installer:
             "@description@": description,
             "@graphics@": "amd" if hardware.amd_graphics(self.root) else "generic",
             "@username@": v["user"],
+            # Yesterday in UTC: the newest date that the archive has completed.
+            "@snapshot@": (
+                datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(days=1)
+            ).isoformat(),
         }
         for placeholder, value in replacements.items():
             template = template.replace(placeholder, value)

@@ -64,6 +64,8 @@ STORE = "/nix/store"
 SYSUSERS = "/etc/sysusers.d/60-nix-config.conf"
 # The shell of every system account that Nacre declares.
 NOLOGIN = "/usr/bin/nologin"
+# The mirrorlist that a locked Arch Linux Archive date replaces.
+MIRRORLIST = "/etc/pacman.d/mirrorlist"
 # The profile whose generations are the deployments (lib/deployment/package.nix).
 SYSTEM_PROFILE = "nix-config-system"
 # The shadow expiry day of a system account that withdrawal disabled.
@@ -883,6 +885,8 @@ class Core(BaseAdapter[CoreRequest]):
         return True
 
     def repositories(self) -> None:
+        """The package sources, before a transaction: the mirrorlist and the repository."""
+        self.converge_mirrorlist()
         repository = self.desired["repository"]
         if not repository:
             self.withdraw_repository()
@@ -905,6 +909,15 @@ class Core(BaseAdapter[CoreRequest]):
             raise Conflict(
                 f"managed [{repository['name']}] repository did not load as expected"
             )
+
+    def converge_mirrorlist(self) -> None:
+        """Write or withdraw the locked archive mirrorlist before any transaction."""
+        entry = next((e for e in self.desired["etc"] if e["path"] == MIRRORLIST), None)
+        record = self.records.get(file_key(MIRRORLIST.removeprefix("/etc/")))
+        if entry is not None:
+            self.write_entry(entry)
+        elif record is not None:
+            self.withdraw(record)
 
     def systemctl_ok(self, *args: str) -> bool:
         return self.run("systemctl", *args, check=False).returncode == 0

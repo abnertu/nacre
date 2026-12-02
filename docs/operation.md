@@ -17,7 +17,7 @@ The home generation supplies `nacre` and bash and zsh completions. Before the fi
 
 `plan` compares packages, native state, module readiness and the home generation. Its prefixes are `=` unchanged, `~` changed, `+` added and `!` conflict. A conflict fails the plan. System settings show preflight results, not individual changes.
 
-A routine `switch` installs nothing. It exits 3 when packages are missing. Then run `nacre upgrade system`. It fully upgrades pacman and converges AUR. A kernel upgrade can need a reboot. The final `checkhealth` report does not change the exit status of the upgrade.
+A routine `switch` installs nothing. It exits 3 when packages are missing. Then run `nacre upgrade system`. It moves `arch.snapshot` to yesterday, fully upgrades pacman and converges AUR. [Locked package versions](packages.md#locked-package-versions) describes the date. A kernel upgrade can need a reboot. The final `checkhealth` report does not change the exit status of the upgrade.
 
 `build` prints the deployment artifact path, also after a cached build.
 
@@ -46,7 +46,7 @@ To try local Nacre changes, pass `--override-input nacre path:<checkout>` to `pl
 `changes` reads package changes from the pacman log since the start of the last update. `--since` takes an ISO date or time.
 `packages` is described in [Inspect packages](packages.md#inspect-packages).
 `generations` lists the system generations. Each switch registers one: the NixOS system profile, or `/nix/var/nix/profiles/nix-config-system` on Arch. A system generation embeds its home generation.
-`rollback [GENERATION]` switches to an earlier system generation with its home, by default the one before the current one. The switch registers it as the newest generation. An Arch rollback refuses packages that its generation declares but the host lacks; run its deployment with `--update` then.
+`rollback [GENERATION]` switches to an earlier system generation with its home, by default the one before the current one. The switch registers it as the newest generation. An Arch rollback runs its deployment with `--update`, so packages follow its locked archive date.
 The next `switch` after a `rollback` activates the current declaration again.
 
 ## Failure boundaries

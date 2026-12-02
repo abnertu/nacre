@@ -65,6 +65,7 @@ let
             "@graphics@"
             "    # @microcode@\n"
             "@images@"
+            "@snapshot@"
           ]
           [
             "workstation"
@@ -77,6 +78,7 @@ let
             "generic"
             ""
             "/boot/initramfs-linux.img"
+            "2026-12-01"
           ]
           (builtins.readFile ../templates/machine/configuration.nix)
       ))

@@ -59,6 +59,21 @@ A required package is one that a Nacre unit, session, alias or configuration fil
 A machine cannot withdraw a required package, change its source or change its platform names.
 A machine can withdraw a default package or change its source.
 
+## Locked package versions
+
+`arch.snapshot` locks the Arch repository packages to one Arch Linux Archive date. `nacre install` sets it to yesterday:
+
+```nix
+arch.snapshot = "2026-12-01";
+```
+
+- Nacre writes `/etc/pacman.d/mirrorlist` with the archive of that date, before each package transaction. It saves the original and restores it when the option goes away.
+- `nacre upgrade system` moves the date in `configuration.nix` to yesterday, in UTC. Then it upgrades. Commit `configuration.nix` after the update.
+- With a locked date, an update refreshes each database and downgrades a package that is newer than the archive.
+- `nacre rollback` on Arch runs the earlier deployment with `--update`, so the host gets the packages of that deployment's date.
+- The archive has no AUR or LizardByte packages. Their packages follow their sources.
+- Null follows the configured mirrors.
+
 ## Limits
 
 - `nacre upgrade system` removes a withdrawn native package that Nacre installed. `nacre plan` lists the removal first.

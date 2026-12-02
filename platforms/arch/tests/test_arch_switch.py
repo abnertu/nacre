@@ -78,6 +78,7 @@ class ArchSwitchTests(unittest.TestCase):
                 }
             ],
             "userServices": ["openrazer-daemon.service"],
+            "snapshot": None,
         }
         self.write_config()
 
@@ -189,6 +190,26 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertLess(
             aur, self.index(lambda call: call == [*CORE, "withdrawpackages"])
         )
+
+    def test_locked_date_refreshes_fully_and_allows_downgrades(self):
+        for snapshot, flags in ((None, 1), ("2026-12-01", 2)):
+            with self.subTest(snapshot=snapshot):
+                self.config["snapshot"] = snapshot
+                self.write_config()
+                (self.root / "commands.jsonl").unlink(missing_ok=True)
+                self.invoke("--update")
+                refresh = next(
+                    c
+                    for c in self.commands()
+                    if c[:2] == ["pacman", "--sync"] and "--refresh" in c
+                )
+                upgrade = next(
+                    c
+                    for c in self.commands()
+                    if c[0] == "pacman" and "--noconfirm" in c and "--sysupgrade" in c
+                )
+                self.assertEqual(refresh.count("--refresh"), flags)
+                self.assertEqual(upgrade.count("--sysupgrade"), flags)
 
     def test_update_keeps_held_packages_but_installs_missing_ones(self):
         self.config["pacman"] = ["base", "kitty"]

@@ -74,6 +74,8 @@ class Config(TypedDict):
     aur: list[str]
     hold: list[str]
     userServices: list[str]
+    # The locked Arch Linux Archive date, or None to follow the mirrors.
+    snapshot: str | None
 
 
 class Failure(Exception):
@@ -560,7 +562,11 @@ class Switch:
         # upgrade both see the databases the transaction uses.
         self.require_multilib()
         self.require("core", "repositories")
-        self.root_command("pacman", "--sync", "--refresh")
+        # A locked date can move: refresh fully, and allow downgrades to it.
+        locked = self.config["snapshot"] is not None
+        refresh = ["--refresh", "--refresh"] if locked else ["--refresh"]
+        upgrade = ["--sysupgrade", "--sysupgrade"] if locked else ["--sysupgrade"]
+        self.root_command("pacman", "--sync", *refresh)
         self.resolve_inventory()
         # Record each declared package before the transaction installs it.
         self.require("core", "packages")
@@ -568,7 +574,7 @@ class Switch:
         self.root_command(
             "pacman",
             "--sync",
-            "--sysupgrade",
+            *upgrade,
             "--needed",
             "--noconfirm",
             *self.held_upgrade(repository),

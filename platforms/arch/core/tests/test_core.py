@@ -853,6 +853,24 @@ class EtcTests(EtcHarness):
         self.assertFalse(self.original("hosts").exists())
         self.assertNotIn("file:hosts", self.receipt()["records"])
 
+    def test_locked_mirrorlist_changes_before_the_package_transaction(self):
+        name = "pacman.d/mirrorlist"
+        self.existing(name, "Server = https://mirror.example/$repo/os/$arch\n")
+        archive = (
+            "Server = https://archive.archlinux.org/repos/2026/12/01/$repo/os/$arch\n"
+        )
+        self.manifest["etc"] = [entry(name, archive, adopt=True)]
+        core = self.core()
+        core.preflight()
+        core.repositories()
+        self.assertEqual(self.path(name).read_text(), archive)
+        self.deploy()
+        self.manifest["etc"] = []
+        core = self.core()
+        core.preflight()
+        core.repositories()
+        self.assertIn("mirror.example", self.path(name).read_text())
+
     def test_identical_file_is_adopted_without_adopt_and_kept_on_withdrawal(self):
         self.existing("hosts", "same\n")
         self.manifest["etc"] = [entry("hosts", "same\n", adopt=False)]

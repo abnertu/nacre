@@ -105,6 +105,7 @@ in
         hold
         ;
       userServices = config.systemd.user.enabledUnits;
+      inherit (arch) snapshot;
     };
     passAsFile = [ "config" ];
   }

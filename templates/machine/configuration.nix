@@ -4,6 +4,8 @@
 { ... }:
 {
   role = "@role@";
+  # The Arch Linux Archive date of the repository packages; `nacre upgrade system` moves it.
+  arch.snapshot = "@snapshot@";
   # @runner@
   networking.hostname.name = "@hostname@";
   time.timeZone = "@timezone@";

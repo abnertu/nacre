@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .checkhealth import checkhealth
 from .common import Refusal, Usage, config_home, on_nixos, revision, styled
-from .deploy import deploy, forget
+from .deploy import advance_snapshot, deploy, forget
 from .generations import list_generations, rollback
 from .install import Installer
 from .machine import Machine, find_flake
@@ -37,7 +37,7 @@ Setup
 Deployment
   plan                     show what switch would change; changes nothing
   switch                   converge Arch, then activate the home generation
-  upgrade system           switch, also upgrading declared pacman and AUR packages
+  upgrade system           move arch.snapshot to yesterday, then switch and upgrade packages
   upgrade self [--yes]     pin the newest Nacre on the checkout's channel, plan, then switch
   purge                    remove managed Arch state; skips Home Manager
   forget KIND:NAME         leave one drifted record unmanaged; changes no file
@@ -230,6 +230,8 @@ def forget_command(machine: Machine, args: list[str]) -> int:
 def upgrade_command(machine: Machine, args: list[str]) -> int:
     """upgrade system | upgrade self [--yes]."""
     if args == ["system"]:
+        if not on_nixos():
+            advance_snapshot(machine)
         return deploy(machine, "update")
     if args[:1] == ["self"]:
         return upgrade_self(machine, args[1:])

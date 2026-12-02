@@ -69,6 +69,7 @@ let
       }
     ];
     "systemd.user.enabledUnits".systemd.user.enabledUnits = [ "example.service" ];
+    "arch.snapshot".arch.snapshot = "2026-12-01";
   };
   allCases =
     cases

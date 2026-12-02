@@ -240,6 +240,22 @@ class NacreTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertFalse(any(call.startswith("deploy") for call in self.recorded()))
 
+    def test_upgrade_system_moves_the_locked_date_to_yesterday(self):
+        yesterday = (
+            datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(days=1)
+        ).isoformat()
+        configuration = self.flake / "configuration.nix"
+        for before, after in (
+            ("2020-01-01", yesterday),
+            ("2999-01-01", "2999-01-01"),
+        ):
+            with self.subTest(before=before):
+                configuration.write_text(f'{{\n  arch.snapshot = "{before}";\n}}\n')
+                result = self.run_nacre("upgrade", "system", NACRE_ROOT=str(self.root))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn(f'arch.snapshot = "{after}";', configuration.read_text())
+                self.assertIn("deploy --update", self.recorded())
+
     def system_generations(self, profile):
         """System generations 3, 5 and 7 of `profile`; 7 is current."""
         profiles = self.root / "nix/var/nix/profiles"
@@ -249,7 +265,7 @@ class NacreTests(unittest.TestCase):
             (generation / "bin").mkdir(parents=True)
             self.script(
                 generation / "bin/fixture-deployment",
-                f'echo "deployment {number}" >> {self.calls}',
+                f'echo "deployment {number} $*" >> {self.calls}',
             )
             (profiles / f"{profile}-{number}-link").symlink_to(generation)
         (profiles / profile).symlink_to(f"{profile}-7-link")
@@ -264,9 +280,9 @@ class NacreTests(unittest.TestCase):
             [line.split()[:2] for line in listing.stdout.splitlines()][-1], ["*", "7"]
         )
         self.assertEqual(self.run_nacre("rollback", **env).returncode, 0)
-        self.assertEqual(self.recorded(), ["deployment 5"])
+        self.assertEqual(self.recorded(), ["deployment 5 --update"])
         self.run_nacre("rollback", "3", **env)
-        self.assertEqual(self.recorded()[-1], "deployment 3")
+        self.assertEqual(self.recorded()[-1], "deployment 3 --update")
         current.unlink()
         current.symlink_to("nix-config-system-3-link")
         result = self.run_nacre("rollback", **env)

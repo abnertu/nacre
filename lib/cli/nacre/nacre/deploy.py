@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import datetime
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -34,6 +36,30 @@ def deploy(machine: Machine, mode: str) -> int:
         sys.stderr.flush()
         checkhealth(machine)
     return status
+
+
+SNAPSHOT = re.compile(r'^(\s*arch\.snapshot\s*=\s*")(\d{4}-\d{2}-\d{2})(";)', re.M)
+
+
+def advance_snapshot(machine: Machine) -> None:
+    """Move the locked Arch Linux Archive date in configuration.nix to yesterday.
+
+    Yesterday, in UTC, is the newest date that the archive has completed. A
+    configuration without exactly one such line stays as it is.
+    """
+    path = machine.flake / "configuration.nix"
+    text = path.read_text() if path.is_file() else ""
+    found = SNAPSHOT.findall(text)
+    date = (
+        datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(days=1)
+    ).isoformat()
+    if len(found) != 1 or found[0][1] >= date:
+        return
+    path.write_text(SNAPSHOT.sub(rf"\g<1>{date}\g<3>", text))
+    print(
+        f"arch.snapshot {found[0][1]} -> {date} in configuration.nix; commit it after the update",
+        file=sys.stderr,
+    )
 
 
 def forget(machine: Machine, record: str) -> int:

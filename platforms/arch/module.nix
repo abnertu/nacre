@@ -95,6 +95,16 @@ in
   imports = [ ./assertions.nix ];
 
   options.arch = {
+    snapshot = mkOption {
+      type = types.nullOr (types.strMatching "[0-9]{4}-[0-9]{2}-[0-9]{2}");
+      default = null;
+      example = "2026-12-01";
+      description = ''
+        Arch Linux Archive date whose repository packages `nacre upgrade system` installs,
+        downgrades included. `nacre upgrade system` moves it to yesterday first.
+        Null follows the configured mirrors. AUR and LizardByte packages are never locked.
+      '';
+    };
     pacman = mkOption {
       type = types.listOf types.str;
       internal = true;
@@ -218,6 +228,15 @@ in
   # Applies only to Arch machines; other platforms realize the same options.
   config = lib.mkIf (config.deployment.platform == "arch") {
     environment.etc = {
+      # The archive of the locked date serves every official repository.
+      "pacman.d/mirrorlist" = lib.mkIf (config.arch.snapshot != null) {
+        text =
+          let
+            date = lib.replaceStrings [ "-" ] [ "/" ] config.arch.snapshot;
+          in
+          "Server = https://archive.archlinux.org/repos/${date}/$repo/os/$arch\n";
+        adopt = baseline true;
+      };
       # Derived from typed options at normal priority: change those options instead.
       "modules-load.d/nix-config-podman.conf" = {
         text = lib.concatMapStrings (module: "${module}\n") config.boot.kernelModules;
