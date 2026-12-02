@@ -107,7 +107,7 @@ Assign one owner to each resource. Feature modules state requirements through pl
 - Keep secrets, runtime receipts, registration tokens and mutable data outside derivations.
 - Host state keeps the `nix-config` namespace, so existing machines need no migration. The namespace covers `/var/lib/nix-config`, `60-nix-config.conf` drop-ins, `# BEGIN nix-config` blocks and receipts.
 - New persistent identifiers use the `nix-config` namespace too. `nacre` names only the project, its command and state without history.
-- Human accounts exist before deployment.
+- On Arch, human accounts exist before deployment. On NixOS, the platform declares them.
 - Modules and machines own service accounts through `users.systemUsers` and `users.groups`. Service accounts get no home composition.
 - Keep the Home Manager `stateVersion` fixed through routine updates.
 

@@ -29,7 +29,7 @@ Each entry has these fields:
 | `source` | `native` selects the distribution. `nix` selects Home Manager. |
 | `hold` | `nacre upgrade system` keeps the installed native package at its version, as pacman's `--ignore` does. |
 | `arch` | A pacman name, or `{ aur = <name>; }`. `aur = true` selects the AUR package of the logical name. |
-| `nix` | An attribute path in nixpkgs. |
+| `nix` | An attribute path in nixpkgs. On NixOS, a native package comes from this path too. |
 
 A machine `arch` or `nix` field replaces the catalog mapping completely.
 
@@ -38,6 +38,7 @@ A machine `arch` or `nix` field replaces the catalog mapping completely.
 A `native` package comes from the distribution.
 On Arch, pacman installs repository and LizardByte packages.
 yay installs AUR packages.
+On NixOS, the system installs the package from its nixpkgs path.
 
 A `nix` package comes from nixpkgs through Home Manager.
 A feature entry reaches every home, unless its inventory names a profile.
@@ -49,6 +50,7 @@ Some packages accept only one source:
 
 - A distribution-only (`distroOnly`) package accepts only `native`. GUI applications, fonts, themes and desktop components are distribution-only.
 - A Nix-only package accepts only `nix`. No distribution package provides it, as with `nix-output-monitor`.
+- An Arch-only package has `nix = false` in the catalog and accepts only `native`. NixOS skips it, as with `pacman-contrib`.
 
 ## Required and default packages
 
@@ -83,16 +85,16 @@ Run `nacre packages` to list each declared package. It changes nothing.
 | Column | Value |
 | --- | --- |
 | `SOURCE` | `native` or `nix` |
-| `NATIVE` | The Arch package name, or `-` for a Nix-only package or Nacre's own home packages |
-| `MANAGER` | pacman, AUR, LizardByte or Nix |
+| `NATIVE` | The Arch package name on Arch, the nixpkgs path on NixOS, or `-` for a Nix-only package or Nacre's own home packages |
+| `MANAGER` | pacman, AUR, LizardByte, NixOS or Nix |
 | `OWNER` | The inventories that list it, such as `desktop` or `profile-base`, or `machine` |
 | `KIND` | `required`, `default`, `machine` or `hold-only`. A held package that Nacre does not install is `hold-only`. |
-| `STATE` | For a native package: `installed` or `missing`. For a Nix package: `in this home`, `pending` or `not in this home`. |
+| `STATE` | For a native package on Arch: `installed` or `missing`. On NixOS: `installed` or `pending`. For a Nix package: `in this home`, `pending` or `not in this home`. |
 
 A Nix package is `pending` when this account will receive it with the next home activation.
 The state compares logical names with the active home generation, so a lock update does not change it.
 
-After the table, `nacre packages` lists two groups:
+On Arch, after the table, `nacre packages` lists two groups:
 
 - Unmanaged: explicitly installed native packages that no entry declares. A withdrawn package that stays installed and has no hold is unmanaged.
 - Duplicates: declared packages that another manager also installs explicitly.
