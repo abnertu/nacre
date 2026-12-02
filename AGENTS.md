@@ -144,7 +144,7 @@ One configuration gives the same effect on Arch and NixOS. These rules apply on 
 - A withdrawn system setting returns to its value before Nacre.
 - A removed extension runs its recorded purge phase when it opted in with `purge = true`.
 - Withdrawn group memberships, file capabilities, sysctl keys, kernel modules, the repository and the AI services return to their state before Nacre. `wheel` stays.
-- Withdrawn service accounts and system groups stay. Nacre drops their records and their sysusers lines.
+- A withdrawn service account is disabled and stays, so its UID is never reused. Withdrawn system groups stay. Nacre drops their records and their sysusers lines.
 - Withdrawn packages and packaged units only leave management.
 - Save each receipt record before its native change, so a crash in between leaves a record that withdrawal can revert.
 - A withdrawn file that changed since Nacre wrote it stops the deployment.

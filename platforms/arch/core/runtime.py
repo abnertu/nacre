@@ -64,6 +64,8 @@ STORE = "/nix/store"
 SYSUSERS = "/etc/sysusers.d/60-nix-config.conf"
 # The shell of every system account that Nacre declares.
 NOLOGIN = "/usr/bin/nologin"
+# The shadow expiry day of a system account that withdrawal disabled.
+DISABLED = "1"
 # nobody and nogroup: system IDs above SYS_UID_MAX on every distribution.
 NOBODY = 65534
 
@@ -843,6 +845,9 @@ class Core(BaseAdapter[CoreRequest]):
             commands.add("pacman-conf")
         if d["systemUsers"] or d["systemGroups"]:
             commands.add("systemd-sysusers")
+        accounts = [r for r in self.state_records.values() if r["kind"] == "account"]
+        if d["systemUsers"] or accounts:
+            commands.add("usermod")
         return commands
 
     def preflight(self, installed: bool = False) -> bool:
@@ -1150,12 +1155,42 @@ class Core(BaseAdapter[CoreRequest]):
             + "\n"
         )
 
-    def withdraw_accounts(self, users: set[str], groups: set[str]) -> None:
-        """Stop managing withdrawn accounts and groups; they stay."""
-        for key in self.state_withdrawn("account", users, purge=False):
+    def account_expiry(self, name: str) -> str | None:
+        """The shadow expiry field of `name`. Never read the password field."""
+        for line in self.files.read("/etc/shadow").splitlines():
+            fields = line.split(":")
+            if fields[0] == name and len(fields) >= 8:
+                return fields[7]
+        return None
+
+    def withdraw_accounts(
+        self, users: set[str], groups: set[str], purge: bool = False
+    ) -> None:
+        """Disable withdrawn accounts and stop managing them and their groups.
+
+        An account and its UID stay, so a later account never reuses the UID.
+        """
+        for key in self.state_withdrawn("account", users, purge):
+            name = self.state_records[key]["name"]
+            if (
+                name in self.database("passwd")
+                and self.account_expiry(name) != DISABLED
+            ):
+                self.run("usermod", "--expiredate", DISABLED, name)
+                self.actions += 1
+                print(f"disabled system account {name}; it stays")
             self.drop_state(key)
-        for key in self.state_withdrawn("system-group", groups, purge=False):
+        for key in self.state_withdrawn("system-group", groups, purge):
             self.drop_state(key)
+
+    def enable_accounts(self) -> None:
+        """Enable a declared account that a withdrawal disabled."""
+        for user in self.desired["systemUsers"]:
+            name = user["name"]
+            if self.account_expiry(name) == DISABLED:
+                self.run("usermod", "--expiredate", "", name)
+                self.actions += 1
+                print(f"enabled system account {name}")
 
     def converge_accounts(self) -> None:
         """Record, then create the declared accounts and groups, then save their IDs."""
@@ -1210,6 +1245,7 @@ class Core(BaseAdapter[CoreRequest]):
             record = dict(self.state_records[key])
             record["id"] = int(found[kind][name][2])
             self.record_state(key, record)
+        self.enable_accounts()
 
     def initramfs(self) -> None:
         images = self.desired["initramfsImages"]
@@ -1427,6 +1463,8 @@ class Core(BaseAdapter[CoreRequest]):
             ("account", "system account", [u["name"] for u in d["systemUsers"]], users),
         ):
             for name in names:
+                if kind == "account" and self.account_expiry(name) == DISABLED:
+                    changes.append(Change("~", f"enable {label} {name}"))
                 if f"{kind}:{name}" in self.state_records:
                     if name not in existing:
                         changes.append(Change("+", f"{label} {name} (recreate)"))
@@ -1440,7 +1478,8 @@ class Core(BaseAdapter[CoreRequest]):
                 )
             for key in self.state_withdrawn(kind, set(names), purge=False):
                 name = self.state_records[key]["name"]
-                changes.append(Change("~", f"stop managing {label} {name} (kept)"))
+                action = "disable" if kind == "account" else "stop managing"
+                changes.append(Change("~", f"{action} {label} {name} (kept)"))
         text = self.sysusers_text()
         if text:
             changes.append(self.plan_file(SYSUSERS, text))
@@ -1625,7 +1664,8 @@ class Core(BaseAdapter[CoreRequest]):
         and the repository are withdrawn, then the nix.conf and initramfs
         blocks, with a rebuild of the images. systemd reloads after unit files
         went away. Network units stop last, so a purge over SSH completes its
-        boot work first. Packages, accounts and mutable data stay.
+        boot work first. System accounts are disabled. Packages, accounts and
+        mutable data stay.
         """
         self.recover_intent()
         self.check_etc(converging=False, purge=True)
@@ -1644,8 +1684,9 @@ class Core(BaseAdapter[CoreRequest]):
         if self.pending("units"):
             self.systemd.daemon_reload()
         self.purge_units(network=True)
+        self.withdraw_accounts(set(), set(), purge=True)
         if self.remove(SYSUSERS):
-            print(f"removed {SYSUSERS}; system accounts and groups stay")
+            print(f"removed {SYSUSERS}; system accounts are disabled and stay")
         state = self.files.path(STATE)
         if state.exists():
             shutil.rmtree(state)

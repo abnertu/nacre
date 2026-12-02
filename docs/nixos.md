@@ -41,7 +41,6 @@ A system rollback also rolls back that home.
 
 - Nacre declares the login accounts. They need not exist before deployment.
 - Nacre does not set the login shell on either platform. Set `users.users.<name>.shell` in `nixosModules`.
-- A removed account or group is disabled and never deleted; its UID, home and files stay.
 - A native package comes from its nixpkgs path in the [package catalog](../modules/packages/catalog.nix). NixOS skips a package with `nix = false`.
 - A removed sysctl key keeps its last value until the next boot.
 - `purge`, `forget`, `rollback`, `generations`, `changes`, `install`, `ai`, `hotspot` and `noctalia` exit 2 on NixOS.

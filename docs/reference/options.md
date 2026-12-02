@@ -2344,7 +2344,7 @@ System groups that systemd-sysusers creates, keyed by name. Withdrawal keeps the
 
 ### `users.systemUsers`
 
-System accounts that systemd-sysusers creates, keyed by name. They get no home composition, and withdrawal keeps them.
+System accounts that systemd-sysusers creates, keyed by name. They get no home composition. Withdrawal disables an account and keeps it.
 
 - Type: `attribute set of (submodule)`
 - Default: `{ }`

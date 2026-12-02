@@ -291,6 +291,8 @@ if ! podman exec "$name" getent passwd nacre-svc >/dev/null ||
   podman exec "$name" test -e /etc/sysusers.d/60-nix-config.conf; then
   fail 'a withdrawn system account went away, or its sysusers file stayed'
 fi
+[[ $(podman exec "$name" getent shadow nacre-svc | cut -d: -f8) == 1 ]] ||
+  fail 'the withdrawn system account nacre-svc is not disabled'
 if podman exec "$name" systemctl is-active --quiet nacre-demo.service; then
   fail 'the withdrawn nacre-demo.service still runs'
 fi

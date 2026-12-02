@@ -181,6 +181,7 @@ class Fake(FakeNative):
             "pacman": self.pacman,
             "env": lambda _: (1 if self.fail_extension else 0, ""),
             "systemd-sysusers": self.systemd_sysusers,
+            "usermod": self.usermod,
         }.get(cmd)
         if handler is None:
             raise AssertionError(args)
@@ -217,6 +218,23 @@ class Fake(FakeNative):
                         passwd.read_text()
                         + f"{fields[1]}:x:{uid}:{gid}:{fields[3]}:{fields[4]}:{fields[5]}\n"
                     )
+        return 0, ""
+
+    def usermod(self, rest):
+        """Set the shadow expiry field of one account: usermod --expiredate DAY NAME."""
+        assert rest[0] == "--expiredate", rest
+        day, name = rest[1], rest[2]
+        shadow = self.root / "etc/shadow"
+        lines = shadow.read_text().splitlines() if shadow.exists() else []
+        fields = next(
+            (line.split(":") for line in lines if line.split(":")[0] == name), None
+        )
+        if fields is None:
+            fields = [name, "!*", "", "", "", "", "", "", ""]
+        else:
+            lines.remove(":".join(fields))
+        fields[7] = day
+        shadow.write_text("".join(f"{entry}\n" for entry in [*lines, ":".join(fields)]))
         return 0, ""
 
     def refuses_restart(self, name):
@@ -1620,7 +1638,7 @@ class BinaryAndLinkTests(EtcHarness):
 
 
 class ServiceAccountTests(EtcHarness):
-    """System accounts and groups through systemd-sysusers; withdrawal keeps them."""
+    """System accounts and groups through systemd-sysusers; withdrawal disables accounts."""
 
     def setUp(self):
         super().setUp()
@@ -1709,7 +1727,7 @@ class ServiceAccountTests(EtcHarness):
         self.manifest["systemUsers"] = []
         self.manifest["systemGroups"] = []
         lines = self.plan()
-        self.assertIn("~ stop managing system account svc (kept)", lines)
+        self.assertIn("~ disable system account svc (kept)", lines)
         self.assertIn("~ stop managing system group svc (kept)", lines)
 
     def test_machine_without_declarations_has_no_sysusers_file(self):
@@ -1879,22 +1897,35 @@ class ServiceAccountTests(EtcHarness):
         with self.assertRaisesRegex(Conflict, "systemd-sysusers did not create svc"):
             self.deploy()
 
-    def test_withdrawn_accounts_stay_and_purge_keeps_them(self):
+    def expiry(self, name):
+        shadow = self.root / "etc/shadow"
+        for line in shadow.read_text().splitlines() if shadow.exists() else []:
+            if line.split(":")[0] == name:
+                return line.split(":")[7]
+        return None
+
+    def test_withdrawn_accounts_are_disabled_kept_and_enabled_again(self):
         self.deploy()
         uid = self.entry_of("passwd", "svc")
+        self.assertIsNone(self.expiry("svc"))
         self.manifest["systemUsers"] = []
         self.manifest["systemGroups"] = []
         self.deploy()
         self.assertEqual(self.entry_of("passwd", "svc"), uid)
         self.assertTrue(self.has("group", "svc"))
+        self.assertEqual(self.expiry("svc"), "1")
         self.assertEqual(self.records(), {})
         self.assertFalse(self.path("sysusers.d/60-nix-config.conf").exists())
         self.declare()
+        self.assertIn("~ enable system account svc", self.plan())
         self.deploy()
+        self.assertEqual(self.expiry("svc"), "")
+        self.assertEqual(self.entry_of("passwd", "svc"), uid)
         self.assertTrue(self.path("sysusers.d/60-nix-config.conf").exists())
         self.core().purge()
         self.assertFalse(self.path("sysusers.d/60-nix-config.conf").exists())
         self.assertEqual(self.entry_of("passwd", "svc"), uid)
+        self.assertEqual(self.expiry("svc"), "1")
 
     def test_forget_drops_only_the_account_record(self):
         self.deploy()

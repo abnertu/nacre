@@ -286,7 +286,7 @@ in
       }
     );
     default = { };
-    description = "System accounts that systemd-sysusers creates, keyed by name. They get no home composition, and withdrawal keeps them.";
+    description = "System accounts that systemd-sysusers creates, keyed by name. They get no home composition. Withdrawal disables an account and keeps it.";
   };
 
   assertions = mkOption {
