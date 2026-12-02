@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.0 (2026-12-02)
+
+### Features
+
+- **accounts**: Disable a withdrawn system account instead of keeping it usable (breaking)
+- **nixos**: Return withdrawn sysctl keys and kernel modules to their state before Nacre
+- **packages**: Remove a withdrawn package that Nacre installed (breaking)
+- **generations**: Roll back the whole system on Arch and NixOS (breaking)
+- **packages**: Lock Arch repository packages to an Arch Linux Archive date (breaking)
+
 ## 0.15.0 (2026-12-02)
 
 ### Features
