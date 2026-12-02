@@ -115,6 +115,6 @@ Managed mutations first write a pending marker under `/var/lib/nix-config/arch/`
 
 The receipt at `/var/lib/nix-config/arch/receipts/core.json` records each file that Nacre writes. Saved originals stay under `/var/lib/nix-config/arch/adopted/`, readable only by root. Never edit or copy them by hand. An interrupted run completes its record on the next run. A corrupt receipt stops the deployment. Without a receipt, an existing file identical to its declaration counts as Nacre's own, and withdrawal removes it.
 
-When a run stops with `deployed by an older Nacre`, follow [From 0.11.x](migration.md#from-011x).
+When a run stops with `deployed by an older Nacre`, run `nacre purge` with the installed older Nacre. Then switch again.
 
 `nacre forget` drops one record and its saved original. The file stays as it is.

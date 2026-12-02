@@ -42,7 +42,6 @@ bash <(curl -fsSL https://github.com/abnertu/nacre/releases/latest/download/inst
 | [Local AI](docs/ai.md) | Prepare models and serve loopback APIs |
 | [GitLab Runner](docs/gitlab-runner.md) | Declare Runner instances and manage their deployment boundary |
 | [NixOS](docs/nixos.md) | Run the minimal role on NixOS |
-| [Migration](docs/migration.md) | Migrate machines of older versions |
 | [Development](docs/development.md) | Container test, native Runner test and generated references |
 
 The [option](docs/reference/options.md), [CLI](docs/reference/cli.md) and [package](docs/reference/packages.md) references are generated from the code.

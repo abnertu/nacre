@@ -86,8 +86,6 @@ A home module receives two arguments from Nacre besides the Home Manager argumen
 - `nacreConfig` is the checked machine configuration, such as `nacreConfig.desktop.enable` or `nacreConfig.hardware.openrazer.active`.
 - `user` is the login account. `user.profiles` lists its enabled profiles. `user.modules` lists its enabled home switches while the desktop is enabled.
 
-[Migration](migration.md#home-module-arguments) replaces the arguments of older versions.
-
 ## System accounts
 
 `users.systemUsers` and `users.groups` declare system accounts and groups. Modules and machines can declare them. They get no home composition:

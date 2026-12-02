@@ -172,6 +172,8 @@ One configuration gives the same effect on Arch and NixOS. These rules apply on 
 Version releases with [Semantic Versioning 2.0.0](https://semver.org/). `VERSION` holds the version that `nacre --version` reports.
 
 - In 0.x, a change that breaks configuration or CLI compatibility bumps the minor version.
+- Before 1.0.0, write no migration guide and keep no compatibility. Release 1.0.0 when the declarative contracts are stable.
+- From 1.0.0, each breaking change needs a migration guide in the docs.
 - Mark its commit as breaking (`type(scope)!:` or a `BREAKING CHANGE:` footer). Then git-cliff flags it in the changelog.
 - `just release X.Y.Z` writes `VERSION`, adds git-cliff notes to the top of `CHANGELOG.md`, commits and tags locally.
 - A pushed tag publishes a GitHub release. Like each push, it needs the user's approval.
