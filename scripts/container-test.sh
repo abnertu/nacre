@@ -341,6 +341,9 @@ if podman exec "$name" sh -c 'ls /nix/var/nix/profiles/nix-config-system* >/dev/
   fail 'purge kept the system generations'
 fi
 podman exec "$name" pacman -Q >/dev/null || fail 'pacman is unusable after purge'
+if podman exec "$name" pacman -Q tree >/dev/null 2>&1; then
+  fail 'purge kept the package tree that Nacre installed'
+fi
 if podman exec "$name" test -e /var/lib/nix-config/arch; then fail 'purge kept pending state'; fi
 if podman exec "$name" grep -q 'BEGIN nix-config' /etc/nix/nix.conf /etc/pacman.conf; then
   fail 'purge kept a managed block'

@@ -39,6 +39,7 @@ CORE_KINDS = (
     "account",
     "system-group",
     "package",
+    "unit",
 )
 # An optional adapter exits 20 only while its preparation has never completed.
 NOT_READY = 20

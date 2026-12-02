@@ -382,9 +382,9 @@ class Fake(FakeNative):
             required = " ".join(self.required_by.get(rest[1], [])) or "None"
             return 0, f"Name            : {rest[1]}\nRequired By     : {required}\n"
         if rest[0] == "-D":
-            self.dependencies.add(rest[-1])
+            self.dependencies |= set(rest[2:])
         elif rest[0] == "-Rs":
-            self.packages.discard(rest[-1])
+            self.packages -= set(rest[2:])
         else:
             return 0, f"{rest[1]} 1.0"
         return 0, ""
@@ -724,9 +724,9 @@ class CoreTests(Harness):
         self.assertEqual(list(profiles.iterdir()), [])
         calls = self.native.calls
         order = [
-            calls.index(("systemctl", "disable", "--now", "libvirtd.socket")),
+            calls.index(("systemctl", "disable", "libvirtd.socket")),
             calls.index(("mkinitcpio", "-P")),
-            calls.index(("systemctl", "disable", "--now", "NetworkManager.service")),
+            calls.index(("systemctl", "disable", "NetworkManager.service")),
         ]
         self.assertEqual(order, sorted(order))
         self.assertNotIn("i2c", self.native.groups)
@@ -1228,20 +1228,37 @@ class EtcTests(EtcHarness):
         self.assertIn("+ enable and start demo.service", lines)
         self.assertFalse(any(line.startswith("!") for line in lines), lines)
 
-    def test_withdrawn_packaged_unit_keeps_running(self):
-        self.manifest["units"] = [unit("NetworkManager.service")]
-        self.deploy()
-        self.manifest["units"] = []
-        self.native.calls.clear()
+    def test_withdrawn_packaged_unit_returns_to_its_state_before_nacre(self):
+        self.native.unit("before.service").update(enabled=True, active=True)
+        self.manifest["units"] = [
+            unit("NetworkManager.service"),
+            unit("before.service"),
+        ]
         self.deploy()
         self.assertEqual(
             self.native.unit("NetworkManager.service"),
             {"enabled": True, "active": True},
         )
-        self.assertEqual(self.systemctl("disable", "stop"), [])
+        self.manifest["units"] = []
+        self.assertIn("~ disable NetworkManager.service, as before Nacre", self.plan())
+        self.assertIn("~ stop NetworkManager.service, as before Nacre", self.plan())
+        self.deploy()
+        self.assertEqual(
+            self.native.unit("NetworkManager.service"),
+            {"enabled": False, "active": False},
+        )
+        # A unit that ran before Nacre keeps running.
+        self.assertEqual(
+            self.native.unit("before.service"), {"enabled": True, "active": True}
+        )
 
     def runtime_state(self):
-        return self.receipt()["state"]
+        """The runtime records other than the packaged units of the base manifest."""
+        return {
+            key: value
+            for key, value in self.receipt()["state"].items()
+            if value["kind"] != "unit"
+        }
 
     def bare(self):
         """A manifest without runtime state, so a test declares only its own."""
@@ -1994,9 +2011,11 @@ class PackageTests(Harness):
 
     def test_withdrawn_package_that_nacre_installed_goes_and_others_stay(self):
         self.native.packages.add("existing")
-        self.update("tree", "existing")
+        # A package that only another withdrawn package requires goes with it.
+        self.native.required_by["libtree"] = ["tree"]
+        self.update("tree", "libtree", "existing")
         self.update()
-        self.assertNotIn("tree", self.native.packages)
+        self.assertFalse({"tree", "libtree"} & self.native.packages)
         self.assertIn("existing", self.native.packages)
         self.assertEqual(
             [k for k in self.receipt()["state"] if k.startswith("package:")], []
@@ -2014,6 +2033,17 @@ class PackageTests(Harness):
         self.update()
         self.assertIn("lib", self.native.packages)
         self.assertEqual(self.native.dependencies, {"lib"})
+
+    def test_purge_removes_created_packages_but_keeps_a_login_shell(self):
+        (self.root / "etc/passwd").write_text(
+            "root:x:0:0::/root:/bin/bash\nalice:x:1000:1000::/home/alice:/usr/bin/zsh\n"
+        )
+        self.native.owners["/usr/bin/zsh"] = ("zsh", "5.9")
+        self.native.packages.add("existing")
+        self.update("tree", "zsh", "existing")
+        self.deploy()
+        self.core().purge()
+        self.assertEqual(self.native.packages, {"zsh", "existing"})
 
     def receipt(self):
         return json.loads(

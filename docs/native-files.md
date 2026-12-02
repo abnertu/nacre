@@ -66,7 +66,7 @@ systemd.timers.backup = {
 systemd.units."libvirtd.socket" = { };
 ```
 
-A unit without content is a packaged unit. Nacre enables it and keeps it running. A unit with `text`, or a typed unit with any rendered option, is an authored unit. Nacre writes it under `/etc/systemd/system`. A typed unit with only common options enables the packaged unit. `wantedBy` needs an authored unit, because a packaged unit or a drop-in keeps its own `[Install]`.
+A unit without content is a packaged unit. Nacre records whether it was enabled and active, then enables it and keeps it running. A unit with `text`, or a typed unit with any rendered option, is an authored unit. Nacre writes it under `/etc/systemd/system`. A typed unit with only common options enables the packaged unit. `wantedBy` needs an authored unit, because a packaged unit or a drop-in keeps its own `[Install]`.
 
 | Option | Behavior |
 | --- | --- |
@@ -82,7 +82,7 @@ Nacre reloads systemd after each unit-file change. These rules apply when a decl
 
 - An authored unit stops, is disabled, and its file goes away.
 - A drop-in goes away, and systemd reloads.
-- A packaged unit keeps running. Nacre stops managing it.
+- A packaged unit returns to its state before Nacre. Nacre disables it, stops it, or both, when it was disabled or inactive before. `nacre plan` lists each change.
 
 A changed socket restarts with its service. Nacre stops the socket and the units that it triggers, then starts the socket and the units that ran. This interrupts the service, even when the service sets `restartIfChanged = false`. An `Accept=yes` socket restarts and keeps its open connections.
 

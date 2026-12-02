@@ -77,7 +77,7 @@ A module can skip as `not ready` only before its preparation has ever completed.
 
 - Policy retired by explicitly opted-in extension adapters.
 - The AI Tailscale route, Caddy site and llama-swap configuration.
-- Units, including the firewall unit, which removes the firewall table. Network units such as NetworkManager and tailscaled stop last.
+- Units, including the firewall unit, which removes the firewall table. A packaged unit returns to its state before Nacre. Network units such as NetworkManager and tailscaled stop last.
 - Recorded `/etc` files. Adopted files get their originals back.
 - System settings, as [System settings](system-settings.md) describes for a withdrawn setting.
 - Group memberships, file capabilities, sysctl values and kernel modules that Nacre set. `wheel` stays.
@@ -87,9 +87,11 @@ A module can skip as `not ready` only before its preparation has ever completed.
 - The deployment state under `/var/lib/nix-config/arch`.
 - The system generations under `/nix/var/nix/profiles/nix-config-system`.
 
+- The packages that Nacre installed, last, in one transaction. A package that another package needs stays as a dependency. The owner of an account's login shell stays.
+
 Purge keeps these items:
 
-- Packages, login and system accounts, system groups, registrations, mutable data and prepared AI artifacts.
+- Packages that existed before Nacre, login and system accounts, system groups, registrations, mutable data and prepared AI artifacts.
 
 A second purge changes nothing. Home Manager does not activate.
 

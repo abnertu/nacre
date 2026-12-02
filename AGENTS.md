@@ -134,22 +134,21 @@ One configuration gives the same effect on Arch and NixOS. These rules apply on 
   - Missing declared core hardware.
   - Command failures.
   - Runtime drift, including a readiness change after preflight.
-- Only `--update` does pacman and AUR convergence.
+- Only `--update` does pacman and AUR convergence. `--purge` also removes the packages that Nacre installed.
 - Preserve kernel gates, locks and pending markers. Record the intent before a mutation, and clear it after success.
 - Leave unchanged files and healthy services untouched.
 - Failure diagnostics keep stdout, stderr and partial timeout output, with secrets redacted.
 - `--verbose` reaches Nix, Home Manager and privileged adapters.
 - A withdrawn `environment.etc` entry removes the file that Nacre created, or restores the adopted original.
-- A withdrawn authored unit stops, is disabled and goes away. A withdrawn packaged unit keeps running.
+- A withdrawn authored unit stops, is disabled and goes away. A withdrawn packaged unit returns to its enabled and active state before Nacre.
 - A withdrawn system setting returns to its value before Nacre.
 - A removed extension runs its recorded purge phase when it opted in with `purge = true`.
 - Withdrawn group memberships, file capabilities, sysctl keys, kernel modules, the repository and the AI services return to their state before Nacre. `wheel` stays.
 - A withdrawn service account is disabled and stays, so its UID is never reused. Withdrawn system groups stay. Nacre drops their records and their sysusers lines.
 - `--update` removes a withdrawn package that Nacre installed. A package that existed before Nacre stays. A package that another package needs stays as a dependency.
-- A withdrawn packaged unit keeps running until its package goes away.
 - Save each receipt record before its native change, so a crash in between leaves a record that withdrawal can revert.
 - A withdrawn file that changed since Nacre wrote it stops the deployment.
-- `--purge` uninstalls Nacre through the withdrawal path and skips Home Manager. It keeps packages, accounts, registrations and mutable data.
+- `--purge` uninstalls Nacre through the withdrawal path and skips Home Manager. It removes the packages that Nacre installed, except the owner of a login shell. It keeps accounts, registrations and mutable data.
 - Deployment does no directory backups or garbage collection. It saves only the original of an adopted file, to restore it on withdrawal.
 - Adopted originals can hold secrets. Never print, log or copy them outside `/var/lib/nix-config/arch/adopted/`.
 - Keep backward compatibility out of the code. A host of an older version purges with that version first.

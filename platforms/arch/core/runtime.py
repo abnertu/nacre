@@ -950,6 +950,7 @@ class Core(BaseAdapter[CoreRequest]):
             self.clear("units")
             self.actions += 1
         self.converge_modules()
+        self.withdraw_units()
         for unit in d["units"]:
             if unit["start"]:
                 self.start_unit(unit)
@@ -963,6 +964,14 @@ class Core(BaseAdapter[CoreRequest]):
         """Enable and start a unit; a unit started now needs no trigger restart."""
         name = unit["name"]
         running = self.systemctl_ok("is-active", "--quiet", name)
+        key = f"unit:{name}"
+        if self.packaged(name) and key not in self.state_records:
+            # Record its state before Nacre, which withdrawal restores.
+            enabled = self.systemctl_ok("is-enabled", "--quiet", name)
+            self.record_state(
+                key,
+                {"kind": "unit", "name": name, "enabled": enabled, "active": running},
+            )
         self.converge_unit(name)
         # A socket restart that stopped after its stops still has units to start.
         if not running and self.saved_triggered(name) is None:
@@ -1464,14 +1473,25 @@ class Core(BaseAdapter[CoreRequest]):
     def package_installed(self, name: str) -> bool:
         return self.run("pacman", "-Q", name, check=False).returncode == 0
 
-    def package_required(self, name: str) -> bool:
-        """Whether another installed package depends on `name`."""
+    def requirers(self, name: str) -> set[str]:
+        """The installed packages that depend on `name`."""
         info = self.run("pacman", "-Qi", name).stdout
         for line in info.splitlines():
             key, _, value = line.partition(":")
             if key.strip() == "Required By":
-                return value.strip() != "None"
-        return False
+                return set() if value.strip() == "None" else set(value.split())
+        return set()
+
+    def removal(self, names: set[str]) -> tuple[set[str], set[str]]:
+        """Split `names` into packages to remove and packages that stay as dependencies.
+
+        A package stays when a package outside the removal still requires it.
+        """
+        required = {name: self.requirers(name) for name in names}
+        remove = set(names)
+        while kept := {n for n in remove if required[n] - remove}:
+            remove -= kept
+        return remove, names - remove
 
     def record_packages(self) -> None:
         """Record each declared package before the transaction installs it."""
@@ -1483,37 +1503,65 @@ class Core(BaseAdapter[CoreRequest]):
                     key, {"kind": "package", "name": name, "created": created}
                 )
 
-    def withdraw_packages(self) -> None:
-        """Remove a withdrawn package that Nacre installed, or keep it as a dependency."""
+    def login_shell_packages(self) -> set[str]:
+        """The packages that own a login shell of an account: purge keeps them."""
+        shells = {
+            fields[6]
+            for fields in self.database("passwd").values()
+            if len(fields) > 6 and fields[6] and fields[6] != NOLOGIN
+        }
+        owners: set[str] = set()
+        for shell in shells:
+            owner = self.run("pacman", "-Qqo", shell, check=False)
+            if owner.returncode == 0:
+                owners.add(owner.stdout.strip())
+        return owners
+
+    def withdrawn_packages(self, purge: bool) -> tuple[list[str], set[str]]:
+        """The withdrawn package records, and the installed packages that Nacre created."""
         declared = set(self.desired["packages"])
-        for key in self.state_withdrawn("package", declared, purge=False):
+        keys = self.state_withdrawn("package", declared, purge)
+        shells: set[str] = self.login_shell_packages() if purge else set()
+        created: set[str] = set()
+        for key in keys:
             record = self.state_records[key]
             name = record["name"]
-            if record["created"] and self.package_installed(name):
-                if self.package_required(name):
-                    self.run("pacman", "-D", "--asdeps", name)
-                    print(f"kept package {name} as a dependency")
-                else:
-                    self.run("pacman", "-Rs", "--noconfirm", name)
-                    print(f"removed package {name}")
-                self.actions += 1
+            if name in shells:
+                print(f"kept package {name}: it owns the login shell of an account")
+            elif record["created"] and self.package_installed(name):
+                created.add(name)
+        return keys, created
+
+    def withdraw_packages(self, purge: bool = False) -> None:
+        """Remove withdrawn packages that Nacre installed, in one transaction.
+
+        A package that another package needs stays as a dependency. Purge
+        withdraws every package, but keeps the owner of a login shell.
+        """
+        keys, created = self.withdrawn_packages(purge)
+        remove, keep = self.removal(created)
+        if keep:
+            self.run("pacman", "-D", "--asdeps", *sorted(keep))
+            print("kept as dependencies: " + " ".join(sorted(keep)))
+        if remove:
+            self.run("pacman", "-Rs", "--noconfirm", *sorted(remove))
+            print("removed packages: " + " ".join(sorted(remove)))
+        self.actions += bool(keep) + bool(remove)
+        for key in keys:
             self.drop_state(key)
 
     def plan_packages(self) -> list[Change]:
-        declared = set(self.desired["packages"])
-        changes: list[Change] = []
-        for key in self.state_withdrawn("package", declared, purge=False):
-            record = self.state_records[key]
-            name = record["name"]
-            if not (record["created"] and self.package_installed(name)):
-                continue
-            action = (
-                f"keep package {name} as a dependency"
-                if self.package_required(name)
-                else f"remove package {name}"
+        _, created = self.withdrawn_packages(purge=False)
+        remove, keep = self.removal(created)
+        return [
+            Change("~", f"remove package {name} (by nacre upgrade system)")
+            for name in sorted(remove)
+        ] + [
+            Change(
+                "~", f"keep package {name} as a dependency (by nacre upgrade system)"
             )
-            changes.append(Change("~", f"{action} (by nacre upgrade system)"))
-        return changes
+            for name in sorted(keep)
+        ]
 
     def plan_files(self) -> list[Change]:
         """The managed file, managed block and repository changes."""
@@ -1622,6 +1670,13 @@ class Core(BaseAdapter[CoreRequest]):
             changes.append(
                 Change("~", f"unload kernel module {self.state_records[key]['name']}")
             )
+        started = {unit["name"] for unit in d["units"] if unit["start"]}
+        for key in self.state_withdrawn("unit", started, purge=False):
+            name = self.state_records[key]["name"]
+            changes += [
+                Change("~", f"{verb} {name}, as before Nacre")
+                for verb in self.unit_changes(key)
+            ]
         declared_extensions = {extension["name"] for extension in d["extensions"]}
         for key in self.state_withdrawn("extension", declared_extensions, purge=False):
             record = self.state_records[key]
@@ -1743,8 +1798,8 @@ class Core(BaseAdapter[CoreRequest]):
         and the repository are withdrawn, then the nix.conf and initramfs
         blocks, with a rebuild of the images. systemd reloads after unit files
         went away. Network units stop last, so a purge over SSH completes its
-        boot work first. System accounts are disabled. Packages, accounts and
-        mutable data stay.
+        boot work first. Packages that Nacre installed go last. System accounts
+        are disabled. Accounts and mutable data stay.
         """
         self.recover_intent()
         self.check_etc(converging=False, purge=True)
@@ -1763,6 +1818,8 @@ class Core(BaseAdapter[CoreRequest]):
         if self.pending("units"):
             self.systemd.daemon_reload()
         self.purge_units(network=True)
+        # Last: removing a package can remove the network that a session uses.
+        self.withdraw_packages(purge=True)
         self.withdraw_accounts(set(), set(), purge=True)
         if self.remove(SYSUSERS):
             print(f"removed {SYSUSERS}; system accounts are disabled and stay")
@@ -1777,16 +1834,59 @@ class Core(BaseAdapter[CoreRequest]):
         print("Nacre is uninstalled; packages, accounts and user data were preserved.")
 
     def purge_units(self, network: bool) -> None:
-        """Disable the managed units of one group."""
+        """Disable the authored units of one group; restore its packaged units."""
         d = self.desired
         for unit in d["units"]:
             name = unit["name"]
             if (
                 unit["start"]
+                and not self.packaged(name)
                 and (name in NETWORK_UNITS) == network
                 and self.systemctl_ok("is-enabled", "--quiet", name)
             ):
                 self.systemd.disable(name, now=True)
+        for key in self.state_withdrawn("unit", set(), purge=True):
+            if (self.state_records[key]["name"] in NETWORK_UNITS) == network:
+                self.restore_unit(key)
+
+    def packaged(self, name: str) -> bool:
+        """Whether a package supplies the whole unit file of `name`."""
+        return not any(
+            entry["unit"] == name and not entry["dropin"]
+            for entry in self.desired["etc"]
+        )
+
+    def unit_changes(self, key: str) -> list[str]:
+        """The systemctl verbs that return a packaged unit to its state before Nacre."""
+        record = self.state_records[key]
+        name = record["name"]
+        verbs: list[str] = []
+        if not record["enabled"] and self.systemctl_ok("is-enabled", "--quiet", name):
+            verbs.append("disable")
+        if not record["active"] and self.systemctl_ok("is-active", "--quiet", name):
+            verbs.append("stop")
+        return verbs
+
+    def restore_unit(self, key: str) -> None:
+        name = self.state_records[key]["name"]
+        for verb in self.unit_changes(key):
+            if verb == "disable":
+                self.systemd.disable(name)
+            else:
+                self.systemd.stop(name)
+            self.actions += 1
+            print(
+                f"{verb}d {name}, as before Nacre"
+                if verb == "disable"
+                else f"stopped {name}, as before Nacre"
+            )
+        self.drop_state(key)
+
+    def withdraw_units(self) -> None:
+        """Return each withdrawn packaged unit to its state before Nacre."""
+        declared = {unit["name"] for unit in self.desired["units"] if unit["start"]}
+        for key in self.state_withdrawn("unit", declared, purge=False):
+            self.restore_unit(key)
 
     def purge_repository(self, repository: Repository) -> None:
         """Drop the repository's Include, then its file."""
