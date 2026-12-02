@@ -93,6 +93,7 @@ class CoreManifest(TypedDict):
     etc: list[EtcEntry]
     repository: Repository | None
     units: list[UnitEntry]
+    packages: list[str]
     blocks: list[Block]
     initramfsImages: list[str]
     groups: list[str]

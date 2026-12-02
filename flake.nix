@@ -81,6 +81,7 @@
         modules = [
           fixture
           ./checks/container/configuration.nix
+          ./checks/container/package.nix
         ];
       };
       containerConfiguration = container.lib.configuration;

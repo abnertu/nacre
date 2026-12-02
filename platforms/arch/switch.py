@@ -38,6 +38,7 @@ CORE_KINDS = (
     "extension",
     "account",
     "system-group",
+    "package",
 )
 # An optional adapter exits 20 only while its preparation has never completed.
 NOT_READY = 20
@@ -561,6 +562,8 @@ class Switch:
         self.require("core", "repositories")
         self.root_command("pacman", "--sync", "--refresh")
         self.resolve_inventory()
+        # Record each declared package before the transaction installs it.
+        self.require("core", "packages")
         repository = [*c["pacman"], *(f"lizardbyte/{name}" for name in c["lizardbyte"])]
         self.root_command(
             "pacman",
@@ -575,6 +578,7 @@ class Switch:
         # Nothing after "--": no AUR package left to install or upgrade.
         if aur[-1] != "--":
             self.native("yay", "--sync", "--needed", "--noconfirm", *aur)
+        self.require("core", "withdrawpackages")
 
     def converge_optional(self, ai_ready: bool, extensions: list[str]) -> None:
         """Converge the optional modules whose preflight found them ready."""

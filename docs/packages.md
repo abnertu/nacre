@@ -61,7 +61,9 @@ A machine can withdraw a default package or change its source.
 
 ## Limits
 
-- Nacre never removes an installed package. A withdrawn package or an old source only leaves management.
+- `nacre upgrade system` removes a withdrawn native package that Nacre installed. `nacre plan` lists the removal first.
+- A package that existed before Nacre stays. A package that another installed package needs stays as a dependency.
+- A native package whose source changes to `nix` follows the same rule.
 - Only `nacre upgrade system` and `nacre install` install and upgrade native packages.
 - `hold` applies only to native packages. The flake lock pins Nix packages.
 - `hold = true` alone also installs the package. Add `manage = false` to hold a package that Nacre does not install.
@@ -96,7 +98,7 @@ The state compares logical names with the active home generation, so a lock upda
 
 On Arch, after the table, `nacre packages` lists two groups:
 
-- Unmanaged: explicitly installed native packages that no entry declares. A withdrawn package that stays installed and has no hold is unmanaged.
+- Unmanaged: explicitly installed native packages that no entry declares. A withdrawn package that existed before Nacre is unmanaged.
 - Duplicates: declared packages that another manager also installs explicitly.
 
 A Nix package in this home is a duplicate when pacman lists its Arch package as explicitly installed.

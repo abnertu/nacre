@@ -32,6 +32,7 @@ KINDS = (
     "extension",
     "account",
     "system-group",
+    "package",
 )
 GCROOTS = "/nix/var/nix/gcroots/nacre"
 SYSCTL_DIRS = (

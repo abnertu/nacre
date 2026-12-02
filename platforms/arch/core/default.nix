@@ -79,6 +79,8 @@ let
     etc = arch.etc ++ lib.optional (grubKernelParams != [ ]) grub;
     inherit repository;
     inherit (arch) units;
+    # Declared native Arch packages, which package withdrawal compares.
+    packages = lib.sort lib.lessThan (arch.pacman ++ arch.aur ++ arch.lizardbyte);
     blocks = lib.optional initramfs.enable initramfsBlock ++ [ nixBlock ];
     initramfsImages = lib.optionals initramfs.enable initramfs.images;
     groups = lib.unique (

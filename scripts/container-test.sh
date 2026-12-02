@@ -303,8 +303,19 @@ if nacre_table || podman exec "$name" systemctl is-active --quiet nacre-firewall
 fi
 ! ufw_active || fail 'UFW came back after the firewall withdrawal'
 
+step 'An update withdraws the package that Nacre installed'
+podman exec "$name" pacman -Q tree >/dev/null || fail 'the declared package tree is missing'
+deploy_from "$withdrawn" withdrawn-update.log --update || {
+  show withdrawn-update.log
+  fail 'withdrawal update failed'
+}
+if podman exec "$name" pacman -Q tree >/dev/null 2>&1; then
+  last_log="withdrawn-update.log"
+  fail 'the withdrawn package tree stayed'
+fi
+
 step 'Redeploy the firewall for purge'
-deploy redeploy.log || {
+deploy redeploy.log --update || {
   show redeploy.log
   fail 'redeployment failed'
 }

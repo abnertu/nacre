@@ -177,6 +177,18 @@ class ArchSwitchTests(unittest.TestCase):
         )
         self.assertLess(upgrade, aur)
         self.assertLess(aur, self.index(lambda call: call == [*SYSTEM, "converge"]))
+        # Packages are recorded before the transaction and withdrawn after it.
+        transaction = self.index(
+            lambda call: (
+                call[0] == "pacman" and "--sysupgrade" in call and "--noconfirm" in call
+            )
+        )
+        self.assertLess(
+            self.index(lambda call: call == [*CORE, "packages"]), transaction
+        )
+        self.assertLess(
+            aur, self.index(lambda call: call == [*CORE, "withdrawpackages"])
+        )
 
     def test_update_keeps_held_packages_but_installs_missing_ones(self):
         self.config["pacman"] = ["base", "kitty"]

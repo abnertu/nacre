@@ -104,6 +104,7 @@ MANIFEST = {
     "initramfsImages": ["/boot/initramfs-linux.img"],
     "groups": ["wheel", "i2c"],
     "units": [unit("NetworkManager.service", triggers="nm-1"), unit("libvirtd.socket")],
+    "packages": [],
     "restarts": [
         {"action": "nix-daemon", "unit": "nix-daemon.service", "onlyIfActive": False},
     ],
@@ -157,6 +158,10 @@ class Fake(FakeNative):
         self.fail_extension = False
         # Package that owns each path, with its version: pacman -Qqo and -Q.
         self.owners: dict[str, tuple[str, str]] = {}
+        # Installed packages and the packages that require each one.
+        self.packages: set[str] = set()
+        self.required_by: dict[str, list[str]] = {}
+        self.dependencies: set[str] = set()
 
     def unit(self, name):
         return self.units.setdefault(name, {"enabled": False, "active": False})
@@ -358,6 +363,10 @@ class Fake(FakeNative):
         if rest[0] == "-Qqo":
             owner = self.owners.get(rest[1])
             return (0, owner[0]) if owner else (1, "")
+        if rest[0] in ("-Qi", "-D", "-Rs") or (
+            rest[0] == "-Q" and rest[1] in self.packages
+        ):
+            return self.package_command(rest)
         if rest[0] == "-Q":
             versions = {name: version for name, version in self.owners.values()}
             return (
@@ -366,6 +375,19 @@ class Fake(FakeNative):
                 else (1, "")
             )
         raise AssertionError(rest)
+
+    def package_command(self, rest):
+        """pacman -Q, -Qi, -D --asdeps and -Rs over the installed packages."""
+        if rest[0] == "-Qi":
+            required = " ".join(self.required_by.get(rest[1], [])) or "None"
+            return 0, f"Name            : {rest[1]}\nRequired By     : {required}\n"
+        if rest[0] == "-D":
+            self.dependencies.add(rest[-1])
+        elif rest[0] == "-Rs":
+            self.packages.discard(rest[-1])
+        else:
+            return 0, f"{rest[1]} 1.0"
+        return 0, ""
 
     def pacman_conf(self, rest):
         pacman = (self.root / "etc/pacman.conf").read_text()
@@ -1934,6 +1956,46 @@ class ServiceAccountTests(EtcHarness):
         self.assertNotIn("account:svc", self.records())
         self.assertIn("system-group:svc", self.records())
         self.assertTrue(self.has("passwd", "svc"))
+
+
+class PackageTests(Harness):
+    """Package withdrawal around the transaction of nacre upgrade system."""
+
+    def update(self, *declared):
+        """Record, install the declared packages as the transaction does, withdraw."""
+        self.manifest["packages"] = list(declared)
+        core = self.core()
+        core.record_packages()
+        self.native.packages |= set(declared)
+        self.core().withdraw_packages()
+
+    def test_withdrawn_package_that_nacre_installed_goes_and_others_stay(self):
+        self.native.packages.add("existing")
+        self.update("tree", "existing")
+        self.update()
+        self.assertNotIn("tree", self.native.packages)
+        self.assertIn("existing", self.native.packages)
+        self.assertEqual(
+            [k for k in self.receipt()["state"] if k.startswith("package:")], []
+        )
+
+    def test_required_package_becomes_a_dependency_and_the_plan_lists_both(self):
+        self.update("tree", "lib")
+        self.native.required_by["lib"] = ["other"]
+        self.manifest["packages"] = []
+        lines = self.plan()
+        self.assertIn("~ remove package tree (by nacre upgrade system)", lines)
+        self.assertIn(
+            "~ keep package lib as a dependency (by nacre upgrade system)", lines
+        )
+        self.update()
+        self.assertIn("lib", self.native.packages)
+        self.assertEqual(self.native.dependencies, {"lib"})
+
+    def receipt(self):
+        return json.loads(
+            (self.root / "var/lib/nix-config/arch/receipts/core.json").read_text()
+        )
 
 
 class GrubTests(Harness):

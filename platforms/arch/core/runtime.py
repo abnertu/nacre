@@ -123,6 +123,8 @@ class Core(BaseAdapter[CoreRequest]):
             "forget": self.forget,
             "purgecheck": self.purge_check,
             "retire": self.retire,
+            "packages": self.record_packages,
+            "withdrawpackages": self.withdraw_packages,
         }
 
     def purge_check(self) -> None:
@@ -1434,7 +1436,69 @@ class Core(BaseAdapter[CoreRequest]):
     def plan(self) -> list[Change]:
         """What converge and finish would change; nothing is changed."""
         self.preflight()
-        return self.plan_files() + self.plan_accounts() + self.plan_runtime()
+        return (
+            self.plan_files()
+            + self.plan_accounts()
+            + self.plan_runtime()
+            + self.plan_packages()
+        )
+
+    # Packages: `nacre upgrade system` records each declared package before
+    # its transaction, and withdraws the packages that Nacre installed after it.
+
+    def package_installed(self, name: str) -> bool:
+        return self.run("pacman", "-Q", name, check=False).returncode == 0
+
+    def package_required(self, name: str) -> bool:
+        """Whether another installed package depends on `name`."""
+        info = self.run("pacman", "-Qi", name).stdout
+        for line in info.splitlines():
+            key, _, value = line.partition(":")
+            if key.strip() == "Required By":
+                return value.strip() != "None"
+        return False
+
+    def record_packages(self) -> None:
+        """Record each declared package before the transaction installs it."""
+        for name in self.desired["packages"]:
+            key = f"package:{name}"
+            if key not in self.state_records:
+                created = not self.package_installed(name)
+                self.record_state(
+                    key, {"kind": "package", "name": name, "created": created}
+                )
+
+    def withdraw_packages(self) -> None:
+        """Remove a withdrawn package that Nacre installed, or keep it as a dependency."""
+        declared = set(self.desired["packages"])
+        for key in self.state_withdrawn("package", declared, purge=False):
+            record = self.state_records[key]
+            name = record["name"]
+            if record["created"] and self.package_installed(name):
+                if self.package_required(name):
+                    self.run("pacman", "-D", "--asdeps", name)
+                    print(f"kept package {name} as a dependency")
+                else:
+                    self.run("pacman", "-Rs", "--noconfirm", name)
+                    print(f"removed package {name}")
+                self.actions += 1
+            self.drop_state(key)
+
+    def plan_packages(self) -> list[Change]:
+        declared = set(self.desired["packages"])
+        changes: list[Change] = []
+        for key in self.state_withdrawn("package", declared, purge=False):
+            record = self.state_records[key]
+            name = record["name"]
+            if not (record["created"] and self.package_installed(name)):
+                continue
+            action = (
+                f"keep package {name} as a dependency"
+                if self.package_required(name)
+                else f"remove package {name}"
+            )
+            changes.append(Change("~", f"{action} (by nacre upgrade system)"))
+        return changes
 
     def plan_files(self) -> list[Change]:
         """The managed file, managed block and repository changes."""

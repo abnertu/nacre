@@ -61,6 +61,8 @@ if command == "python":
             "purge",
             "purgecheck",
             "retire",
+            "packages",
+            "withdrawpackages",
         )
     elif adapter == "/fixture/system-adapter":
         assert phase in ("preflight", "plan", "converge", "purge", "purgecheck"), args
