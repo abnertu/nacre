@@ -108,6 +108,26 @@ in
   ) etcEntries;
 
   boot.kernel.sysctl = lib.filterAttrs (_: value: value != null) checked.boot.kernel.sysctl;
+  # As on Arch: a withdrawn sysctl key returns to its value before Nacre, and
+  # a module that Nacre loaded is unloaded when unused. Runs before units restart.
+  system.activationScripts.nacreRuntime = {
+    supportsDryActivation = true;
+    text =
+      let
+        manifest = pkgs.writeText "nacre-runtime.json" (
+          builtins.toJSON {
+            sysctl = lib.mapAttrs (_: toString) (
+              lib.filterAttrs (_: value: value != null) checked.boot.kernel.sysctl
+            );
+            inherit (checked.boot) kernelModules;
+          }
+        );
+      in
+      ''
+        PATH=${pkgs.kmod}/bin:$PATH ${pkgs.python3}/bin/python3 -I ${./runtime.py} ${manifest} \
+          $([ "''${NIXOS_ACTION:-}" = dry-activate ] && echo --dry-run)
+      '';
+  };
   boot.kernelModules = checked.boot.kernelModules;
   boot.initrd.kernelModules = lib.mkIf checked.hardware.initramfs.enable checked.hardware.initramfs.modules;
 

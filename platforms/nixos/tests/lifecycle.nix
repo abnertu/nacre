@@ -197,6 +197,8 @@ pkgs.testers.runNixOSTest {
           system_uid = machine.succeed("id -u fixture-sys").strip()
           plan = machine.succeed("${deploy} --plan 2>&1")
           assert "would" in plan, plan
+          for line in ["sysctl vm.swappiness: 13 -> 60", "unload kernel module dummy"]:
+              assert line in plan, plan
           assert machine.succeed("readlink -f /run/current-system") == before
 
       with subtest("switch activates the second generation"):
@@ -215,6 +217,8 @@ pkgs.testers.runNixOSTest {
           machine.fail("command -v htop")
           machine.succeed("command -v tree")
           machine.succeed("test \"$(sysctl -n vm.dirty_ratio)\" = 17")
+          machine.succeed("test \"$(sysctl -n vm.swappiness)\" = 60")
+          machine.fail("lsmod | grep -qw dummy")
           assert machine.succeed("id -u fixture-sys").strip() == system_uid
           machine.succeed("grep '^fixture-sys:' /etc/shadow | cut -d: -f2 | grep -q '^!'")
           machine.wait_for_unit("nacre-home-fixture.service")
