@@ -51,6 +51,7 @@ A system rollback also rolls back that home.
 - `gvfs-mtp` and `pipewire-audio` are part of gvfs and PipeWire on NixOS. A withdrawal does not remove them.
 - nixpkgs has no Noto Sans TC. `noto-fonts-tc-vf` installs Noto Sans CJK TC, and fontconfig substitutes it for Noto Sans TC.
 - The desktop stack comes from the `nixpkgs-unstable` input of Nacre: Hyprland, hyprpolkitagent, its portal, Quickshell, Noctalia, UWSM and Vicinae. The bundled configuration targets the versions that Arch ships.
+- The Qt 6 plugins that this stack loads come from the same input: the qt6ct style and the fcitx5 input context. fcitx5, its addons and `fcitx5-configtool` follow them. The GTK and Qt 5 input modules stay on the stable release.
 - nixpkgs has no `ttf-droid` and no `zen-browser`. NixOS skips them.
 - `uninstall`, `forget`, `changes`, `install`, `ai` and `hotspot` exit 2 on NixOS.
 - `nacre noctalia deploy` switches the whole system. See [Deploy Noctalia preferences](desktop.md#deploy-noctalia-preferences).

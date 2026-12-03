@@ -122,7 +122,7 @@ in
           fcitx5 = {
             waylandFrontend = true;
             addons = map (
-              name: lib.getAttrFromPath (lib.splitString "." config.resolvedPackages.${name}.nix) pkgs
+              name: lib.getAttrFromPath (lib.splitString "." config.resolvedPackages.${name}.nix) unstable
             ) fcitx5Addons;
           };
         };
@@ -163,6 +163,21 @@ in
               vicinae
               xdg-desktop-portal-hyprland
               ;
+          })
+          # The Qt plugins that the unstable programs load need their Qt
+          # version: the qt6ct style and the fcitx5 input context. The fcitx5
+          # module resolves its package in this scope; the addons above come
+          # from unstable too, so they match its fcitx5 core.
+          (_: prev: {
+            qt6Packages = prev.qt6Packages.overrideScope (
+              _: _: {
+                inherit (unstable.qt6Packages) fcitx5-configtool fcitx5-qt qt6ct;
+                # Stable GTK and Qt 5 programs load the GTK and Qt 5 modules.
+                fcitx5-with-addons = unstable.qt6Packages.fcitx5-with-addons.override {
+                  inherit (prev) fcitx5-gtk libsForQt5;
+                };
+              }
+            );
           })
         ];
       }
