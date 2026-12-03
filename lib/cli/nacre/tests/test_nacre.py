@@ -501,6 +501,9 @@ class NacreTests(unittest.TestCase):
             row("jq", "nix", "jq", "nix", "profile-base", "default", [user]),
             row("yq", "nix", "yq", "nix", "machine", "machine", ["someone-else"]),
             row("nacre", "nix", None, "nix", "nacre", "required", [user]),
+            # A home's own gh and jq: a name with two rows.
+            row("gh", "nix", None, "nix", "home-manager", "home", [user]),
+            row("jq", "nix", None, "nix", "home-manager", "home", [user]),
         ]
         (self.root / "manifest.json").write_text(json.dumps(manifest))
         pacman = self.root / "pacman"
@@ -535,6 +538,8 @@ class NacreTests(unittest.TestCase):
         (generation / "nacre-packages.json").write_text(
             json.dumps(["bat", "gh", "nacre"])
         )
+        # The home's own jq leaves the declared jq pending.
+        (generation / "nacre-home-packages.json").write_text(json.dumps(["gh", "jq"]))
         profiles = self.home / ".local/state/nix/profiles"
         profiles.mkdir(parents=True)
         (profiles / "home-manager-3-link").symlink_to(generation)
@@ -544,10 +549,12 @@ class NacreTests(unittest.TestCase):
     def test_packages_lists_each_package_with_its_manager_and_state(self):
         result = self.run_nacre("packages", **self.packages_fixture())
         self.assertEqual(result.returncode, 0, result.stderr)
-        rows = {
-            line.split()[0]: line.split()
-            for line in result.stdout.split("\n\n")[0].splitlines()[1:]
-        }
+        cells = [
+            line.split() for line in result.stdout.split("\n\n")[0].splitlines()[1:]
+        ]
+        rows = {cell[0]: cell for cell in cells if cell[5] != "home"}
+        home = {cell[0]: cell for cell in cells if cell[5] == "home"}
+        self.assertEqual(home["jq"][-3:], ["in", "this", "home"])
         self.assertEqual(
             rows["ripgrep"],
             ["ripgrep", "native", "ripgrep", "pacman", "machine", "machine", "missing"],
@@ -593,8 +600,11 @@ class NacreTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         report = json.loads(result.stdout)
         self.assertEqual(set(report), {"packages", "unmanaged", "duplicates"})
-        rows = {row["name"]: row for row in report["packages"]}
-        self.assertEqual(list(rows), sorted(rows))
+        self.assertEqual(
+            [row["name"] for row in report["packages"]],
+            sorted(row["name"] for row in report["packages"]),
+        )
+        rows = {row["name"]: row for row in report["packages"] if row["kind"] != "home"}
         self.assertEqual(
             rows["ripgrep"],
             {
@@ -630,18 +640,25 @@ class NacreTests(unittest.TestCase):
         self.script(self.root / "bin/pacman", "exit 0")
         result = self.run_nacre("packages", FAKE_EVAL=manifest)
         self.assertEqual(result.returncode, 0, result.stderr)
-        rows = {
-            line.split()[0]: line.split()
-            for line in result.stdout.split("\n\n")[0].splitlines()[1:]
-        }
+        # A name can have two rows, one of kind home.
+        cells = [
+            line.split() for line in result.stdout.split("\n\n")[0].splitlines()[1:]
+        ]
+        rows = {cell[0]: cell for cell in cells if cell[5] != "home"}
+        home = {cell[0]: cell for cell in cells if cell[5] == "home"}
         for name in ("nacre", "noctalia-config", "neovim", "gh"):
             with self.subTest(name):
                 self.assertEqual(rows[name][3], "Nix")
                 self.assertEqual(rows[name][6:], ["in", "this", "home"])
+        for name in ("fzf", "git", "password-store", "zsh"):
+            with self.subTest(name):
+                self.assertEqual(home[name][2:5], ["-", "Nix", "home-manager"])
+                self.assertEqual(home[name][6:], ["in", "this", "home"])
+        self.assertNotIn("noctalia-config", home)
         self.assertEqual(rows["nacre"][2], "-")
         self.assertEqual(rows["nix-output-monitor"][2], "-")
         self.assertEqual(rows["sunshine"][3], "LizardByte")
-        self.assertEqual(rows["zsh"][-1], "missing")
+        self.assertEqual(rows["zsh"][5:], ["required", "missing"])
 
     def test_checkhealth_reports_duplicate_managers(self):
         env = self.packages_fixture() | {"NACRE_ROOT": str(self.root)}

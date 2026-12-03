@@ -95,11 +95,13 @@ let
   runnerDeclared = config.services.gitlabRunner.configFiles != [ ];
   runnerctl = checked.services.gitlabRunner.package;
   # Each declared package with its manager and the homes that its Nix entry
-  # reaches; Nacre's own home packages are required Nix rows.
-  homePackages = lib.mapAttrs (
-    username: _: homeConfigurations."${username}@${hostName}".config.nacre.packages
-  ) config.users.users;
-  homesOf = name: builtins.attrNames (lib.filterAttrs (_: names: names ? ${name}) homePackages);
+  # reaches; the homes add Nacre's own packages and their other packages.
+  homeRows = import ../../lib/home-package-rows.nix {
+    inherit lib homeConfigurations hostName;
+    inherit (config.users) users;
+    inherit (checked) resolvedPackages;
+  };
+  inherit (homeRows) homesOf;
   registryRows = map (entry: {
     inherit (entry)
       name
@@ -112,22 +114,6 @@ let
     owner = if entry.owners == [ ] then "machine" else lib.concatStringsSep ", " entry.owners;
     homes = if entry.source == "nix" then homesOf entry.name else [ ];
   }) (lib.filter (entry: entry.install || entry.hold) (builtins.attrValues checked.resolvedPackages));
-  ownRows =
-    lib.mapAttrsToList
-      (name: owner: {
-        inherit name owner;
-        source = "nix";
-        native = null;
-        manager = "nix";
-        kind = "required";
-        hold = false;
-        homes = homesOf name;
-      })
-      (
-        removeAttrs (lib.foldl' (a: b: a // b) { } (builtins.attrValues homePackages)) (
-          builtins.attrNames checked.resolvedPackages
-        )
-      );
   app = package: description: {
     type = "app";
     program = lib.getExe package;
@@ -136,7 +122,7 @@ let
 in
 {
   inherit deploymentName homeConfigurations;
-  packageManifest = registryRows ++ ownRows;
+  packageManifest = registryRows ++ homeRows.ownRows ++ homeRows.homeRows;
 
   packages.${system} = {
     inherit

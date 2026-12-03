@@ -99,25 +99,30 @@ These declarations fail evaluation. The message names the package:
 ## Inspect packages
 
 Run `nacre packages` to list each declared package. It changes nothing.
+It also lists each package that a home installs outside `packages`, such as the package of `programs.git`. These rows have the KIND `home`.
 
 | Column | Value |
 | --- | --- |
 | `SOURCE` | `native` or `nix` |
-| `NATIVE` | The Arch package name on Arch, the nixpkgs path on NixOS, or `-` for a Nix-only package or Nacre's own home packages |
+| `NATIVE` | The Arch package name on Arch, the nixpkgs path on NixOS, or `-` for a Nix-only package, Nacre's own home packages or a `home` row |
 | `MANAGER` | pacman, AUR, LizardByte, NixOS or Nix |
-| `OWNER` | The inventories that list it, such as `desktop` or `profile-base`, or `machine` |
-| `KIND` | `required`, `default`, `machine` or `hold-only`. A held package that Nacre does not install is `hold-only`. |
+| `OWNER` | The inventories that list it, such as `desktop` or `profile-base`, `machine`, or `home-manager` for a `home` row |
+| `KIND` | `required`, `default`, `machine`, `hold-only` or `home`. A held package that Nacre does not install is `hold-only`. |
 | `STATE` | For a native package on Arch: `installed` or `missing`. On NixOS: `installed` or `pending`. For a Nix package: `in this home`, `pending` or `not in this home`. |
 
+A `home` row comes from the home configuration: a Home Manager `programs` or `services` module, the account's `homeConfig` or `homeModules`.
+One name can have a declared row and a `home` row, such as the native `zsh` and the Nix `zsh` of `programs.zsh`.
 A Nix package is `pending` when this account will receive it with the next home activation.
 The state compares logical names with the active home generation, so a lock update does not change it.
+A `home` row compares the Nix package name instead, so a rename in nixpkgs shows the new name as `pending` until the next home activation.
 
 On Arch, after the table, `nacre packages` lists two groups:
 
 - Unmanaged: explicitly installed native packages that no entry declares. A withdrawn package that existed before Nacre is unmanaged.
 - Duplicates: declared packages that another manager also installs explicitly.
 
-A Nix package in this home is a duplicate when pacman lists its Arch package as explicitly installed.
+A declared Nix package in this home is a duplicate when pacman lists its Arch package as explicitly installed.
+Nacre does not check `home` rows for duplicates.
 An AUR entry installed from a sync repository is a duplicate too.
 A pacman entry installed as a foreign package is a duplicate too.
 
@@ -127,7 +132,7 @@ Otherwise it names the packages that require the native copy.
 
 `nacre packages --json` prints the same report as one JSON object:
 
-- `packages`: one object for each package, with `name`, `source`, `native`, `manager`, `owner`, `kind`, `hold` and `state`. `manager` is `pacman`, `aur`, `lizardbyte`, `nix` or `nixos`.
+- `packages`: one object for each row, with `name`, `source`, `native`, `manager`, `owner`, `kind`, `hold` and `state`. `manager` is `pacman`, `aur`, `lizardbyte`, `nix` or `nixos`. One name can have two objects; `kind` tells them apart.
 - `unmanaged`: the names of the unmanaged packages.
 - `duplicates`: one object with `name` and `reason` for each duplicate.
 

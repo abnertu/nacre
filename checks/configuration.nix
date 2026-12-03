@@ -608,7 +608,8 @@ assert
   && !((homeOf "second").programs.zsh.shellAliases ? v)
   && overridden == "vim";
 # lib.packageManifest: each row's kind, owner and homes, Nacre's own home
-# packages, and a withdrawn package that stays held.
+# packages, a withdrawn package that stays held, and the packages that a home
+# installs outside Nacre's entries.
 assert
   let
     manifest =
@@ -620,6 +621,20 @@ assert
             enable = false;
             hold = true;
           };
+          # A registry pname that differs from its logical name, and a
+          # withdrawn, held package that the home installs on its own.
+          packages.fixture-tool = {
+            source = "nix";
+            nix = "python3Packages.httpie";
+          };
+          packages.bat = {
+            source = "native";
+            enable = false;
+            hold = true;
+          };
+          users.users.fixture.homeModules = [
+            (builtins.toFile "bat.nix" "{ programs.bat.enable = true; }")
+          ];
           users.users.second = fixtures.login {
             homeDirectory = "/home/second";
             profiles = [ "base" ];
@@ -627,17 +642,44 @@ assert
         }
       ]).lib.packageManifest;
     row = name: lib.findFirst (entry: entry.name == name) null manifest;
+    homeRow = name: lib.findFirst (entry: entry.name == name && entry.kind == "home") null manifest;
+    homeEntry = name: homes: {
+      inherit name homes;
+      source = "nix";
+      native = null;
+      manager = "nix";
+      owner = "home-manager";
+      kind = "home";
+      hold = false;
+    };
+    both = [
+      "fixture"
+      "second"
+    ];
   in
-  row "gh" == {
-    name = "gh";
-    source = "nix";
-    native = "github-cli";
-    manager = "nix";
-    owner = "profile-dev";
-    kind = "default";
-    hold = false;
-    homes = [ "fixture" ];
-  }
+  homeRow "fzf" == homeEntry "fzf" both
+  && homeRow "git" == homeEntry "git" both
+  && homeRow "password-store" == homeEntry "password-store" [ "fixture" ]
+  && homeRow "zsh" == homeEntry "zsh" both
+  && (row "zsh").kind == "required"
+  && homeRow "bat" == homeEntry "bat" [ "fixture" ]
+  && (row "bat").kind == "hold-only"
+  && lib.all (name: homeRow name == null) [
+    "httpie"
+    "gh"
+    "nacre"
+  ]
+  &&
+    row "gh" == {
+      name = "gh";
+      source = "nix";
+      native = "github-cli";
+      manager = "nix";
+      owner = "profile-dev";
+      kind = "default";
+      hold = false;
+      homes = [ "fixture" ];
+    }
   &&
     row "yq" == {
       name = "yq";

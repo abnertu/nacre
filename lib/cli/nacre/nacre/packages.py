@@ -91,10 +91,12 @@ def lines(*argv: str) -> set[str] | None:
     return None if output is None else set(output.split())
 
 
-def home_names() -> set[str] | None:
-    """The Nix packages of the active home generation, or None without one."""
+def home_names(file: str = "nacre-packages.json") -> set[str] | None:
+    """The names that a file of the active home generation lists, or None
+    without one: Nacre's Nix packages, or with nacre-home-packages.json the
+    packages that the home installs outside Nacre's entries."""
     try:
-        text = (profile().resolve() / "nacre-packages.json").read_text()
+        text = (profile().resolve() / file).read_text()
     except OSError:
         return None
     names: object = json.loads(text)
@@ -119,6 +121,7 @@ class State:
     explicit: set[str]
     foreign: set[str]
     home: set[str] | None
+    home_extra: set[str] | None
     user: str
     system: set[str]
 
@@ -130,12 +133,14 @@ class State:
             explicit=set() if nixos else lines("pacman", "-Qqe") or set(),
             foreign=set() if nixos else lines("pacman", "-Qqm") or set(),
             home=home_names(),
+            home_extra=home_names("nacre-home-packages.json"),
             user=pwd.getpwuid(os.getuid()).pw_name,
             system=system_names() if nixos else set(),
         )
 
     def in_home(self, row: Row) -> bool:
-        return self.home is not None and row["name"] in self.home
+        names = self.home_extra if row["kind"] == "home" else self.home
+        return names is not None and row["name"] in names
 
     def describe(self, row: Row) -> str:
         """installed or missing; for Nix, in this home, pending or not in this home."""

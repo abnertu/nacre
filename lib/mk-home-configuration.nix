@@ -29,6 +29,8 @@ let
     && entry.source == "nix"
     && (entry.profiles == null || lib.any (name: builtins.elem name profiles) entry.profiles)
   ) (builtins.attrValues config.resolvedPackages);
+  installedPackages =
+    packages ++ map (entry: lib.getAttrFromPath (lib.splitString "." entry.nix) pkgs) registryEntries;
   profileModules = lib.concatMap (
     name:
     if builtins.hasAttr name profileRegistry then
@@ -59,8 +61,8 @@ inputs.home-manager.lib.homeManagerConfiguration {
       };
 
       programs.home-manager.enable = true;
-      home.packages =
-        packages ++ map (entry: lib.getAttrFromPath (lib.splitString "." entry.nix) pkgs) registryEntries;
+      home.packages = installedPackages;
+      nacre.installedPackages = installedPackages;
       nacre.packages =
         lib.genAttrs (map lib.getName packages) (_: "nacre")
         // lib.listToAttrs (

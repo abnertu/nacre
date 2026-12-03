@@ -38,10 +38,12 @@ let
     inherit pkgs deploymentName;
     inherit (nixosSystem.config.system.build) toplevel;
   };
-  homePackages = lib.mapAttrs (
-    username: _: homeConfigurations."${username}@${hostName}".config.nacre.packages
-  ) config.users.users;
-  homesOf = name: builtins.attrNames (lib.filterAttrs (_: names: names ? ${name}) homePackages);
+  homeRows = import ../../lib/home-package-rows.nix {
+    inherit lib homeConfigurations hostName;
+    inherit (config.users) users;
+    inherit (checked) resolvedPackages;
+  };
+  inherit (homeRows) homesOf;
   owned = lib.genAttrs checked.nixos.modulePackages (_: true);
   registryRows =
     map
@@ -63,22 +65,6 @@ let
         lib.filter (
           entry: entry.install && (owned ? ${entry.name} || !(entry.source == "native" && entry.archOnly))
         ) (builtins.attrValues checked.resolvedPackages)
-      );
-  ownRows =
-    lib.mapAttrsToList
-      (name: owner: {
-        inherit name owner;
-        source = "nix";
-        native = null;
-        manager = "nix";
-        kind = "required";
-        hold = false;
-        homes = homesOf name;
-      })
-      (
-        removeAttrs (lib.foldl' (a: b: a // b) { } (builtins.attrValues homePackages)) (
-          builtins.attrNames checked.resolvedPackages
-        )
       );
   # As on Arch: the reviewed Noctalia preferences of the deployment user.
   username = config.deployment.username;
@@ -102,7 +88,7 @@ in
   nixosConfigurations.${hostName} = nixosSystem;
   # Each declared package with its manager: `nixos` for the system, `nix`
   # for the homes that its entry reaches.
-  packageManifest = registryRows ++ ownRows;
+  packageManifest = registryRows ++ homeRows.ownRows ++ homeRows.homeRows;
 
   packages.${system} = {
     inherit nacre deployment;

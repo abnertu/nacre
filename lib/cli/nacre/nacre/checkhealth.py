@@ -193,7 +193,8 @@ def check_packages(machine: Machine) -> Finding:
     except ManifestError as error:
         return Finding("packages", f"cannot read the package manifest: {error}", "")
     found = duplicates(rows, State.probe())
-    natives = {row["name"]: row["native"] for row in rows}
+    # A home row shares its name with a declared row and has no native name.
+    natives = {row["name"]: row["native"] for row in rows if row["kind"] != "home"}
     advice = [f"{name} ({removal(natives[name] or name)})" for name, _ in sorted(found)]
     problem = (
         f"installed by two managers: {'; '.join(advice)}; see nacre packages"
