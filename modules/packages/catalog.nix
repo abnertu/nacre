@@ -2,10 +2,10 @@
 # A name without an entry maps to itself in pacman and in nixpkgs.
 # - `arch`: a pacman name, `{ aur = <name> | true; }` or `{ lizardbyte = <name>; }`.
 #   `aur = true` selects the AUR package of the logical name.
-# - `nix`: an attribute path in nixpkgs, or `false` for a package that NixOS
-#   does not install from its system packages: an Arch-only package, or one that
-#   a NixOS module loads. NixOS skips such a native package, and
-#   `source = "nix"` fails.
+# - `nix`: an attribute path in nixpkgs, or `false` for a package without its
+#   own nixpkgs package: an Arch-only package, or a part that a NixOS module
+#   bundles. NixOS skips such a native package unless a feature lists it in
+#   `nixos.modulePackages`, and `source = "nix"` fails.
 # - `distroOnly`: distribution-only. Only the distribution installs it, and
 #   `source = "nix"` fails.
 # - `nixOnly`: no distribution package provides it. `source = "native"` fails.

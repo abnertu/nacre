@@ -12,10 +12,13 @@
   ...
 }:
 let
-  # Native packages come from nixpkgs too; Arch-only packages have none.
-  nativePackages = lib.filter (entry: entry.install && entry.source == "native" && !entry.archOnly) (
-    builtins.attrValues checked.resolvedPackages
-  );
+  # Native packages come from nixpkgs too; Arch-only packages have none, and
+  # a feature's NixOS module installs the packages that it owns.
+  owned = checked.nixos.modulePackages;
+  nativePackages = lib.filter (
+    entry: entry.install && entry.source == "native" && !entry.archOnly && !(owned ? ${entry.name})
+  ) (builtins.attrValues checked.resolvedPackages);
+  loaded = builtins.attrNames (lib.filterAttrs (_: loads: loads) owned);
   systemPackages = map (
     entry: lib.getAttrFromPath (lib.splitString "." entry.nix) pkgs
   ) nativePackages;
@@ -61,7 +64,9 @@ in
   # so `nacre packages` compares names, never store paths.
   system.systemBuilderCommands = ''
     cp ${
-      builtins.toFile "nacre-packages.json" (builtins.toJSON (map (entry: entry.name) nativePackages))
+      builtins.toFile "nacre-packages.json" (
+        builtins.toJSON (map (entry: entry.name) nativePackages ++ loaded)
+      )
     } "$out/nacre-packages.json"
   '';
 }

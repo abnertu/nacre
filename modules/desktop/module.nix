@@ -56,6 +56,37 @@ in
         "-${config.desktop.paths.bin}/agetty --autologin ${config.deployment.username} --noclear %I $TERM"
       ];
     };
+    # The packages that the NixOS module below owns. A child loads only while
+    # its parent is installed.
+    nixos.modulePackages = lib.mkIf desktop (
+      let
+        owned = parent: names: lib.genAttrs (lib.filter installed names) (_: installed parent);
+      in
+      owned "fcitx5" [
+        "fcitx5"
+        "fcitx5-chewing"
+        "fcitx5-configtool"
+        "fcitx5-gtk"
+        "fcitx5-qt"
+      ]
+      // owned "pipewire" [
+        "pipewire"
+        "pipewire-alsa"
+        "pipewire-audio"
+        "pipewire-pulse"
+        "wireplumber"
+      ]
+      // owned "thunar" [
+        "thunar"
+        "thunar-archive-plugin"
+        "thunar-volman"
+      ]
+      // owned "mpv" [
+        "mpv"
+        "mpv-mpris"
+      ]
+      // owned "gvfs" [ "gvfs-mtp" ]
+    );
     # The bundled configuration targets the desktop stack that Arch ships.
     # nixos-unstable has the same versions; the stable release lags behind.
     # NixOS loads some desktop packages only through its own modules; each
