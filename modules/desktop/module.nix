@@ -15,6 +15,19 @@ let
     config.resolvedPackages ? ${name}
     && config.resolvedPackages.${name}.install
     && config.resolvedPackages.${name}.source == "native";
+  # On NixOS, each native fcitx5-* package is a fcitx5 addon, except the parts
+  # that NixOS's fcitx5 always bundles.
+  fcitx5Addons = lib.filter (
+    name:
+    lib.hasPrefix "fcitx5-" name
+    && installed name
+    && !config.resolvedPackages.${name}.archOnly
+    && !builtins.elem name [
+      "fcitx5-configtool"
+      "fcitx5-gtk"
+      "fcitx5-qt"
+    ]
+  ) (builtins.attrNames config.resolvedPackages);
   enabledByDefault = description: lib.mkEnableOption description // { default = true; };
 in
 {
@@ -62,13 +75,15 @@ in
       let
         owned = parent: names: lib.genAttrs (lib.filter installed names) (_: installed parent);
       in
-      owned "fcitx5" [
-        "fcitx5"
-        "fcitx5-chewing"
-        "fcitx5-configtool"
-        "fcitx5-gtk"
-        "fcitx5-qt"
-      ]
+      owned "fcitx5" (
+        [
+          "fcitx5"
+          "fcitx5-configtool"
+          "fcitx5-gtk"
+          "fcitx5-qt"
+        ]
+        ++ fcitx5Addons
+      )
       // owned "pipewire" [
         "pipewire"
         "pipewire-alsa"
@@ -114,7 +129,9 @@ in
           type = "fcitx5";
           fcitx5 = {
             waylandFrontend = true;
-            addons = lib.optional (installed "fcitx5-chewing") pkgs.fcitx5-chewing;
+            addons = map (
+              name: lib.getAttrFromPath (lib.splitString "." config.resolvedPackages.${name}.nix) pkgs
+            ) fcitx5Addons;
           };
         };
         # nixpkgs has Noto Sans CJK TC, not the Noto Sans TC family that the

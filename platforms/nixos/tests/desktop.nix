@@ -72,11 +72,13 @@ pkgs.testers.runNixOSTest {
         for family in ("Noto Sans CJK TC", "Hack"):
             assert family in families, f"font family {family} missing: {families}"
 
-    with subtest("fcitx5 offers chewing to GTK and Qt clients"):
+    with subtest("fcitx5 offers chewing and hangul to GTK and Qt clients"):
         # fcitx5-remote reports 0 while no input field has focus; the bus name shows that it runs.
         machine.wait_until_succeeds("su - fixture -c '${session} busctl --user status org.fcitx.Fcitx5'", timeout=60)
         methods = user("busctl --user call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 AvailableInputMethods")
-        assert '"chewing"' in methods, methods
+        # hangul comes from a machine package that no catalog entry names.
+        for method in ("chewing", "hangul"):
+            assert f'"{method}"' in methods, f"input method {method} missing: {methods}"
         addons = user("busctl --user call org.fcitx.Fcitx5 /controller org.fcitx.Fcitx.Controller1 GetAddons")
         print(addons)
         for addon in ("chewing", "dbusfrontend", "waylandim"):

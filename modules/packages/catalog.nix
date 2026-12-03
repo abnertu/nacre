@@ -69,6 +69,7 @@ distroOnly [
   "adwaita-icon-theme"
   "baobab"
   "blueman"
+  "fcitx5-chewing"
   "ghostty"
   "gimp"
   "gvfs"
@@ -233,15 +234,13 @@ distroOnly [
     distroOnly = true;
   };
   # Desktop packages that NixOS loads only through a module or a wrapper:
-  # fcitx5 and its addons (i18n.inputMethod), mpv and its scripts, the
+  # fcitx5 and its bundled parts (i18n.inputMethod), mpv and its scripts, the
   # PipeWire parts (services.pipewire) and Thunar and its plugins
   # (programs.thunar). modules/desktop/module.nix installs them on NixOS.
+  # A fcitx5 addon keeps its nixpkgs path: the desktop module loads each
+  # native fcitx5-* package other than these parts as an addon.
   # gvfs-mtp and pipewire-audio are part of gvfs and PipeWire on NixOS.
   fcitx5 = {
-    nix = false;
-    distroOnly = true;
-  };
-  fcitx5-chewing = {
     nix = false;
     distroOnly = true;
   };

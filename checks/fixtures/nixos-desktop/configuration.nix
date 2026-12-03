@@ -7,6 +7,7 @@
   # Sunshine is not supported on NixOS.
   programs.sunshine.enable = false;
   users.users.fixture.homeModules = [ ./home.nix ];
-  # A font that no Nacre inventory or catalog entry names.
+  # A font and a fcitx5 addon that no Nacre inventory or catalog entry names.
   packages.ttf-hack.nix = "hack-font";
+  packages.fcitx5-hangul = { };
 }

@@ -44,6 +44,8 @@ A system rollback also rolls back that home.
 - Nacre gives the deployment user zsh as its login shell, the shell that its home configures. Other accounts keep the NixOS default. On Arch, each account keeps its own shell.
 - A native package comes from its nixpkgs path in the [package catalog](../modules/packages/catalog.nix). NixOS skips a package with `nix = false` unless a NixOS module loads it.
 - NixOS modules load some desktop packages: fcitx5 and its addons, the PipeWire parts, Thunar and its plugins, mpv with its MPRIS script and the portals. Each follows its package declaration.
+- A native package whose name starts with `fcitx5-` is a fcitx5 addon. `fcitx5-gtk`, `fcitx5-qt` and `fcitx5-configtool` are part of fcitx5.
+- Give a Qt-based fcitx5 addon its `qt6Packages` path in `packages.<name>.nix`.
 - fontconfig finds the fonts of each native package, as on Arch.
 - A module loads a plugin only with its parent package. `mpv-mpris` without `mpv` stays `pending` in `nacre packages`. On Arch, pacman installs `mpv` as a dependency.
 - `gvfs-mtp` and `pipewire-audio` are part of gvfs and PipeWire on NixOS. A withdrawal does not remove them.
