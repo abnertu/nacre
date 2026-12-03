@@ -5,6 +5,7 @@
   username,
   homeConfiguration,
   systemBin,
+  platform,
 }:
 pkgs.writeShellApplication {
   name = "noctalia-config";
@@ -15,6 +16,7 @@ pkgs.writeShellApplication {
     exec ${adapterPython}/bin/python ${./.}/sync.py \
       --user ${pkgs.lib.escapeShellArg username} \
       --home-configuration ${pkgs.lib.escapeShellArg homeConfiguration} \
-      --system-bin ${pkgs.lib.escapeShellArg systemBin} "$@"
+      --system-bin ${pkgs.lib.escapeShellArg systemBin} \
+      --platform ${pkgs.lib.escapeShellArg platform} "$@"
   '';
 }

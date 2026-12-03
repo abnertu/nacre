@@ -41,6 +41,7 @@ in
         username = config.home.username;
         homeConfiguration = "${config.home.username}@${nacreConfig.networking.hostname.name}";
         systemBin = nacreConfig.desktop.paths.bin;
+        inherit (nacreConfig.deployment) platform;
       })
     ];
   };

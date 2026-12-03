@@ -90,6 +90,7 @@ let
     inherit pkgs adapterPython username;
     homeConfiguration = homeConfigurationName;
     systemBin = config.desktop.paths.bin;
+    inherit (config.deployment) platform;
   };
   runnerDeclared = config.services.gitlabRunner.configFiles != [ ];
   runnerctl = checked.services.gitlabRunner.package;

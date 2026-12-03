@@ -25,7 +25,9 @@ sync = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sync)
 
 
-class SyncTests(unittest.TestCase):
+class Fixture(unittest.TestCase):
+    """Temporary homes and fake native and Nix commands."""
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
@@ -76,13 +78,13 @@ class SyncTests(unittest.TestCase):
                 return str(self.repo).encode()
             sync.require(self.tracked, "snapshot is not tracked")
             return b"tracked"
-        if argv[0] == "/usr/bin/noctalia":
+        if Path(argv[0]).name == "noctalia":
             if len(argv) > 2 and argv[2] == "validate":
                 sync.parse(Path(argv[3]).read_bytes())
                 fallback = b"WARN fixture" if self.validation_warning else b"valid"
                 return self.validation_output or fallback
             return sync.encode(self.exported)
-        if argv[0] == "/usr/bin/nix":
+        if Path(argv[0]).name == "nix":
             return self.run_fake_nix(argv)
         if Path(argv[0]).name == "activate":
             self.assertTrue(Path(argv[0]).exists())
@@ -100,7 +102,7 @@ class SyncTests(unittest.TestCase):
         raise AssertionError("Unexpected command")
 
     def run_fake_nix(self, argv):
-        if argv[:2] == ["/usr/bin/nix", "eval"]:
+        if argv[1] == "eval":
             return json.dumps(
                 {
                     "enabled": True,
@@ -111,8 +113,11 @@ class SyncTests(unittest.TestCase):
                     "snapshotFile": str(self.selected) if self.selected else None,
                 }
             ).encode()
-        if argv[:3] == ["/usr/bin/nix", "flake", "metadata"]:
+        if argv[1:3] == ["flake", "metadata"]:
             return json.dumps({"path": str(self.reported_root)}).encode()
+        if argv[1] == "path-info":
+            # The fake NixOS build lists the deployment's closure in a file.
+            return (Path(argv[-1]) / "closure").read_bytes()
         if argv[1] == "build":
             sync.require(not self.fail_build, "fake build failure")
             self.built = sync.merge(
@@ -136,6 +141,8 @@ class SyncTests(unittest.TestCase):
             return b""
         raise AssertionError("Unexpected Nix command")
 
+
+class SyncTests(Fixture):
     def test_capture_uses_materialized_file_from_a_lazy_flake_source(self):
         self.reported_root = self.repo.parent / "lazy-flake-source"
         self.reported_origin = self.reported_root / self.target.relative_to(self.repo)
@@ -599,6 +606,180 @@ class StoppedTests(unittest.TestCase):
             )
             with self.assertRaises(RuntimeError):
                 instance.stopped()
+
+
+# The fake `nix` of the NixOS deploy: `build` links the home and the
+# deployment as `nix build --out-link` does for two installables. The
+# deployment program applies the built home and records how it ran: its
+# session id and its stdout.
+FAKE_NIX = r"""#!BASH
+set -euo pipefail
+[[ $1 == build ]] || exit 9
+read -ra stat </proc/$$/stat
+printf '%s %s\n' "${stat[5]}" "$(readlink /proc/$$/fd/1)" >"$FAKE_ROOT/built"
+printf '%s\n' "$@" >"$FAKE_ROOT/build-arguments"
+shift
+link= installables=()
+while (($#)); do
+  case $1 in
+    --out-link) link=$2; shift 2 ;;
+    --override-input) shift 3 ;;
+    --*) shift ;;
+    *) installables+=("$1"); shift ;;
+  esac
+done
+printf '%s\n' "${installables[@]}" >"$FAKE_ROOT/installables"
+[[ ! -e $FAKE_ROOT/fail-build ]] || exit 1
+home=$link deployment=$link-1
+mkdir -p "$home/home-files/.config/noctalia" "$deployment/bin"
+cp "$FAKE_ROOT/built.toml" "$home/home-files/.config/noctalia/config.toml"
+printf fixture >"$home/activate"
+if [[ -e $FAKE_ROOT/foreign-home ]]; then
+  printf '/nix/store/other-home\n' >"$deployment/closure"
+else
+  printf '%s\n' "$(readlink -f "$home")" >"$deployment/closure"
+fi
+program=$deployment/bin/fixture-workstation
+{
+  printf '#!%s\n' "$BASH"
+  printf 'read -ra stat </proc/$$/stat\n'
+  printf 'printf "%%s %%s %%s\\n" "${stat[5]}" "$(readlink /proc/$$/fd/1)" "${1:--}" >%q\n' "$FAKE_ROOT/switched"
+  printf '[[ ! -e %q ]] || exit 1\n' "$FAKE_ROOT/fail-switch"
+  printf 'cp %q %q\n' "$home/home-files/.config/noctalia/config.toml" "$FAKE_ROOT/effective.toml"
+} >"$program"
+chmod +x "$program"
+"""
+
+
+class NixosDeployTests(Fixture):
+    """deploy on NixOS: one build of the home and the system, then a switch of
+    the built system on the operator's terminal."""
+
+    def setUp(self):
+        super().setUp()
+        self.fake = Path(self.temporary.name) / "fake"
+        bin_dir = self.fake / "bin"
+        bin_dir.mkdir(parents=True)
+        bash = shutil.which("bash")
+        assert bash is not None
+        (bin_dir / "nix").write_text(FAKE_NIX.replace("BASH", bash, 1))
+        (bin_dir / "nix").chmod(0o755)
+        self.instance = sync.Sync(
+            self.repo,
+            "test",
+            "test@host",
+            self.config,
+            self.state,
+            self.control,
+            self.run_fake,
+            system_bin=bin_dir,
+            platform="nixos",
+        )
+        self.instance.stopped = self.stopped
+        # Every command that runs on the terminal, in order.
+        self.attached = []
+
+        def attach(argv):
+            self.attached.append(argv)
+            return sync.attached(argv)
+
+        self.instance.attach = attach
+        environment = mock.patch.dict("os.environ", {"FAKE_ROOT": str(self.fake)})
+        environment.start()
+        self.addCleanup(environment.stop)
+        (self.fake / "built.toml").write_bytes(
+            sync.encode(
+                sync.merge(
+                    sync.parse(self.defaults.read_bytes()),
+                    sync.parse(self.target.read_bytes()),
+                )
+            )
+        )
+
+    def run_fake(self, argv, env=None, cwd=None):
+        effective = self.fake / "effective.toml"
+        if argv[1:3] == ["config", "export"] and effective.exists():
+            self.exported = sync.merge(
+                sync.parse(effective.read_bytes()),
+                sync.parse(sync.read(self.settings)),
+            )
+        return super().run_fake(argv, env, cwd)
+
+    def switched(self):
+        marker = self.fake / "switched"
+        return marker.read_text().split() if marker.exists() else None
+
+    def test_switch_runs_the_built_system_on_the_terminal(self):
+        self.instance.overrides = ["--override-input", "nacre", "path:/src/nacre"]
+        self.instance.deploy()
+        self.assertEqual(
+            (self.fake / "installables").read_text().split(),
+            [
+                f'{self.repo}#homeConfigurations."test@host".activationPackage',
+                f"{self.repo}#deployment",
+            ],
+        )
+        terminal = [sync.os.getsid(0), sync.os.readlink("/proc/self/fd/1")]
+        session, stdout = (self.fake / "built").read_text().split()
+        self.assertEqual([int(session), stdout], terminal)
+        switched = self.switched()
+        assert switched is not None
+        self.assertEqual([int(switched[0]), switched[1]], terminal)
+        # One evaluation, then the built program; no home-only activation.
+        build, switch = self.attached
+        self.assertEqual(build[1], "build")
+        self.assertEqual(
+            Path(switch[0]).parent.parent, self.instance.system(Path(build[3]))
+        )
+        self.assertFalse(any(Path(c[0]).name == "activate" for c in self.commands))
+        self.assertFalse(any(c[1:2] in (["run"], ["build"]) for c in self.commands))
+        self.assertEqual(
+            self.exported, sync.parse((self.fake / "built.toml").read_bytes())
+        )
+
+    def test_verbose_reaches_the_build_and_the_switch(self):
+        self.instance.verbose = True
+        self.instance.deploy()
+        arguments = (self.fake / "build-arguments").read_text().split()
+        self.assertIn("--verbose", arguments)
+        self.assertIn("--print-build-logs", arguments)
+        switched = self.switched()
+        assert switched is not None
+        self.assertEqual(switched[2], "--verbose")
+
+    def test_foreign_home_in_the_system_stops_before_overrides(self):
+        self.settings.write_text('[theme]\nmode="light"\n')
+        original = self.settings.read_bytes()
+        (self.fake / "foreign-home").touch()
+        with self.assertRaisesRegex(RuntimeError, "does not hold the built home"):
+            self.instance.deploy(replace=True)
+        self.assertEqual(original, self.settings.read_bytes())
+        self.assertIsNone(self.switched())
+
+    def test_failed_switch_restores_overrides(self):
+        self.settings.write_text('[theme]\nmode="light"\n')
+        original = self.settings.read_bytes()
+        (self.fake / "fail-switch").touch()
+        with self.assertRaisesRegex(RuntimeError, "System switch failed"):
+            self.instance.deploy(replace=True)
+        self.assertEqual(original, self.settings.read_bytes())
+        self.assertFalse(self.instance.pending.exists())
+
+    def test_failed_build_leaves_overrides(self):
+        self.settings.write_text('[theme]\nmode="light"\n')
+        original = self.settings.read_bytes()
+        (self.fake / "fail-build").touch()
+        with self.assertRaisesRegex(RuntimeError, "System build failed"):
+            self.instance.deploy(replace=True)
+        self.assertEqual(original, self.settings.read_bytes())
+        self.assertIsNone(self.switched())
+
+    def test_dry_run_names_the_system_switch(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.instance.deploy(dry_run=True)
+        self.assertIn("nacre plan", output.getvalue())
+        self.assertFalse((self.fake / "installables").exists())
 
 
 if __name__ == "__main__":

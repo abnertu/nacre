@@ -132,6 +132,16 @@ def execute(
     return stdout + stderr if argv[1:3] == ["config", "validate"] else stdout
 
 
+def attached(argv: list[str]) -> int:
+    """Run a command on the operator's terminal and return its exit status.
+
+    The command keeps this process's session and output and has no timeout,
+    so sudo can ask for a password and a failure shows its own diagnostics,
+    as `nacre switch` does.
+    """
+    return subprocess.run(argv, check=False).returncode
+
+
 @dataclass(frozen=True)
 class Preferences:
     defaults: Settings
@@ -160,6 +170,9 @@ class Sync:
         run: Runner = execute,
         overrides: Sequence[str] = (),
         system_bin: Path = Path("/usr/bin"),
+        platform: str = "arch",
+        attach: Callable[[list[str]], int] = attached,
+        verbose: bool = False,
     ):
         require(bool(re.fullmatch(r"[a-z_][a-z0-9_-]*", user)), "Invalid login user")
         self.repo, self.run = repo, run
@@ -171,6 +184,13 @@ class Sync:
         self.overrides = list(overrides)
         # The platform's system program directory.
         self.system_bin = system_bin
+        # On NixOS the home belongs to the system generation: deploy switches
+        # the system instead of activating the home alone.
+        require(platform in ("arch", "nixos"), "Unknown platform")
+        self.nixos = platform == "nixos"
+        self.attach = attach
+        # `nacre --verbose`: on NixOS, the build and the switch print more.
+        self.verbose = verbose
 
     def program(self, name: str) -> str:
         return str(self.system_bin / name)
@@ -482,7 +502,9 @@ class Sync:
         atomic_write(self.settings, raw, journal["mode"])
         self.pending.unlink()
         print(
-            "GUI overrides restored; Home Manager generation was not rolled back. Backup retained."
+            "GUI overrides restored; a system generation that the switch set stays. Backup retained."
+            if self.nixos
+            else "GUI overrides restored; Home Manager generation was not rolled back. Backup retained."
         )
 
     def deploy(
@@ -503,6 +525,10 @@ class Sync:
         print("Deploy sections: " + ", ".join(sorted(before.preferences.wanted)))
         if dry_run:
             print("Dry run: no Home Manager build, activation or override changes.")
+            if self.nixos:
+                print(
+                    "Deploy switches the system; nacre plan lists its other pending changes."
+                )
             return
         with (
             self.locked(),
@@ -529,7 +555,9 @@ class Sync:
             if changed:
                 self.pending.unlink()
             print(
-                "Home Manager deployment and effective preference verification completed."
+                "System switch and effective preference verification completed."
+                if self.nixos
+                else "Home Manager deployment and effective preference verification completed."
             )
 
     def build_home(self, artifact: Path, planned: DeployPlan) -> None:
@@ -539,17 +567,37 @@ class Sync:
         changed while it built.
         """
         home = f'{self.repo}#homeConfigurations."{self.home_configuration}".activationPackage'
-        self.run(
-            [
-                self.program("nix"),
-                "build",
-                "--out-link",
-                str(artifact),
-                "--no-update-lock-file",
-                *self.overrides,
-                home,
-            ]
-        )
+        command = [
+            self.program("nix"),
+            "build",
+            "--out-link",
+            str(artifact),
+            "--no-update-lock-file",
+            *self.overrides,
+            home,
+        ]
+        if self.nixos:
+            # One evaluation gives the home and the system that embeds it;
+            # nix links the second installable at `<artifact>-1`.
+            verbose = ["--verbose", "--print-build-logs"] if self.verbose else []
+            require(
+                self.attach([*command, *verbose, f"{self.repo}#deployment"]) == 0,
+                "System build failed; no preferences written",
+            )
+            closure = self.run(
+                [
+                    self.program("nix"),
+                    "path-info",
+                    "--recursive",
+                    str(self.system(artifact)),
+                ]
+            ).split()
+            require(
+                str(artifact.resolve()).encode() in closure,
+                "The built system does not hold the built home; retry",
+            )
+        else:
+            self.run(command)
         require(
             self.preferences() == planned.preferences,
             "Selected Noctalia preferences changed during build; retry",
@@ -589,9 +637,23 @@ class Sync:
         atomic_write(self.pending, json.dumps(journal).encode())
         atomic_write(self.settings, replacement, mode)
 
+    @staticmethod
+    def system(artifact: Path) -> Path:
+        """The deployment that the NixOS build linked next to the home."""
+        return artifact.with_name(artifact.name + "-1")
+
     def activate(self, artifact: Path, wanted: Settings) -> None:
-        """Activate the built home and require the wanted effective preferences."""
-        self.run([str(artifact / "activate"), "--driver-version", "0"])
+        """Activate the built home and require the wanted effective preferences.
+
+        On NixOS, switch to the built system, which activates that home.
+        """
+        if self.nixos:
+            # The deployment's only program is named after the machine.
+            (program,) = (self.system(artifact) / "bin").iterdir()
+            verbose = ["--verbose"] if self.verbose else []
+            require(self.attach([str(program), *verbose]) == 0, "System switch failed")
+        else:
+            self.run([str(artifact / "activate"), "--driver-version", "0"])
         effective = self.export()
         require(
             not difference(effective, wanted),
@@ -614,8 +676,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--system-bin", type=Path, default=Path("/usr/bin"), help=argparse.SUPPRESS
     )
+    parser.add_argument(
+        "--platform", choices=("arch", "nixos"), required=True, help=argparse.SUPPRESS
+    )
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="deploy on NixOS: print build logs and the Home Manager activation",
+    )
     parser.add_argument(
         "--check",
         action="store_true",
@@ -689,6 +759,8 @@ def main() -> int:
             for word in ("--override-input", name, ref)
         ],
         system_bin=args.system_bin,
+        platform=args.platform,
+        verbose=args.verbose,
     )
     try:
         return run(args, sync, roots)

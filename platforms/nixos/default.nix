@@ -89,6 +89,7 @@ let
     adapterPython = inputs.nix-adapter.packages.${system}.adapterPython;
     homeConfiguration = "${username}@${hostName}";
     systemBin = config.desktop.paths.bin;
+    inherit (config.deployment) platform;
   };
   app = package: description: {
     type = "app";
