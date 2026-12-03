@@ -80,6 +80,16 @@ let
           builtins.attrNames checked.resolvedPackages
         )
       );
+  # As on Arch: the reviewed Noctalia preferences of the deployment user.
+  username = config.deployment.username;
+  noctaliaEnabled =
+    config.desktop.enable && (config.users.users.${username}.modules.noctalia-config.enable or false);
+  noctalia-config = import ../../modules/noctalia/preferences/package.nix {
+    inherit pkgs username;
+    adapterPython = inputs.nix-adapter.packages.${system}.adapterPython;
+    homeConfiguration = "${username}@${hostName}";
+    systemBin = config.desktop.paths.bin;
+  };
   app = package: description: {
     type = "app";
     program = lib.getExe package;
@@ -97,12 +107,16 @@ in
     inherit nacre deployment;
     ${deploymentName} = deployment;
     default = nacre;
-  };
+  }
+  // lib.optionalAttrs noctaliaEnabled { inherit noctalia-config; };
 
   apps.${system} = {
     nacre = app nacre "Plan, switch and inspect this machine";
     deployment = app deployment "Switch to ${deploymentName}";
     ${deploymentName} = app deployment "Switch to ${deploymentName}";
+  }
+  // lib.optionalAttrs noctaliaEnabled {
+    noctalia-config = app noctalia-config "Capture or deploy reviewed Noctalia preferences";
   };
 
   checks.${system} = { };
