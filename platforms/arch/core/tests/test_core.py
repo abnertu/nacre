@@ -1252,6 +1252,65 @@ class EtcTests(EtcHarness):
             self.native.unit("before.service"), {"enabled": True, "active": True}
         )
 
+    def test_withdrawn_running_packaged_unit_reloads_after_its_files_go(self):
+        name = "ssh/sshd_config.d/00-nix-config.conf"
+        seen: list[bool] = []
+        systemctl = self.native.systemctl
+
+        def record(rest):
+            if rest[0] == "reload":
+                seen.append(self.path(name).exists())
+            return systemctl(rest)
+
+        self.native.systemctl = record
+        for withdrawal in ("deploy", "uninstall"):
+            with self.subTest(withdrawal=withdrawal):
+                seen.clear()
+                self.native.unit("sshd.service").update(enabled=True, active=True)
+                self.native.unit("plain.service").update(enabled=True, active=True)
+                self.manifest["etc"] = [entry(name, "Port 2222\n")]
+                self.manifest["units"] = [
+                    unit("sshd.service", reloads="r-1"),
+                    unit("plain.service"),
+                ]
+                self.deploy()
+                seen.clear()
+                self.manifest["etc"] = []
+                self.manifest["units"] = []
+                if withdrawal == "deploy":
+                    self.assertIn("~ reload sshd.service, as before Nacre", self.plan())
+                    self.deploy()
+                else:
+                    self.core().purge()
+                # Reloaded once, after the drop-in went; never stopped.
+                self.assertEqual(seen, [False])
+                self.assertEqual(
+                    self.native.unit("sshd.service"), {"enabled": True, "active": True}
+                )
+                self.assertEqual(self.native.reloads["plain.service"], 0)
+                self.assertEqual(self.native.restarts["plain.service"], 0)
+                self.assertEqual(self.native.restarts["sshd.service"], 0)
+                self.deploy()
+                self.assertEqual(seen, [False])
+
+    def test_withdrawn_unit_that_stops_is_never_reloaded(self):
+        authored = "systemd/system/demo.service"
+        self.manifest["etc"] = [entry(authored, "[Service]\n", unit="demo.service")]
+        # demo.service is authored; started.service did not run before Nacre.
+        self.manifest["units"] = [
+            unit("demo.service", reloads="r-1"),
+            unit("started.service", reloads="r-1"),
+        ]
+        self.deploy()
+        self.manifest["etc"] = []
+        self.manifest["units"] = []
+        lines = self.plan()
+        self.assertFalse([line for line in lines if line.startswith("~ reload")], lines)
+        self.deploy()
+        self.assertEqual(self.native.reloads["demo.service"], 0)
+        self.assertEqual(self.native.reloads["started.service"], 0)
+        self.assertFalse(self.native.unit("started.service")["active"])
+
     def runtime_state(self):
         """The runtime records other than the packaged units of the base manifest."""
         return {

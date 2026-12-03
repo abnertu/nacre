@@ -79,7 +79,7 @@ Uninstall leaves no system generation to roll back to. The core and system adapt
 
 - Policy retired by explicitly opted-in extension adapters.
 - The AI Tailscale route, Caddy site and llama-swap configuration.
-- Units, including the firewall unit, which removes the firewall table. A packaged unit returns to its state before Nacre. Network units such as NetworkManager and tailscaled stop last.
+- Units, including the firewall unit, which removes the firewall table. A packaged unit returns to its state before Nacre. A packaged unit with reload triggers that keeps running reloads after its files go away. Network units such as NetworkManager and tailscaled stop last.
 - Recorded `/etc` files. Adopted files get their originals back.
 - System settings, as [System settings](system-settings.md) describes for a withdrawn setting.
 - Group memberships, file capabilities, sysctl values and kernel modules that Nacre set. `wheel` stays.

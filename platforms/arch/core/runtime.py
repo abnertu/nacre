@@ -951,6 +951,7 @@ class Core(BaseAdapter[CoreRequest]):
             self.actions += 1
         self.converge_modules()
         self.withdraw_units()
+        self.reload_withdrawn({unit["name"] for unit in d["units"]})
         for unit in d["units"]:
             if unit["start"]:
                 self.start_unit(unit)
@@ -1677,6 +1678,10 @@ class Core(BaseAdapter[CoreRequest]):
                 Change("~", f"{verb} {name}, as before Nacre")
                 for verb in self.unit_changes(key)
             ]
+        changes += [
+            Change("~", f"reload {name}, as before Nacre")
+            for name in self.reloads_withdrawn({unit["name"] for unit in d["units"]})
+        ]
         declared_extensions = {extension["name"] for extension in d["extensions"]}
         for key in self.state_withdrawn("extension", declared_extensions, purge=False):
             record = self.state_records[key]
@@ -1817,6 +1822,7 @@ class Core(BaseAdapter[CoreRequest]):
         self.regenerate_grub()
         if self.pending("units"):
             self.systemd.daemon_reload()
+        self.reload_withdrawn(set())
         self.purge_units(network=True)
         # Last: removing a package can remove the network that a session uses.
         self.withdraw_packages(purge=True)
@@ -1889,6 +1895,37 @@ class Core(BaseAdapter[CoreRequest]):
         declared = {unit["name"] for unit in self.desired["units"] if unit["start"]}
         for key in self.state_withdrawn("unit", declared, purge=False):
             self.restore_unit(key)
+
+    def reloads_withdrawn(self, declared: set[str]) -> list[str]:
+        """The withdrawn packaged units with reload triggers that keep running."""
+        return [
+            name
+            for name in sorted(self.receipt["reloads"])
+            if name not in declared
+            # An authored unit file stops before it goes away.
+            and not any(
+                record["unit"] == name and not record["dropin"]
+                for record in self.records.values()
+            )
+            and self.systemctl_ok("is-active", "--quiet", name)
+            and (
+                f"unit:{name}" not in self.state_records
+                or "stop" not in self.unit_changes(f"unit:{name}")
+            )
+        ]
+
+    def reload_withdrawn(self, declared: set[str]) -> None:
+        """Reload each withdrawn unit that keeps running, after its files went.
+
+        It then drops the configuration that Nacre withdrew. A unit without
+        reload triggers is never reloaded.
+        """
+        for name in self.reloads_withdrawn(declared):
+            self.systemd.reload(name)
+            self.actions += 1
+            print(f"reloaded {name}, as before Nacre")
+        for name in set(self.receipt["reloads"]) - declared:
+            self.apply("reloads", name, None)
 
     def purge_repository(self, repository: Repository) -> None:
         """Drop the repository's Include, then its file."""
