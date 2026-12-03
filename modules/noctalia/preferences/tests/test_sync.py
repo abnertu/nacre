@@ -67,6 +67,7 @@ class Fixture(unittest.TestCase):
             self.run_fake,
         )
         self.instance.stopped = self.stopped
+        self.instance.show = self.run_fake
 
     def stopped(self):
         sync.require(not self.running, "Exit Noctalia")
@@ -226,7 +227,7 @@ class SyncTests(Fixture):
 
     def test_external_snapshot_redirect_with_identical_contents_stops_activation(self):
         self.selected = EXTERNAL_FIRST
-        original = self.instance.run
+        original = self.instance.show
 
         def redirect(arguments):
             result = original(arguments)
@@ -234,7 +235,7 @@ class SyncTests(Fixture):
                 self.selected = EXTERNAL_SECOND
             return result
 
-        self.instance.run = redirect
+        self.instance.show = redirect
         with self.assertRaisesRegex(RuntimeError, "preferences changed during build"):
             self.instance.deploy()
         self.assertFalse(
@@ -452,14 +453,14 @@ class SyncTests(Fixture):
     def test_interrupt_recover_preserves_concurrent_edits(self):
         self.settings.write_text('[theme]\nmode="light"\n')
         original = self.settings.read_bytes()
-        run = self.instance.run
+        run = self.instance.show
 
         def interrupt(argv):
             if Path(argv[0]).name == "activate":
                 raise KeyboardInterrupt()
             return run(argv)
 
-        self.instance.run = interrupt
+        self.instance.show = interrupt
         with self.assertRaises(KeyboardInterrupt):
             self.instance.deploy(replace=True)
         self.assertTrue(self.instance.pending.exists())
@@ -535,14 +536,14 @@ class SyncTests(Fixture):
     def test_activation_timeout_preserves_receipt_and_releases_lock(self):
         self.settings.write_text('[theme]\nmode="light"\n')
         original = self.settings.read_bytes()
-        run = self.instance.run
+        show = self.instance.show
 
         def timeout(argv):
             if Path(argv[0]).name == "activate":
                 raise sync.CommandTimeout("fixture timeout")
-            return run(argv)
+            return show(argv)
 
-        self.instance.run = timeout
+        self.instance.show = timeout
         with self.assertRaises(sync.CommandTimeout):
             self.instance.deploy(replace=True)
         self.assertTrue(self.instance.pending.exists())
@@ -564,14 +565,14 @@ class SyncTests(Fixture):
 
     def test_receipt_never_contains_override_values(self):
         self.settings.write_text('[theme]\nmode="light"\n')
-        run = self.instance.run
+        run = self.instance.show
 
         def interrupt(argv):
             if Path(argv[0]).name == "activate":
                 raise KeyboardInterrupt()
             return run(argv)
 
-        self.instance.run = interrupt
+        self.instance.show = interrupt
         with self.assertRaises(KeyboardInterrupt):
             self.instance.deploy(replace=True)
         receipt = json.loads(self.instance.pending.read_text())
@@ -612,6 +613,97 @@ class StoppedTests(unittest.TestCase):
 # deployment as `nix build --out-link` does for two installables. The
 # deployment program applies the built home and records how it ran: its
 # session id and its stdout.
+FAKE_ARCH_NIX = r"""#!BASH
+set -euo pipefail
+printf '%s\n' "$@" >"$FAKE_ROOT/build-arguments"
+echo build-out; echo build-err >&2
+link=
+while (($#)); do
+  case $1 in
+    --out-link) link=$2; shift 2 ;;
+    *) shift ;;
+  esac
+done
+mkdir -p "$link/home-files/.config/noctalia"
+cp "$FAKE_ROOT/built.toml" "$link/home-files/.config/noctalia/config.toml"
+cp "$FAKE_ROOT/activate" "$link/activate"
+"""
+
+
+class ArchTerminalTests(Fixture):
+    """deploy on Arch: the home build and the activation run on the terminal
+    with the deployment timeout."""
+
+    def setUp(self):
+        super().setUp()
+        self.fake = Path(self.temporary.name) / "fake"
+        bin_dir = self.fake / "bin"
+        bin_dir.mkdir(parents=True)
+        bash = shutil.which("bash")
+        assert bash is not None
+        (bin_dir / "nix").write_text(FAKE_ARCH_NIX.replace("BASH", bash, 1))
+        (bin_dir / "nix").chmod(0o755)
+        self.bash = bash
+        self.activate("printf 'activate-out %s\\n' \"$*\"; echo activate-err >&2")
+        self.instance.system_bin = bin_dir
+        self.instance.show = sync.shown
+        (self.fake / "built.toml").write_bytes(self.target.read_bytes())
+        self.exported = sync.parse(self.target.read_bytes())
+        environment = mock.patch.dict("os.environ", {"FAKE_ROOT": str(self.fake)})
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def activate(self, body):
+        script = self.fake / "activate"
+        script.write_text(f"#!{self.bash}\n{body}\n")
+        script.chmod(0o755)
+
+    def terminal(self, call):
+        """Run `call` with fds 1 and 2 on a file; return what reached them."""
+        with tempfile.TemporaryFile() as capture:
+            saved = [sync.os.dup(1), sync.os.dup(2)]
+            sys.stdout.flush()
+            sys.stderr.flush()
+            sync.os.dup2(capture.fileno(), 1)
+            sync.os.dup2(capture.fileno(), 2)
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    call()
+            finally:
+                sync.os.dup2(saved[0], 1)
+                sync.os.dup2(saved[1], 2)
+                for fd in saved:
+                    sync.os.close(fd)
+            capture.seek(0)
+            return capture.read().decode()
+
+    def test_verbose_reaches_the_build_and_the_activation_output(self):
+        self.instance.verbose = True
+        output = self.terminal(self.instance.deploy)
+        arguments = (self.fake / "build-arguments").read_text().split()
+        self.assertIn("--verbose", arguments)
+        self.assertIn("--print-build-logs", arguments)
+        for line in ("build-out", "build-err", "activate-err"):
+            self.assertIn(line, output)
+        self.assertIn("activate-out --driver-version 0 --verbose", output)
+
+    def test_activation_timeout_kills_its_process_group(self):
+        self.settings.write_text('[theme]\nmode="light"\n')
+        original = self.settings.read_bytes()
+        self.activate(f"sleep 30 & echo $! >{self.fake / 'child'}; wait")
+        with (
+            mock.patch.dict(sync.COMMAND_TIMEOUTS, {"deployment": 1}),
+            self.assertRaisesRegex(sync.CommandTimeout, "timed out"),
+        ):
+            self.terminal(lambda: self.instance.deploy(replace=True))
+        child = int((self.fake / "child").read_text())
+        with self.assertRaises(ProcessLookupError):
+            sync.os.kill(child, 0)
+        self.assertTrue(self.instance.pending.exists())
+        self.instance.deploy(recover=True)
+        self.assertEqual(self.settings.read_bytes(), original)
+
+
 FAKE_NIX = r"""#!BASH
 set -euo pipefail
 [[ $1 == build ]] || exit 9

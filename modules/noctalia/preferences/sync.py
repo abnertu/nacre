@@ -77,11 +77,9 @@ class CommandTimeout(RuntimeError):
 COMMAND_TIMEOUTS = {"query": 30, "deployment": 3600}
 
 
-def execute(
-    argv: list[str], env: dict[str, str] | None = None, cwd: Path | None = None
-) -> bytes:
-    deployment = Path(argv[0]).name in ("nix", "activate")
-    timeout = COMMAND_TIMEOUTS["deployment" if deployment else "query"]
+def environment_for(argv: list[str], env: dict[str, str] | None) -> dict[str, str]:
+    """This process's environment with `env`, minus Home Manager's switches
+    for an activation."""
     environment = dict(os.environ)
     if env:
         environment.update(env)
@@ -93,9 +91,17 @@ def execute(
             "DRY_RUN",
         ):
             environment.pop(name, None)
+    return environment
+
+
+def execute(
+    argv: list[str], env: dict[str, str] | None = None, cwd: Path | None = None
+) -> bytes:
+    deployment = Path(argv[0]).name in ("nix", "activate")
+    timeout = COMMAND_TIMEOUTS["deployment" if deployment else "query"]
     process = subprocess.Popen(
         argv,
-        env=environment,
+        env=environment_for(argv, env),
         cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -130,6 +136,29 @@ def execute(
         "External command failed; output withheld to protect settings",
     )
     return stdout + stderr if argv[1:3] == ["config", "validate"] else stdout
+
+
+def shown(argv: list[str]) -> None:
+    """Run a home build or activation with its output on the terminal.
+
+    It prints no settings values. It keeps the deployment timeout; a
+    timeout kills its whole process group and keeps any pending receipt.
+    """
+    process = subprocess.Popen(
+        argv, env=environment_for(argv, None), start_new_session=True
+    )
+    try:
+        process.wait(timeout=COMMAND_TIMEOUTS["deployment"])
+    except BaseException as error:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        if isinstance(error, subprocess.TimeoutExpired):
+            raise CommandTimeout(
+                "External command timed out. Preserve any pending receipt and use deploy --recover before retrying."
+            ) from None
+        raise
+    require(process.returncode == 0, "External command failed; see its output above")
 
 
 def attached(argv: list[str]) -> int:
@@ -172,6 +201,7 @@ class Sync:
         system_bin: Path = Path("/usr/bin"),
         platform: str = "arch",
         attach: Callable[[list[str]], int] = attached,
+        show: Callable[[list[str]], object] = shown,
         verbose: bool = False,
         switch_report: Path | None = None,
     ):
@@ -190,6 +220,8 @@ class Sync:
         require(platform in ("arch", "nixos"), "Unknown platform")
         self.nixos = platform == "nixos"
         self.attach = attach
+        # On Arch, the home build and the activation run on the terminal.
+        self.show = show
         # `nacre --verbose`: on NixOS, the build and the switch print more.
         self.verbose = verbose
         # On NixOS, where to name the deployment right after it switched.
@@ -579,10 +611,10 @@ class Sync:
             *self.overrides,
             home,
         ]
+        verbose = ["--verbose", "--print-build-logs"] if self.verbose else []
         if self.nixos:
             # One evaluation gives the home and the system that embeds it;
             # nix links the second installable at `<artifact>-1`.
-            verbose = ["--verbose", "--print-build-logs"] if self.verbose else []
             require(
                 self.attach([*command, *verbose, f"{self.repo}#deployment"]) == 0,
                 "System build failed; no preferences written",
@@ -600,7 +632,7 @@ class Sync:
                 "The built system does not hold the built home; retry",
             )
         else:
-            self.run(command)
+            self.show([*command[:2], *verbose, *command[2:]])
         require(
             self.preferences() == planned.preferences,
             "Selected Noctalia preferences changed during build; retry",
@@ -660,7 +692,8 @@ class Sync:
                     self.switch_report, str(self.system(artifact).resolve()).encode()
                 )
         else:
-            self.run([str(artifact / "activate"), "--driver-version", "0"])
+            verbose = ["--verbose"] if self.verbose else []
+            self.show([str(artifact / "activate"), "--driver-version", "0", *verbose])
         effective = self.export()
         require(
             not difference(effective, wanted),
@@ -691,7 +724,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--verbose",
         action="store_true",
-        help="deploy on NixOS: print build logs and the Home Manager activation",
+        help="deploy: print build logs and the Home Manager activation",
     )
     parser.add_argument(
         "--check",
