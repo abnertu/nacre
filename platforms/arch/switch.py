@@ -594,6 +594,8 @@ class Switch:
         labels = {e["name"]: e["label"] for e in self.config["extensions"]}
         for name in extensions:
             self.optional_converge(name, labels[name])
+            # An extension reports no counts, but each one names its stage.
+            self.say(f"{labels[name]} converged.")
 
     def converge_user_services(self) -> None:
         """Enable the declared user units in the login user's manager."""

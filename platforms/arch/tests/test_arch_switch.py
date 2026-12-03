@@ -445,6 +445,14 @@ class ArchSwitchTests(unittest.TestCase):
         self.save()
         self.invoke("--plan", code=1)
 
+    def test_each_converged_extension_prints_one_line(self):
+        result = self.invoke()
+        self.assertEqual(result.stdout.count("fixture-service converged."), 1)
+        self.state["extension_not_ready"] = True
+        self.save()
+        result = self.invoke()
+        self.assertNotIn("fixture-service converged.", result.stdout)
+
     def test_user_services_are_enabled_once(self):
         self.invoke()
         self.assertEqual(self.state["user_services"], ["openrazer-daemon.service"])
