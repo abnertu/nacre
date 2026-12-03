@@ -28,7 +28,8 @@
     initramfs.images = [ "@images@" ];
   };
 
-  # Packages by logical name. docs/packages.md describes them.
+  # Packages by logical name. https://github.com/abnertu/nacre/blob/main/docs/packages.md
+  # describes them.
   # Run `nacre packages` to see each package, its manager and its state.
   # packages = {
   #   remmina = { }; # add a distribution package

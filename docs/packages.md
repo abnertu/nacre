@@ -128,5 +128,7 @@ Otherwise it names the packages that require the native copy.
 ## Change Nacre's packages
 
 The header of [`modules/packages/catalog.nix`](../modules/packages/catalog.nix) tells you how to add and withdraw a package in Nacre, and how to change its default source.
+Two inventories that give one package different sources fail evaluation with `inventories <names> give <package> different sources`.
+Give the package the same source in each inventory.
 Run `just docs` after each change to the catalog or an inventory.
 The `docs-reference` check fails while the package reference is stale.
