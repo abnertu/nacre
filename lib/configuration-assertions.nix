@@ -235,6 +235,12 @@ in
         assertion = user != null;
         message = "deployment.username must name a declared login user";
       }
+    ]
+    ++ map (name: {
+      assertion = users ? ${name};
+      message = "services.ssh.remote.authorizedKeys.\"${name}\" must name a declared login user";
+    }) (builtins.attrNames config.services.ssh.remote.authorizedKeys)
+    ++ [
       {
         assertion = user == null || user.admin;
         message = "the deployment user must be an administrator";

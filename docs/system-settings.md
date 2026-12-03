@@ -46,6 +46,31 @@ Removal or uninstall removes the drop-in and regenerates the menu from the nativ
 
 If regeneration fails, fix the reported cause and repeat the command. The last valid menu stays in place.
 
+## SSH remote login
+
+`services.ssh.remote` runs an OpenSSH server for remote login. Arch and NixOS get the same settings:
+
+```nix
+services.ssh.remote = {
+  enable = true;
+  port = 2222;
+  authorizedKeys.alice = [ "ssh-ed25519 AAAA... alice@laptop" ];
+};
+```
+
+- sshd accepts keys only. Set `passwordAuthentication = true` to accept passwords too.
+- Root cannot log in. Keyboard-interactive login stays off.
+- Nacre writes the keys of each account to `/etc/ssh/authorized_keys.d/<account>`. Keys in `~/.ssh/authorized_keys` work too.
+- Each account in `authorizedKeys` must be a login account in `users.users`.
+- The [firewall](firewall.md#feature-rules) accepts the port.
+- sshd makes its host keys at its first start. Nacre does not manage them.
+
+Before you change the port or the keys over SSH, keep the current session open. Then test a new login.
+
+On Arch, Nacre writes `/etc/ssh/sshd_config.d/00-nix-config.conf`. sshd keeps the first value that it reads, so this drop-in wins over the other drop-ins. `Port` lines add up: a `Port` line in another file keeps that port open too. Remove such lines. A change reloads `sshd.service`, and open sessions stay. Nacre saves a key file that already exists, and withdrawal restores it.
+
+Withdrawal removes the drop-in and the key files. On Arch, an sshd that ran before Nacre keeps running and reloads its own configuration. Otherwise, sshd stops.
+
 ## PowerPanel (CyberPower UPS)
 
 `services.powerpanel` manages `/etc/pwrstatd.conf`, the `powerpanel` AUR package and `pwrstatd.service`. A power failure starts a shutdown at once only with `powerfailShutdown`. Otherwise, a Battery Low event starts it, as `lowbattThreshold` and `runtimeThreshold` define. Before you change the policy, inspect `powerfailShutdown`, `lowbattThreshold`, `runtimeThreshold` and `lowbattShutdown`.

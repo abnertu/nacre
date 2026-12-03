@@ -114,6 +114,9 @@ loginctl enable-linger "$user"
 # An active UFW from before Nacre, which the first deployment disables.
 pacman -S --noconfirm --needed ufw >/dev/null
 ufw --force enable >/dev/null
+# A stock sshd from before Nacre, which keeps running after withdrawal.
+pacman -S --noconfirm --needed openssh >/dev/null
+systemctl enable --now sshd.service
 # An operator link that the deployment adopts and withdrawal restores.
 ln -s /usr/share/zoneinfo/UTC /etc/nacre-container-adopted
 chown -h "$user:wheel" /etc/nacre-container-adopted
@@ -217,6 +220,19 @@ parity() {
 }
 parity first
 
+# The declared key logs in on Arch too: nixpkgs' snakeoil test key.
+# shellcheck disable=SC2016 # the single-quoted text is a Nix expression
+key=$(nix build --no-link --print-out-paths --impure --expr '
+  let flake = builtins.getFlake "git+file://'"$source_root"'"; in
+  (import "${flake.inputs.nixpkgs}/nixos/tests/ssh-keys.nix"
+    flake.inputs.nixpkgs.legacyPackages.${builtins.currentSystem}).snakeOilPrivateKey')
+podman cp "$key" "$name:/tmp/id_ecdsa"
+podman exec "$name" chown "$user:" /tmp/id_ecdsa
+podman exec "$name" chmod 600 /tmp/id_ecdsa
+[[ $(as_user ssh -i /tmp/id_ecdsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+  -o BatchMode=yes -p 2222 "$user@127.0.0.1" id -un) == "$user" ]] ||
+  fail 'the declared SSH key does not log in'
+
 # Nacre's table loads before UFW goes away, and UFW stays disabled.
 nacre_table() { podman exec "$name" nft list table inet nacre >/dev/null 2>&1; }
 ufw_active() { podman exec "$name" ufw status | grep -qx 'Status: active'; }
@@ -305,6 +321,22 @@ fi
 [[ $(podman exec "$name" sysctl -n net.ipv4.ip_forward) == "$forward_before" ]] ||
   fail 'net.ipv4.ip_forward did not return to its value before Nacre'
 parity second
+# Whether a process listens on TCP port $1; a failed query fails the test.
+listens() {
+  local sockets
+  sockets=$(podman exec "$name" ss -Htln "sport = :$1") || fail 'ss failed'
+  [[ -n $sockets ]]
+}
+stock_sshd() {
+  podman exec "$name" systemctl is-active --quiet sshd.service ||
+    fail "the sshd from before Nacre stopped after $1"
+  if ! podman exec "$name" sshd -T | grep -qix 'port 22' ||
+    podman exec "$name" sshd -T | grep -qix 'port 2222' ||
+    ! listens 22 || listens 2222; then
+    fail "sshd did not return to its own configuration after $1"
+  fi
+}
+stock_sshd withdrawal
 if nacre_table || podman exec "$name" systemctl is-active --quiet nacre-firewall.service; then
   fail 'the withdrawn firewall still runs'
 fi
@@ -334,6 +366,7 @@ deploy redeploy.log --update || {
   fail 'redeployment failed'
 }
 nacre_table || fail 'the redeployed firewall table is not loaded'
+listens 2222 || fail 'the redeployed sshd does not listen on 2222'
 
 step 'Uninstall withdraws Nacre and keeps pacman usable'
 deploy uninstall.log --uninstall || {
@@ -344,6 +377,7 @@ if nacre_table || podman exec "$name" test -e /etc/systemd/system/nacre-firewall
   fail 'uninstall kept the Nacre firewall'
 fi
 ! ufw_active || fail 'UFW came back after uninstall'
+stock_sshd uninstall
 if podman exec "$name" sh -c 'ls /nix/var/nix/profiles/nix-config-system* >/dev/null 2>&1'; then
   fail 'uninstall kept the system generations'
 fi

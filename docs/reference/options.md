@@ -494,7 +494,7 @@ Fixed default policy for forwarded traffic.
 
 ### `networking.firewall.rules`
 
-Incoming ports to allow on every interface, over IPv4 and IPv6.
+Incoming ports to allow on every interface, over IPv4 and IPv6. A duplicate rule loads once.
 
 - Type: `list of (submodule)`
 - Default: `[ ]`
@@ -503,7 +503,7 @@ Incoming ports to allow on every interface, over IPv4 and IPv6.
   ```nix
   [
     {
-      fromPort = 22;
+      fromPort = 8080;
       protocol = "tcp";
     }
   ]
@@ -1737,6 +1737,50 @@ Interval, in seconds, between retries while the daemon finds no UPS.
 
 - Type: `integer between 1 and 300 (both inclusive)`
 - Default: `10`
+
+### `services.ssh.remote.authorizedKeys`
+
+Public keys that may log in, by login account. Each key is one
+`authorized_keys` line. Nacre writes them to `/etc/ssh/authorized_keys.d/<account>`.
+Keys in `~/.ssh/authorized_keys` work too.
+
+- Type: `attribute set of list of string matching the pattern [^
+]*[^
+[:space:]][^
+]*`
+- Default: `{ }`
+- Example:
+
+  ```nix
+  {
+    alice = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample alice@laptop"
+    ];
+  }
+  ```
+
+### `services.ssh.remote.enable`
+
+Whether to enable the OpenSSH server for remote login.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `services.ssh.remote.passwordAuthentication`
+
+Whether sshd accepts passwords. Keyboard-interactive login stays off.
+
+- Type: `boolean`
+- Default: `false`
+
+### `services.ssh.remote.port`
+
+TCP port that sshd listens on. The firewall allows it.
+
+- Type: `integer between 1 and 65535 (both inclusive)`
+- Default: `22`
+- Example: `2222`
 
 ### `services.tailscale.enable`
 

@@ -67,10 +67,10 @@ in
     example = [
       {
         protocol = "tcp";
-        fromPort = 22;
+        fromPort = 8080;
       }
     ];
-    description = "Incoming ports to allow on every interface, over IPv4 and IPv6.";
+    description = "Incoming ports to allow on every interface, over IPv4 and IPv6. A duplicate rule loads once.";
   };
   trustedInterfaces = mkOption {
     type = types.listOf interfacePattern;

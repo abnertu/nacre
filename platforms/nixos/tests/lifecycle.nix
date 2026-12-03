@@ -27,6 +27,8 @@ let
       pathsToLink = [ "/bin" ];
     };
   };
+  # The private half of the parity fixture's SSH key.
+  sshKeys = import "${pkgs.path}/nixos/tests/ssh-keys.nix" pkgs;
   # An HTTP server on one port, for the firewall probes.
   server = port: {
     wantedBy = [ "multi-user.target" ];
@@ -151,6 +153,18 @@ pkgs.testers.runNixOSTest {
               "tr '\\0' '\\n' </proc/$(systemctl show -P MainPID tailscaled.service)/environ"
               " | grep -qx TS_DEBUG_FIREWALL_MODE=nftables"
           )
+
+      with subtest("ssh: a declared key logs in, and the server offers only publickey"):
+          machine.wait_for_unit("sshd.service")
+          machine.wait_for_open_port(2222)
+          client.succeed("install -m 600 ${sshKeys.snakeOilPrivateKey} /root/id_ecdsa")
+          ssh = (
+              "ssh -i /root/id_ecdsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+              " -o BatchMode=yes -p 2222 fixture@${machineIP}"
+          )
+          assert client.succeed(f"{ssh} id -un").strip() == "fixture"
+          offered = client.fail(f"{ssh} -o PreferredAuthentications=none true 2>&1")
+          assert "Permission denied (publickey)." in offered, offered
 
       with subtest("parity: the first generation's items exist"):
           machine.wait_for_unit("nacre-parity.service")

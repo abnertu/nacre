@@ -11,6 +11,15 @@ import sys
 
 # The kernel default of the parity sysctl key, which withdrawal restores.
 FIN_TIMEOUT_BEFORE = "60"
+# The running sshd binary: NixOS keeps it off PATH.
+SSHD = '"$(readlink -f /proc/$(systemctl show -P MainPID sshd.service)/exe)"'
+SSHD_SETTINGS = [
+    "port 2222",
+    "permitrootlogin no",
+    "passwordauthentication no",
+    "kbdinteractiveauthentication no",
+    "authorizedkeysfile .ssh/authorized_keys /etc/ssh/authorized_keys.d/%u",
+]
 
 CHECKS = {
     "first": [
@@ -28,6 +37,14 @@ CHECKS = {
         (
             "the firewall accepts the port",
             "nft list chain inet nacre input | grep -q 'tcp dport 8090 accept'",
+        ),
+        *(
+            (f"sshd reports {setting}", f"{SSHD} -T | grep -qix '{setting}'")
+            for setting in SSHD_SETTINGS
+        ),
+        (
+            "the firewall accepts the SSH port",
+            "nft list chain inet nacre input | grep -q 'tcp dport 2222 accept'",
         ),
     ],
     "second": [
@@ -52,6 +69,14 @@ CHECKS = {
         (
             "the firewall port is closed",
             "! nft list ruleset 2>/dev/null | grep -q 'dport 8090'",
+        ),
+        (
+            "nothing listens on the SSH port",
+            "! { ss -Htln 'sport = :2222' || echo failed; } | grep -q .",
+        ),
+        (
+            "the declared SSH key goes away",
+            "! grep -rqs snakeoil /etc/ssh/authorized_keys.d",
         ),
     ],
 }

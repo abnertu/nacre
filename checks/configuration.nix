@@ -884,11 +884,8 @@ assert lib.all ({ module, message }: etcFailed module == [ message ]) [
     message = "invalid firewall port range";
   }
   {
-    module.networking.firewall.rules = lib.replicate 2 {
-      protocol = "tcp";
-      fromPort = 22;
-    };
-    message = "duplicate firewall rules";
+    module.services.ssh.remote.authorizedKeys.nobody = [ "ssh-ed25519 AAAA nobody" ];
+    message = "services.ssh.remote.authorizedKeys.\"nobody\" must name a declared login user";
   }
   {
     module.networking.firewall.provider = "ufw";
@@ -899,6 +896,17 @@ assert lib.all ({ module, message }: etcFailed module == [ message ]) [
     message = "a firewall forward rule needs an input or an output interface";
   }
 ];
+# A firewall rule that a feature and the operator both declare is valid.
+assert
+  etcFailed {
+    services.ssh.remote.enable = true;
+    networking.firewall.rules = [
+      {
+        protocol = "tcp";
+        fromPort = 22;
+      }
+    ];
+  } == [ ];
 # An unmanaged hotspot is not checked.
 assert
   etcFailed {

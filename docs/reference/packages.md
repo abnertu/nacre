@@ -108,6 +108,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `obs-studio` | workstation-tools | default | native | `obs-studio` | yes |  |
 | `openrazer-daemon` | openrazer | required | native | `openrazer-daemon` |  |  |
 | `openrazer-driver-dkms` | openrazer | required | native | `openrazer-driver-dkms` |  |  |
+| `openssh` | ssh | required | native | `openssh` |  |  |
 | `otf-font-awesome` | desktop | default | native | `otf-font-awesome` | yes |  |
 | `p11-kit` | base | required | native | `p11-kit` |  |  |
 | `p7zip` | profile-base | default | nix | `7zip` |  |  |

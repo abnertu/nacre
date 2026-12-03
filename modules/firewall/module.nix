@@ -84,10 +84,6 @@ in
           message = "invalid firewall port range";
         }
         {
-          assertion = lib.unique cfg.rules == cfg.rules;
-          message = "duplicate firewall rules";
-        }
-        {
           assertion = lib.all (rule: rule.input != null || rule.output != null) cfg.forwardRules;
           message = "a firewall forward rule needs an input or an output interface";
         }

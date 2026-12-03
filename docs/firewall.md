@@ -14,11 +14,11 @@ Nacre generates one nftables table, `inet nacre`, and loads it with one unit. Ar
 | `interfaceRules` | Incoming ports on one interface, optionally from a source subnet and to a destination address. |
 | `forwardRules` | Forwarding from an input interface, to an output interface, or both, optionally from a source subnet. |
 
-A name that ends in `*` matches each interface with that prefix. A rule with a subnet or address matches its address family only. A rule without one matches IPv4 and IPv6.
+A name that ends in `*` matches each interface with that prefix. A rule that two declarations name loads once. A rule with a subnet or address matches its address family only. A rule without one matches IPv4 and IPv6.
 
 ```nix
 networking.firewall = {
-  rules = [ { protocol = "tcp"; fromPort = 22; } ];
+  rules = [ { protocol = "tcp"; fromPort = 8080; } ];
   interfaceRules = [
     { interface = "eth1"; protocol = "tcp"; fromPort = 9100; from = "192.168.1.0/24"; }
   ];
@@ -29,6 +29,7 @@ networking.firewall = {
 
 | Feature | Rules |
 | --- | --- |
+| SSH | The port of `services.ssh.remote`, over TCP. |
 | Tailscale | `tailscale0` is a trusted interface. tailscaled writes its own rules to nftables. |
 | Virtualization | DHCP, DHCPv6 and DNS input from `podman*` and `virbr*`. Forwarding from and to these bridges. |
 | Hotspot | DHCP input on the AP interface. DNS input from the AP subnet. Forwarding from the AP to the uplink. |

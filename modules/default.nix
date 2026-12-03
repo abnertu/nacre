@@ -63,6 +63,7 @@
   packages.module = ./packages/module.nix;
   power-profiles.module = ./power-profiles/module.nix;
   powerpanel.module = ./powerpanel/module.nix;
+  ssh.module = ./ssh/module.nix;
   sunshine = {
     module = ./sunshine/module.nix;
     home = [ { always = ./sunshine/home.nix; } ];
