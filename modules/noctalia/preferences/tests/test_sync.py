@@ -646,6 +646,7 @@ program=$deployment/bin/fixture-workstation
   printf 'printf "%%s %%s %%s\\n" "${stat[5]}" "$(readlink /proc/$$/fd/1)" "${1:--}" >%q\n' "$FAKE_ROOT/switched"
   printf '[[ ! -e %q ]] || exit 1\n' "$FAKE_ROOT/fail-switch"
   printf 'cp %q %q\n' "$home/home-files/.config/noctalia/config.toml" "$FAKE_ROOT/effective.toml"
+  printf '[[ ! -e %q ]] || printf "[theme]\\nmode = \\"light\\"\\n" >%q\n' "$FAKE_ROOT/wrong-effective" "$FAKE_ROOT/effective.toml"
 } >"$program"
 chmod +x "$program"
 """
@@ -746,6 +747,34 @@ class NixosDeployTests(Fixture):
         switched = self.switched()
         assert switched is not None
         self.assertEqual(switched[2], "--verbose")
+
+    def test_switch_report_names_the_switched_deployment(self):
+        report = Path(self.temporary.name) / "report"
+        self.instance.switch_report = report
+        (self.fake / "wrong-effective").touch()
+        # The report follows the switch, not the verification after it.
+        with self.assertRaisesRegex(RuntimeError, "Effective preferences"):
+            self.instance.deploy()
+        build = self.attached[0]
+        self.assertEqual(
+            report.read_text(),
+            str(self.instance.system(Path(build[3])).resolve()),
+        )
+
+    def test_switch_report_stays_empty_without_a_switch(self):
+        report = Path(self.temporary.name) / "report"
+        self.instance.switch_report = report
+        for case in ("dry-run", "fail-build", "fail-switch"):
+            with self.subTest(case):
+                if case == "dry-run":
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        self.instance.deploy(dry_run=True)
+                else:
+                    (self.fake / case).touch()
+                    with self.assertRaises(RuntimeError):
+                        self.instance.deploy()
+                    (self.fake / case).unlink()
+                self.assertFalse(report.exists())
 
     def test_foreign_home_in_the_system_stops_before_overrides(self):
         self.settings.write_text('[theme]\nmode="light"\n')

@@ -62,6 +62,11 @@ class NacreTests(unittest.TestCase):
             '  [[ -z ${FAKE_EVAL_ERROR:-} ]] || { echo "$FAKE_EVAL_ERROR" >&2; exit 1; }\n'
             '  cat "$FAKE_EVAL"; exit 0\n'
             "fi\n"
+            'if [[ " $* " == *" run "* ]]; then\n'
+            "  prev=; for a; do [[ $prev == --switch-report ]] && report=$a; prev=$a; done\n"
+            '  [[ -z ${FAKE_REPORT:-} || -z ${report:-} ]] || echo "$FAKE_REPORT" > "$report"\n'
+            "  [[ -z ${FAKE_INTERRUPT:-} ]] || kill -INT 0\n"
+            "fi\n"
             '[[ -z ${NIX_STATUS:-} ]] || exit "$NIX_STATUS"\n'
             f'[[ " $* " != *" --print-out-paths "* ]] || echo {self.root / "artifact"}',
         )
@@ -234,6 +239,54 @@ class NacreTests(unittest.TestCase):
         self.assertEqual(
             tail, "capture --repo /elsewhere --override-input nacre path:/src/nacre"
         )
+
+    def test_noctalia_deploy_on_nixos_records_the_switch(self):
+        (self.root / "etc").mkdir(exist_ok=True)
+        (self.root / "etc/NIXOS").write_text("")
+        self.env["NACRE_ROOT"] = str(self.root)
+        state = self.home / ".local/state/nacre/last-switch"
+        deployment = "/nix/store/0000-fixture-deployment"
+        # A switch whose verification failed: the record and the tool's status.
+        result = self.run_nacre(
+            "noctalia", "deploy", FAKE_REPORT=deployment, NIX_STATUS="1"
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(state.read_text().split()[1:], ["unknown", deployment])
+        # No switch: the record stays.
+        state.write_text("earlier\n")
+        result = self.run_nacre("noctalia", "deploy", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state.read_text(), "earlier\n")
+        # An interrupt after the switch: nacre still records it; the tool dies
+        # by SIGINT, which shows that it kept the default action.
+        interrupted = subprocess.run(
+            [NACRE, "noctalia", "deploy"],
+            env=self.env | {"FAKE_REPORT": deployment, "FAKE_INTERRUPT": "1"},
+            capture_output=True,
+            text=True,
+            start_new_session=True,
+        )
+        self.assertEqual(interrupted.returncode, 130, interrupted.stderr)
+        self.assertEqual(state.read_text().split()[2], deployment)
+        # The record names the checkout that the tool built.
+        other = self.root / "other"
+        other.mkdir()
+        git = ["git", "-C", str(other), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        subprocess.run(
+            [*git, "commit", "-q", "--allow-empty", "-m", "init"], check=True
+        )
+        head = subprocess.run(
+            [*git, "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        result = self.run_nacre(
+            "noctalia", "deploy", "--repo", str(other), FAKE_REPORT=deployment
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(state.read_text().split()[1], head)
 
     def test_failed_build_never_deploys(self):
         result = self.run_nacre("switch", NIX_STATUS="1")

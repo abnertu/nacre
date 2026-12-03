@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import signal
 import subprocess
 import sys
 from collections.abc import Sequence
@@ -73,6 +74,25 @@ class Machine:
         """Replace this process with `nix COMMAND`."""
         argv = ["nix", *self.log_format, command, *self.nix_args, *args]
         os.execvp(argv[0], argv)
+
+    def nix_child(self, command: str, *args: str) -> int:
+        """Run `nix COMMAND` as a child; return its exit status, 128+N for signal N.
+
+        The child keeps the default SIGINT action, so Ctrl-C stops it. This
+        process ignores SIGINT until the child exits, so it can act on the
+        child's result after an interrupt.
+        """
+        argv = ["nix", *self.log_format, command, *self.nix_args, *args]
+        previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        try:
+            process = subprocess.Popen(
+                argv,
+                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+            )
+            status = process.wait()
+        finally:
+            signal.signal(signal.SIGINT, previous)
+        return 128 - status if status < 0 else status
 
     def nix_root(self, preserve: str, command: str, *args: str) -> NoReturn:
         """Replace this process with `sudo nix COMMAND`, keeping `preserve`."""

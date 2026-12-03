@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .checkhealth import checkhealth
-from .common import Refusal, Usage, config_home, on_nixos, revision, styled
+from .common import Refusal, Usage, config_home, now, on_nixos, revision, styled
 from .deploy import advance_snapshot, deploy, forget
 from .generations import list_generations, rollback
 from .install import Installer
-from .machine import Machine, find_flake
+from .machine import Machine, find_flake, write_record
 from .packages import packages
 from .status import changes, status
 from .upgrade import upgrade_self
@@ -216,15 +217,24 @@ def noctalia_command(machine: Machine, args: list[str]) -> int:
     # Preference evaluation and the home build use the same input overrides.
     repo = [] if "--repo" in args else ["--repo", str(machine.flake)]
     verbose = ["--verbose"] if machine.verbose else []
-    machine.nix(
-        "run",
-        machine.target("noctalia-config"),
-        "--",
-        *args,
-        *repo,
-        *machine.overrides,
-        *verbose,
-    )
+    command = [*args, *repo, *machine.overrides, *verbose]
+    app = [machine.target("noctalia-config"), "--"]
+    if args[0] != "deploy" or not on_nixos():
+        machine.nix("run", *app, *command)
+    # On NixOS, deploy switches the system: record the switch as `nacre
+    # switch` does, from the tool's report, whatever the tool's status.
+    with tempfile.TemporaryDirectory(prefix="nacre-noctalia-") as directory:
+        report = Path(directory) / "switched"
+        status = machine.nix_child(
+            "run", *app, command[0], "--switch-report", str(report), *command[1:]
+        )
+        switched = report.read_text().strip() if report.is_file() else ""
+    if switched:
+        built = (
+            Path(args[args.index("--repo") + 1]) if "--repo" in args else machine.flake
+        )
+        write_record("last-switch", f"{now()} {revision(built)} {switched}")
+    return status
 
 
 def forget_command(machine: Machine, args: list[str]) -> int:

@@ -173,6 +173,7 @@ class Sync:
         platform: str = "arch",
         attach: Callable[[list[str]], int] = attached,
         verbose: bool = False,
+        switch_report: Path | None = None,
     ):
         require(bool(re.fullmatch(r"[a-z_][a-z0-9_-]*", user)), "Invalid login user")
         self.repo, self.run = repo, run
@@ -191,6 +192,8 @@ class Sync:
         self.attach = attach
         # `nacre --verbose`: on NixOS, the build and the switch print more.
         self.verbose = verbose
+        # On NixOS, where to name the deployment right after it switched.
+        self.switch_report = switch_report
 
     def program(self, name: str) -> str:
         return str(self.system_bin / name)
@@ -652,6 +655,10 @@ class Sync:
             (program,) = (self.system(artifact) / "bin").iterdir()
             verbose = ["--verbose"] if self.verbose else []
             require(self.attach([str(program), *verbose]) == 0, "System switch failed")
+            if self.switch_report is not None:
+                atomic_write(
+                    self.switch_report, str(self.system(artifact).resolve()).encode()
+                )
         else:
             self.run([str(artifact / "activate"), "--driver-version", "0"])
         effective = self.export()
@@ -691,6 +698,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="capture only: exit 3 when live preferences differ from the snapshot",
     )
+    parser.add_argument("--switch-report", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--replace-overrides", action="store_true")
     parser.add_argument("--recover", action="store_true")
     parser.add_argument(
@@ -761,6 +769,7 @@ def main() -> int:
         system_bin=args.system_bin,
         platform=args.platform,
         verbose=args.verbose,
+        switch_report=args.switch_report,
     )
     try:
         return run(args, sync, roots)

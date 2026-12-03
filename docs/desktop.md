@@ -85,7 +85,7 @@ On NixOS, the home is part of the system generation. Deploy builds the system an
 - The switch asks for sudo.
 - The switch also deploys every other pending change of the checkout. Run `nacre plan` first to list them.
 - A failed switch restores the GUI overrides. A system generation that the switch already set stays.
-- `nacre status` keeps the time of the last `nacre switch`.
+- A successful switch becomes the last switch in `nacre status` and `nacre checkhealth`. This also applies when the verification after it fails.
 
 Conflicting GUI overrides stop deployment. To replace owned overrides deliberately, stop the shell first:
 
