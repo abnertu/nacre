@@ -19,9 +19,9 @@ let
   cases = {
     role = {
       module = {
-        role = lib.mkForce "workstation";
+        role = lib.mkForce "runner";
       };
-      expect = "role = \"workstation\" is not supported on NixOS";
+      expect = "role = \"runner\" is not supported on NixOS";
     };
     extensions = {
       module.arch.extensions.fixture = {
@@ -41,7 +41,6 @@ let
   };
   # Each unsupported feature, switched on.
   unsupported = {
-    "desktop.enable".desktop.enable = true;
     "programs.ai.llama.enable".programs.ai.llama.enable = true;
     "programs.ai.claudeDesktop.enable".programs.ai.claudeDesktop.enable = true;
     "services.gitlabRunner.enable".services.gitlabRunner = {

@@ -3,6 +3,8 @@
   description = "Nacre: declarative Arch Linux + Hyprland, layered with Nix";
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    # The NixOS desktop stack, at the versions that the bundled configuration targets.
+    nixpkgs-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
     home-manager = {
       url = "github:nix-community/home-manager/release-26.05";
@@ -217,6 +219,7 @@
         nixos-system = nixosMachine.nixosConfigurations.nixfixture.config.system.build.toplevel;
         nixos-deployment = nixosMachine.packages.${system}.deployment;
         nixos-lifecycle = import ./platforms/nixos/tests/lifecycle.nix { inherit inputs pkgs; };
+        nixos-desktop = import ./platforms/nixos/tests/desktop.nix { inherit inputs pkgs; };
       }
       // (import ./checks {
         inherit lib pkgs;

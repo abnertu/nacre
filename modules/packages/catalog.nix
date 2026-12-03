@@ -2,8 +2,9 @@
 # A name without an entry maps to itself in pacman and in nixpkgs.
 # - `arch`: a pacman name, `{ aur = <name> | true; }` or `{ lizardbyte = <name>; }`.
 #   `aur = true` selects the AUR package of the logical name.
-# - `nix`: an attribute path in nixpkgs, or `false` for an Arch-only package
-#   without a NixOS counterpart. NixOS skips such a native package, and
+# - `nix`: an attribute path in nixpkgs, or `false` for a package that NixOS
+#   does not install from its system packages: an Arch-only package, or one that
+#   a NixOS module loads. NixOS skips such a native package, and
 #   `source = "nix"` fails.
 # - `distroOnly`: distribution-only. Only the distribution installs it, and
 #   `source = "nix"` fails.
@@ -64,59 +65,30 @@ let
 in
 # GUI applications, fonts, themes and desktop components.
 distroOnly [
-  "adobe-source-code-pro-fonts"
-  "adw-gtk-theme"
-  "adwaita-cursors"
   "adwaita-fonts"
   "adwaita-icon-theme"
   "baobab"
   "blueman"
-  "fcitx5"
-  "fcitx5-chewing"
-  "fcitx5-configtool"
-  "fcitx5-gtk"
-  "fcitx5-qt"
   "ghostty"
   "gimp"
   "gvfs"
-  "gvfs-mtp"
   "hypridle"
   "hyprland"
   "hyprlock"
   "hyprpolkitagent"
   "hyprsunset"
-  "inter-font"
   "loupe"
-  "mpv"
-  "mpv-mpris"
   "noctalia"
   "noto-fonts"
-  "noto-fonts-emoji"
   "nwg-displays"
   "nwg-look"
   "obs-studio"
-  "otf-font-awesome"
   "papirus-icon-theme"
   "pavucontrol"
   "pipewire"
-  "pipewire-alsa"
-  "pipewire-audio"
-  "pipewire-pulse"
   "qalculate-gtk"
-  "qt5ct"
-  "qt6-5compat"
-  "qt6ct"
   "quickshell"
   "swappy"
-  "thunar"
-  "thunar-archive-plugin"
-  "thunar-volman"
-  "ttf-droid"
-  "ttf-fantasque-nerd"
-  "ttf-fira-code"
-  "ttf-firacode-nerd"
-  "ttf-jetbrains-mono"
-  "ttf-jetbrains-mono-nerd"
   "tumbler"
   "uwsm"
   "virt-manager"
@@ -151,6 +123,7 @@ distroOnly [
 // {
   bibata-cursor-theme = {
     arch.aur = "bibata-cursor-theme-bin";
+    nix = "bibata-cursors";
     distroOnly = true;
   };
   claude-desktop = {
@@ -167,8 +140,10 @@ distroOnly [
   nix-output-monitor.nixOnly = true;
   # npm depends on nodejs and adds npm and npx.
   nodejs.arch = "npm";
+  # The nixpkgs Noto CJK fonts hold the TC variant.
   noto-fonts-tc-vf = {
     arch.aur = true;
+    nix = "noto-fonts-cjk-sans";
     distroOnly = true;
   };
   p7zip.arch = "7zip";
@@ -183,6 +158,7 @@ distroOnly [
   tree-sitter.arch = "tree-sitter-cli";
   ttf-victor-mono = {
     arch.aur = true;
+    nix = "victor-mono";
     distroOnly = true;
   };
   vesktop = {
@@ -193,8 +169,133 @@ distroOnly [
     arch.aur = "vicinae-bin";
     distroOnly = true;
   };
+  # nixpkgs has no Zen Browser.
   zen-browser = {
     arch.aur = "zen-browser-bin";
+    nix = false;
+    distroOnly = true;
+  };
+  # Desktop packages whose nixpkgs path differs from the logical name.
+  adobe-source-code-pro-fonts = {
+    nix = "source-code-pro";
+    distroOnly = true;
+  };
+  adw-gtk-theme = {
+    nix = "adw-gtk3";
+    distroOnly = true;
+  };
+  adwaita-cursors = {
+    nix = "adwaita-icon-theme";
+    distroOnly = true;
+  };
+  inter-font = {
+    nix = "inter";
+    distroOnly = true;
+  };
+  noto-fonts-emoji = {
+    nix = "noto-fonts-color-emoji";
+    distroOnly = true;
+  };
+  otf-font-awesome = {
+    nix = "font-awesome";
+    distroOnly = true;
+  };
+  qt5ct = {
+    nix = "libsForQt5.qt5ct";
+    distroOnly = true;
+  };
+  qt6-5compat = {
+    nix = "qt6.qt5compat";
+    distroOnly = true;
+  };
+  qt6ct = {
+    nix = "qt6Packages.qt6ct";
+    distroOnly = true;
+  };
+  ttf-fantasque-nerd = {
+    nix = "nerd-fonts.fantasque-sans-mono";
+    distroOnly = true;
+  };
+  ttf-fira-code = {
+    nix = "fira-code";
+    distroOnly = true;
+  };
+  ttf-firacode-nerd = {
+    nix = "nerd-fonts.fira-code";
+    distroOnly = true;
+  };
+  ttf-jetbrains-mono = {
+    nix = "jetbrains-mono";
+    distroOnly = true;
+  };
+  ttf-jetbrains-mono-nerd = {
+    nix = "nerd-fonts.jetbrains-mono";
+    distroOnly = true;
+  };
+  # Desktop packages that NixOS loads only through a module or a wrapper:
+  # fcitx5 and its addons (i18n.inputMethod), mpv and its scripts, the
+  # PipeWire parts (services.pipewire) and Thunar and its plugins
+  # (programs.thunar). modules/desktop/module.nix installs them on NixOS.
+  # gvfs-mtp and pipewire-audio are part of gvfs and PipeWire on NixOS.
+  fcitx5 = {
+    nix = false;
+    distroOnly = true;
+  };
+  fcitx5-chewing = {
+    nix = false;
+    distroOnly = true;
+  };
+  fcitx5-configtool = {
+    nix = false;
+    distroOnly = true;
+  };
+  fcitx5-gtk = {
+    nix = false;
+    distroOnly = true;
+  };
+  fcitx5-qt = {
+    nix = false;
+    distroOnly = true;
+  };
+  gvfs-mtp = {
+    nix = false;
+    distroOnly = true;
+  };
+  mpv = {
+    nix = false;
+    distroOnly = true;
+  };
+  mpv-mpris = {
+    nix = false;
+    distroOnly = true;
+  };
+  pipewire-alsa = {
+    nix = false;
+    distroOnly = true;
+  };
+  pipewire-audio = {
+    nix = false;
+    distroOnly = true;
+  };
+  pipewire-pulse = {
+    nix = false;
+    distroOnly = true;
+  };
+  thunar = {
+    nix = false;
+    distroOnly = true;
+  };
+  thunar-archive-plugin = {
+    nix = false;
+    distroOnly = true;
+  };
+  thunar-volman = {
+    nix = false;
+    distroOnly = true;
+  };
+  # Desktop packages without a nixpkgs package. NixOS skips them.
+  ttf-droid = {
+    nix = false;
     distroOnly = true;
   };
   # Packages whose nixpkgs name differs from the logical name.

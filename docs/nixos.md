@@ -1,11 +1,12 @@
 # NixOS
 
-Nacre runs the `minimal` role on NixOS from the same typed policy as on Arch.
+Nacre runs the `minimal` and `workstation` roles on NixOS from the same typed policy as on Arch.
 One configuration gives the same effect on both platforms, except where this guide names a difference.
 
 ## Machine flake
 
-Set `deployment.platform = "nixos"` and `role = "minimal"` in `configuration.nix`.
+Set `deployment.platform = "nixos"` and a `role` in `configuration.nix`.
+A `workstation` machine also sets `programs.sunshine.enable = false`, because NixOS does not support Sunshine.
 Pass native NixOS settings, such as the hardware configuration, the boot loader and `system.stateVersion`, as `nixosModules`.
 Pass `self`, so that the system records the revision of the machine flake:
 
@@ -40,19 +41,24 @@ A system rollback also rolls back that home.
 ## Differences from Arch
 
 - Nacre declares the login accounts. They need not exist before deployment.
-- Nacre does not set the login shell on either platform. Set `users.users.<name>.shell` in `nixosModules`.
+- Nacre gives the deployment user zsh as its login shell, the shell that its home configures. Other accounts keep the NixOS default. On Arch, each account keeps its own shell.
 - A native package comes from its nixpkgs path in the [package catalog](../modules/packages/catalog.nix). NixOS skips a package with `nix = false`.
+- NixOS modules load some desktop packages: fcitx5 and its addons, the PipeWire parts, Thunar and its plugins, mpv with its MPRIS script, the fonts and the portals. Each follows its package declaration.
+- `gvfs-mtp` and `pipewire-audio` are part of gvfs and PipeWire on NixOS. A withdrawal does not remove them.
+- nixpkgs has no Noto Sans TC. `noto-fonts-tc-vf` installs Noto Sans CJK TC, and fontconfig substitutes it for Noto Sans TC.
+- The desktop stack comes from the `nixpkgs-unstable` input of Nacre: Hyprland, hyprpolkitagent, its portal, Quickshell, Noctalia, UWSM and Vicinae. The bundled configuration targets the versions that Arch ships.
+- nixpkgs has no `ttf-droid` and no `zen-browser`. NixOS skips them.
 - `uninstall`, `forget`, `changes`, `install`, `ai`, `hotspot` and `noctalia` exit 2 on NixOS.
 
 ## Unsupported features
 
 These options fail evaluation on NixOS:
 
-- `desktop.enable`, `programs.sunshine.enable` and `hardware.openrazer.enable`.
+- `programs.sunshine.enable` and `hardware.openrazer.enable`.
 - `programs.ai.llama.enable` and `programs.ai.claudeDesktop.enable`.
 - `services.gitlabRunner.enable`, `networking.hotspot.enable` and `services.powerpanel.enable`.
 - `boot.grub.kernelParams`, `security.fileCapabilities` and `systemd.user.enabledUnits`.
 - `packages.<name>.hold` and `manage = false`.
-- `arch.extensions` and a role other than `minimal`.
+- `arch.extensions` and `role = "runner"`.
 
 The NixOS firewall is off. Nacre loads its own nftables table, as on Arch. `networking.nftables.enable` in `nixosModules` fails evaluation. See [Firewall](firewall.md).

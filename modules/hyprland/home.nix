@@ -3,12 +3,13 @@
   config,
   lib,
   pkgs,
+  nacreConfig,
   user ? { },
   ...
 }:
 let
   baseline = import ../../lib/home-baseline.nix lib;
-  uwsm = "/usr/bin/uwsm";
+  uwsm = "${nacreConfig.desktop.paths.bin}/uwsm";
   hyprlandPath = user.development.hyprlandPath or null;
   target = "${config.xdg.configHome}/hypr";
   files = [

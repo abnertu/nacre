@@ -10,7 +10,7 @@
       Wants = lib.optional nacreConfig.programs.vicinae.enable "vicinae.service";
     };
     Service = {
-      ExecStart = "/usr/bin/noctalia";
+      ExecStart = "${nacreConfig.desktop.paths.bin}/noctalia";
       Restart = "on-failure";
       RestartSec = "2s";
       TimeoutStopSec = "5s";

@@ -80,7 +80,7 @@ COMMAND_TIMEOUTS = {"query": 30, "deployment": 3600}
 def execute(
     argv: list[str], env: dict[str, str] | None = None, cwd: Path | None = None
 ) -> bytes:
-    deployment = argv[0] == "/usr/bin/nix" or Path(argv[0]).name == "activate"
+    deployment = Path(argv[0]).name in ("nix", "activate")
     timeout = COMMAND_TIMEOUTS["deployment" if deployment else "query"]
     environment = dict(os.environ)
     if env:
@@ -159,6 +159,7 @@ class Sync:
         control: Path,
         run: Runner = execute,
         overrides: Sequence[str] = (),
+        system_bin: Path = Path("/usr/bin"),
     ):
         require(bool(re.fullmatch(r"[a-z_][a-z0-9_-]*", user)), "Invalid login user")
         self.repo, self.run = repo, run
@@ -168,13 +169,18 @@ class Sync:
         self.pending = control / "pending.json"
         # --override-input pairs for the home build, as nacre passes them.
         self.overrides = list(overrides)
+        # The platform's system program directory.
+        self.system_bin = system_bin
+
+    def program(self, name: str) -> str:
+        return str(self.system_bin / name)
 
     def validate(self, data: Settings) -> None:
         with tempfile.TemporaryDirectory(prefix="noctalia-validate-") as directory:
             candidate = Path(directory) / "config.toml"
             candidate.write_bytes(encode(data))
             result = self.run(
-                ["/usr/bin/noctalia", "config", "validate", str(candidate)]
+                [self.program("noctalia"), "config", "validate", str(candidate)]
             )
             # Diagnostics may quote arbitrary values or user-defined key names.
             # Report only section names from our fixed preference allowlist.
@@ -192,20 +198,22 @@ class Sync:
                 b"warn" not in result.lower(),
                 "Noctalia validation warnings require review"
                 + detail
-                + ". Run /usr/bin/noctalia config validate locally to inspect "
+                + f". Run {self.program('noctalia')} config validate locally to inspect "
                 "the live configuration; candidate-only warnings may differ. "
                 "Raw diagnostics withheld to protect settings; no preferences written.",
             )
 
     def export(self) -> Settings:
         return parse(
-            self.run(["/usr/bin/noctalia", "config", "export", "--credentials", "omit"])
+            self.run(
+                [self.program("noctalia"), "config", "export", "--credentials", "omit"]
+            )
         )
 
     def stopped(self) -> None:
         # pgrep's exit 1 is an expected negative result, not a command failure.
         result = subprocess.run(
-            ["/usr/bin/pgrep", "-u", str(os.getuid()), "-x", "noctalia"],
+            [self.program("pgrep"), "-u", str(os.getuid()), "-x", "noctalia"],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
@@ -252,7 +260,7 @@ class Sync:
         selection = json.loads(
             self.run(
                 [
-                    "/usr/bin/nix",
+                    self.program("nix"),
                     "eval",
                     "--option",
                     "eval-cache",
@@ -286,7 +294,7 @@ class Sync:
             json.loads(
                 self.run(
                     [
-                        "/usr/bin/nix",
+                        self.program("nix"),
                         "flake",
                         "metadata",
                         "--json",
@@ -526,7 +534,7 @@ class Sync:
         home = f'{self.repo}#homeConfigurations."{self.home_configuration}".activationPackage'
         self.run(
             [
-                "/usr/bin/nix",
+                self.program("nix"),
                 "build",
                 "--out-link",
                 str(artifact),
@@ -596,6 +604,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("operation", choices=("capture", "deploy"))
     parser.add_argument("--user", required=True, help=argparse.SUPPRESS)
     parser.add_argument("--home-configuration", required=True, help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--system-bin", type=Path, default=Path("/usr/bin"), help=argparse.SUPPRESS
+    )
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
@@ -670,6 +681,7 @@ def main() -> int:
             for name, ref in args.override_input
             for word in ("--override-input", name, ref)
         ],
+        system_bin=args.system_bin,
     )
     try:
         return run(args, sync, roots)

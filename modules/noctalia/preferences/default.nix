@@ -40,6 +40,7 @@ in
         inherit pkgs adapterPython;
         username = config.home.username;
         homeConfiguration = "${config.home.username}@${nacreConfig.networking.hostname.name}";
+        systemBin = nacreConfig.desktop.paths.bin;
       })
     ];
   };

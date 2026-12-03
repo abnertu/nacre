@@ -83,6 +83,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `linux-headers` | openrazer | required | native | `linux-headers` |  |  |
 | `loupe` | desktop | default | native | `loupe` | yes |  |
 | `lsd` | profile-base | required | nix | `lsd` |  |  |
+| `lua` | desktop | required | native | `lua` |  |  |
 | `mpv` | desktop | default | native | `mpv` | yes |  |
 | `mpv-mpris` | desktop | default | native | `mpv-mpris` | yes |  |
 | `mpvpaper` | desktop | default | native | `mpvpaper` (AUR) | yes |  |

@@ -1,13 +1,62 @@
 # The graphical session: its switches, tty1 autologin and the session,
 # portal, input-method, terminal, theme and workstation tool packages.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  inputs,
+  ...
+}:
 let
   desktop = config.desktop.enable;
+  nixos = config.deployment.platform == "nixos";
+  unstable = inputs.nixpkgs-unstable.legacyPackages.${config.nixpkgs.hostPlatform};
+  installed =
+    name:
+    config.resolvedPackages ? ${name}
+    && config.resolvedPackages.${name}.install
+    && config.resolvedPackages.${name}.source == "native";
+  # NixOS links fonts only from fonts.packages, not from the system packages.
+  fonts = [
+    "adobe-source-code-pro-fonts"
+    "adwaita-fonts"
+    "inter-font"
+    "noto-fonts"
+    "noto-fonts-emoji"
+    "noto-fonts-tc-vf"
+    "otf-font-awesome"
+    "ttf-fantasque-nerd"
+    "ttf-fira-code"
+    "ttf-firacode-nerd"
+    "ttf-jetbrains-mono"
+    "ttf-jetbrains-mono-nerd"
+    "ttf-victor-mono"
+  ];
   enabledByDefault = description: lib.mkEnableOption description // { default = true; };
 in
 {
   options.desktop = {
     enable = lib.mkEnableOption "the graphical home composition";
+    paths = {
+      bin = lib.mkOption {
+        type = lib.types.str;
+        default = if nixos then "/run/current-system/sw/bin" else "/usr/bin";
+        readOnly = true;
+        internal = true;
+        description = "Directory of the system programs that the session units and scripts run.";
+      };
+      hyprpolkitagent = lib.mkOption {
+        type = lib.types.str;
+        # NixOS links no libexec directory into the system profile.
+        default =
+          if nixos then
+            "${unstable.hyprpolkitagent}/libexec/hyprpolkitagent"
+          else
+            "/usr/lib/hyprpolkitagent/hyprpolkitagent";
+        readOnly = true;
+        internal = true;
+        description = "Executable of the Hyprland Polkit authentication agent.";
+      };
+    };
     hyprpolkitagent.enable = enabledByDefault "the Hyprland Polkit authentication agent";
     overview.enable = enabledByDefault "the Quickshell workspace overview";
     tailscaleTray.enable = enabledByDefault "the Tailscale tray icon";
@@ -20,9 +69,85 @@ in
       adopt = lib.mkOverride 1100 true;
       serviceConfig.ExecStart = [
         ""
-        "-/sbin/agetty --autologin ${config.deployment.username} --noclear %I $TERM"
+        "-${config.desktop.paths.bin}/agetty --autologin ${config.deployment.username} --noclear %I $TERM"
       ];
     };
+    # The bundled configuration targets the desktop stack that Arch ships.
+    # nixos-unstable has the same versions; the stable release lags behind.
+    # NixOS loads some desktop packages only through its own modules; each
+    # follows its resolved package, so a withdrawn package leaves as on Arch.
+    nixos.modules = lib.optional desktop (
+      { pkgs, ... }:
+      let
+        package = name: lib.getAttrFromPath (lib.splitString "." config.resolvedPackages.${name}.nix) pkgs;
+        nativeFonts = lib.filter (name: installed name && !config.resolvedPackages.${name}.archOnly) fonts;
+      in
+      {
+        programs.hyprland = {
+          enable = installed "hyprland";
+          withUWSM = installed "uwsm";
+        };
+        xdg.portal = {
+          enable = true;
+          extraPortals = lib.optional (installed "xdg-desktop-portal-gtk") pkgs.xdg-desktop-portal-gtk;
+        };
+        services.pipewire = {
+          enable = installed "pipewire";
+          wireplumber.enable = installed "wireplumber";
+          pulse.enable = installed "pipewire-pulse";
+          alsa.enable = installed "pipewire-alsa";
+        };
+        # As the Arch session: no GTK_IM_MODULE, GTK uses the Wayland protocol.
+        i18n.inputMethod = {
+          enable = installed "fcitx5";
+          type = "fcitx5";
+          fcitx5 = {
+            waylandFrontend = true;
+            addons = lib.optional (installed "fcitx5-chewing") pkgs.fcitx5-chewing;
+          };
+        };
+        fonts.packages = map package nativeFonts;
+        # nixpkgs has Noto Sans CJK TC, not the Noto Sans TC family that the
+        # bundled Qt settings name.
+        fonts.fontconfig.localConf = lib.mkIf (installed "noto-fonts-tc-vf") ''
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+          <fontconfig>
+            <alias binding="same">
+              <family>Noto Sans TC</family>
+              <prefer><family>Noto Sans CJK TC</family></prefer>
+            </alias>
+          </fontconfig>
+        '';
+        programs.thunar = {
+          enable = installed "thunar";
+          plugins =
+            lib.optional (installed "thunar-archive-plugin") pkgs.thunar-archive-plugin
+            ++ lib.optional (installed "thunar-volman") pkgs.thunar-volman;
+        };
+        services.gvfs.enable = installed "gvfs";
+        services.tumbler.enable = installed "tumbler";
+        environment.systemPackages = lib.optional (installed "mpv") (
+          if installed "mpv-mpris" then
+            pkgs.mpv.override { scripts = [ pkgs.mpvScripts.mpris ]; }
+          else
+            pkgs.mpv
+        );
+        nixpkgs.overlays = [
+          (_: _: {
+            inherit (unstable)
+              hyprland
+              hyprpolkitagent
+              noctalia
+              quickshell
+              uwsm
+              vicinae
+              xdg-desktop-portal-hyprland
+              ;
+          })
+        ];
+      }
+    );
     # Package inventory of logical names. modules/packages/catalog.nix maps them
     # and tells you how to change them. `required` lists the packages that a Nacre
     # unit, session, alias or configuration file starts or loads.
@@ -41,6 +166,7 @@ in
           "hyprland"
           "hyprpolkitagent"
           "libnotify"
+          "lua"
           "pipewire"
           "pipewire-pulse"
           "qt5ct"

@@ -10,9 +10,9 @@ let
   baseline = import ../../lib/home-baseline.nix lib;
   # Each default at priority 1100: a machine's plain definition replaces it.
   when = condition: body: lib.mkIf condition (baseline body);
-  systemBin = "/usr/bin";
+  systemBin = nacreConfig.desktop.paths.bin;
   bin = name: "${systemBin}/${name}";
-  hyprpolkitagentExecutable = "/usr/lib/hyprpolkitagent/hyprpolkitagent";
+  hyprpolkitagentExecutable = nacreConfig.desktop.paths.hyprpolkitagent;
   # Vesktop 1.6.7 on this Hyprland/Electron combination fails to remap a hidden
   # native Wayland window. Keep the workaround app-local, including CLI launches.
   vesktopPlatformFlag = "--ozone-platform=x11";

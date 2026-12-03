@@ -38,8 +38,10 @@ local function find_sound(pattern, theme)
   for _, dir in ipairs({
     ctx.home .. "/.local/share/sounds/" .. theme .. "/stereo",
     "/usr/share/sounds/" .. theme .. "/stereo",
+    "/run/current-system/sw/share/sounds/" .. theme .. "/stereo",
     ctx.home .. "/.local/share/sounds/freedesktop/stereo",
     "/usr/share/sounds/freedesktop/stereo",
+    "/run/current-system/sw/share/sounds/freedesktop/stereo",
   }) do
     local found = os.execute("test -d " .. shell.quote(dir))
         and shell.capture(

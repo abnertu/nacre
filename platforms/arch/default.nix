@@ -89,6 +89,7 @@ let
   noctalia-config = import ../../modules/noctalia/preferences/package.nix {
     inherit pkgs adapterPython username;
     homeConfiguration = homeConfigurationName;
+    systemBin = config.desktop.paths.bin;
   };
   runnerDeclared = config.services.gitlabRunner.configFiles != [ ];
   runnerctl = checked.services.gitlabRunner.package;

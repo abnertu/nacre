@@ -25,7 +25,6 @@ let
   etcNames = builtins.attrNames (lib.filterAttrs (_: entry: entry.enable) config.environment.etc);
   # Features that NixOS does not support yet: each must stay off.
   unsupported = {
-    "desktop.enable" = config.desktop.enable;
     "programs.ai.llama.enable" = config.programs.ai.llama.enable;
     "programs.ai.claudeDesktop.enable" = config.programs.ai.claudeDesktop.enable;
     "services.gitlabRunner.enable" = config.services.gitlabRunner.enable;
@@ -76,8 +75,8 @@ in
       }) etcNames
       ++ [
         {
-          assertion = config.role == "minimal";
-          message = "role = \"${config.role}\" is not supported on NixOS; set role = \"minimal\"";
+          assertion = config.role != "runner";
+          message = "role = \"runner\" is not supported on NixOS; set role = \"minimal\" or \"workstation\"";
         }
         {
           assertion = config.arch.extensions == { };

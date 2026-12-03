@@ -1,6 +1,6 @@
 # Desktop
 
-UWSM starts Hyprland. Arch provides native graphical binaries. Home Manager supplies configuration and user services. Each application has one startup owner. Activation starts new units, restarts changed units and stops removed units. Unchanged services continue to run.
+Autologin on tty1 runs the zsh login profile, which starts Hyprland through UWSM. The platform provides native graphical binaries: Arch packages or the NixOS system. See [NixOS](nixos.md) for the NixOS differences. Home Manager supplies configuration and user services. Each application has one startup owner. Activation starts new units, restarts changed units and stops removed units. Unchanged services continue to run.
 
 Noctalia owns the StatusNotifier watcher. Tray applications wait for it. Vicinae accepts a late watcher. Vesktop keeps compatibility flags in its own service. Sunshine captures through Wayland `wlr`. The development profile uses GPG-backed `pass` for password storage and Git credentials.
 
@@ -147,7 +147,7 @@ Hyprland watches Lua modules loaded by its configuration. Use `hyprctl reload` i
 
 ## Hyprland configuration
 
-Nacre validates the bundled configuration with Arch Hyprland 0.57. Find its entry point at [hyprland.lua](../modules/hyprland/config/hyprland.lua).
+Nacre validates the bundled configuration with Hyprland 0.57 on Arch and NixOS. Find its entry point at [hyprland.lua](../modules/hyprland/config/hyprland.lua).
 
 | Change | Directory under `modules/hyprland/config` |
 | --- | --- |
