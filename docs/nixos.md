@@ -47,7 +47,7 @@ A system rollback also rolls back that home.
 - A native package whose name starts with `fcitx5-` is a fcitx5 addon. `fcitx5-gtk`, `fcitx5-qt` and `fcitx5-configtool` are part of fcitx5.
 - Give a Qt-based fcitx5 addon its `qt6Packages` path in `packages.<name>.nix`.
 - fontconfig finds the fonts of each native package, as on Arch.
-- A module loads a plugin only with its parent package. `mpv-mpris` without `mpv` stays `pending` in `nacre packages`. On Arch, pacman installs `mpv` as a dependency.
+- A plugin also loads its parent package, as pacman installs a dependency on Arch. For example, `mpv-mpris` without `mpv` loads mpv with its MPRIS script.
 - `gvfs-mtp` and `pipewire-audio` are part of gvfs and PipeWire on NixOS. A withdrawal does not remove them.
 - nixpkgs has no Noto Sans TC. `noto-fonts-tc-vf` installs Noto Sans CJK TC, and fontconfig substitutes it for Noto Sans TC.
 - The desktop stack comes from the `nixpkgs-unstable` input of Nacre: Hyprland, hyprpolkitagent, its portal, Quickshell, Noctalia, UWSM and Vicinae. The bundled configuration targets the versions that Arch ships.

@@ -69,38 +69,30 @@ in
         "-${config.desktop.paths.bin}/agetty --autologin ${config.deployment.username} --noclear %I $TERM"
       ];
     };
-    # The packages that the NixOS module below owns. A child loads only while
-    # its parent is installed.
+    # The packages that the NixOS module below owns and loads. As pacman does
+    # on Arch, an installed child also loads its parent.
     nixos.modulePackages = lib.mkIf desktop (
-      let
-        owned = parent: names: lib.genAttrs (lib.filter installed names) (_: installed parent);
-      in
-      owned "fcitx5" (
+      lib.filter installed (
         [
           "fcitx5"
           "fcitx5-configtool"
           "fcitx5-gtk"
           "fcitx5-qt"
+          "pipewire"
+          "pipewire-alsa"
+          "pipewire-audio"
+          "pipewire-pulse"
+          "wireplumber"
+          "thunar"
+          "thunar-archive-plugin"
+          "thunar-volman"
+          "mpv"
+          "mpv-mpris"
+          "gvfs"
+          "gvfs-mtp"
         ]
         ++ fcitx5Addons
       )
-      // owned "pipewire" [
-        "pipewire"
-        "pipewire-alsa"
-        "pipewire-audio"
-        "pipewire-pulse"
-        "wireplumber"
-      ]
-      // owned "thunar" [
-        "thunar"
-        "thunar-archive-plugin"
-        "thunar-volman"
-      ]
-      // owned "mpv" [
-        "mpv"
-        "mpv-mpris"
-      ]
-      // owned "gvfs" [ "gvfs-mtp" ]
     );
     # The bundled configuration targets the desktop stack that Arch ships.
     # nixos-unstable has the same versions; the stable release lags behind.
@@ -152,9 +144,9 @@ in
             lib.optional (installed "thunar-archive-plugin") pkgs.thunar-archive-plugin
             ++ lib.optional (installed "thunar-volman") pkgs.thunar-volman;
         };
-        services.gvfs.enable = installed "gvfs";
+        services.gvfs.enable = installed "gvfs" || installed "gvfs-mtp";
         services.tumbler.enable = installed "tumbler";
-        environment.systemPackages = lib.optional (installed "mpv") (
+        environment.systemPackages = lib.optional (installed "mpv" || installed "mpv-mpris") (
           if installed "mpv-mpris" then
             pkgs.mpv.override { scripts = [ pkgs.mpvScripts.mpris ]; }
           else

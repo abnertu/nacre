@@ -42,7 +42,7 @@ let
     username: _: homeConfigurations."${username}@${hostName}".config.nacre.packages
   ) config.users.users;
   homesOf = name: builtins.attrNames (lib.filterAttrs (_: names: names ? ${name}) homePackages);
-  owned = checked.nixos.modulePackages;
+  owned = lib.genAttrs checked.nixos.modulePackages (_: true);
   registryRows =
     map
       (entry: {

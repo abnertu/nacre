@@ -216,10 +216,10 @@ in
 
   # A NixOS module, not the system packages, installs these packages.
   nixos.modulePackages = mkOption {
-    type = types.attrsOf types.bool;
-    default = { };
+    type = types.listOf types.str;
+    default = [ ];
     internal = true;
-    description = "Installed native packages that a feature's NixOS module owns, by logical name, and whether that module loads each one. The NixOS platform keeps them out of the system packages.";
+    description = "Logical names of the installed native packages that a feature's NixOS module loads. The NixOS platform keeps them out of the system packages.";
   };
 
   deployment = {
