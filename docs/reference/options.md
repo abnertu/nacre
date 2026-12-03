@@ -1902,7 +1902,7 @@ Units that this unit requires.
 
 ### `systemd.paths.<name>.restartIfChanged`
 
-Whether a change of an authored unit file restarts the running unit.
+Whether a change of an authored unit file, or on Arch an upgrade of the unit's `package`, restarts the running unit.
 
 - Type: `boolean`
 - Default: `true`
@@ -2016,7 +2016,7 @@ Units that this unit requires.
 
 ### `systemd.services.<name>.restartIfChanged`
 
-Whether a change of an authored unit file restarts the running unit.
+Whether a change of an authored unit file, or on Arch an upgrade of the unit's `package`, restarts the running unit.
 
 - Type: `boolean`
 - Default: `true`
@@ -2130,7 +2130,7 @@ Units that this unit requires.
 
 ### `systemd.sockets.<name>.restartIfChanged`
 
-Whether a change of an authored unit file restarts the running unit.
+Whether a change of an authored unit file, or on Arch an upgrade of the unit's `package`, restarts the running unit.
 
 - Type: `boolean`
 - Default: `true`
@@ -2244,7 +2244,7 @@ Units that this unit requires.
 
 ### `systemd.timers.<name>.restartIfChanged`
 
-Whether a change of an authored unit file restarts the running unit.
+Whether a change of an authored unit file, or on Arch an upgrade of the unit's `package`, restarts the running unit.
 
 - Type: `boolean`
 - Default: `true`
@@ -2330,7 +2330,7 @@ takes precedence. With `restartIfChanged = false`, a change of the unit file rel
 
 ### `systemd.units.<name>.restartIfChanged`
 
-Whether a change of an authored unit file restarts the running unit.
+Whether a change of an authored unit file, or on Arch an upgrade of the unit's `package`, restarts the running unit.
 
 - Type: `boolean`
 - Default: `true`

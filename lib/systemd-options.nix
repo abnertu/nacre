@@ -54,7 +54,7 @@ let
     restartIfChanged = mkOption {
       type = types.bool;
       default = true;
-      description = "Whether a change of an authored unit file restarts the running unit.";
+      description = "Whether a change of an authored unit file, or on Arch an upgrade of the unit's `package`, restarts the running unit.";
     };
     adopt = mkOption {
       type = types.bool;

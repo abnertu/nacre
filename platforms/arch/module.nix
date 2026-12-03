@@ -89,6 +89,7 @@ let
     start = unit.text == null || unit.wantedBy != [ ];
     triggers = hash unit.restartTriggers;
     reloads = hash unit.reloadTriggers;
+    inherit (unit) restartIfChanged;
   }) (lib.filterAttrs (_: unit: !dropin unit) units);
 in
 {

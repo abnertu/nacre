@@ -17,7 +17,7 @@ The home generation supplies `nacre` and bash and zsh completions. Before the fi
 
 `plan` compares packages, native state, module readiness and the home generation. Its prefixes are `=` unchanged, `~` changed, `+` added and `!` conflict. A conflict fails the plan. System settings show preflight results, not individual changes.
 
-A routine `switch` installs nothing. It exits 3 when packages are missing. Then run `nacre upgrade system`. It moves `arch.snapshot` to yesterday, fully upgrades pacman and converges AUR. [Locked package versions](packages.md#locked-package-versions) describes the date. A kernel upgrade can need a reboot. The final `checkhealth` report does not change the exit status of the upgrade.
+A routine `switch` installs nothing. It exits 3 when packages are missing. Then run `nacre upgrade system`. It moves `arch.snapshot` to yesterday, fully upgrades pacman and converges AUR. [Locked package versions](packages.md#locked-package-versions) describes the date. On Arch, an upgrade restarts a running unit when its declared `package` changes and `restartIfChanged` is `true`. Over SSH, such as through Tailscale, the session can drop. Then rerun `nacre switch` to finish. A kernel upgrade can need a reboot. The final `checkhealth` report does not change the exit status of the upgrade.
 
 `build` prints the deployment artifact path, also after a cached build.
 

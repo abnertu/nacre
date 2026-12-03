@@ -34,7 +34,7 @@ networking.firewall = {
 | Virtualization | DHCP, DHCPv6 and DNS input from `podman*` and `virbr*`. Forwarding from and to these bridges. |
 | Hotspot | DHCP input on the AP interface. DNS input from the AP subnet. Forwarding from the AP to the uplink. |
 
-On Arch, Nacre writes the firewall mode to `/etc/default/tailscaled`. The deployment does not restart tailscaled, because a restart can cut a session over Tailscale. The mode applies at the next start of tailscaled. On NixOS, the switch restarts tailscaled once with the new environment.
+On Arch, Nacre writes the firewall mode to `/etc/default/tailscaled`. A change of this file restarts tailscaled once, as the switch does on NixOS. The restart can cut a session over Tailscale. Rerun `nacre switch` when the session drops.
 
 ## Ruleset
 

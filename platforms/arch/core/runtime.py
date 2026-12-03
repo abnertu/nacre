@@ -48,6 +48,14 @@ def restart_action(unit: str) -> str:
     return f"restart-{unit}"
 
 
+def upgrade_action(unit: str) -> str:
+    """The pending action that restarts `unit` after an upgrade of its package.
+
+    The marker holds the package version before the upgrade.
+    """
+    return f"upgrade-{unit}"
+
+
 def reload_action(unit: str) -> str:
     """The pending action that reloads `unit` after its file changed."""
     return f"reload-{unit}"
@@ -984,41 +992,87 @@ class Core(BaseAdapter[CoreRequest]):
                 self.save_receipt()
             self.clear(restart_action(name))
             self.clear(reload_action(name))
+            self.clear(upgrade_action(name))
 
     def restart_units(self) -> None:
-        """Restart or reload running units whose file or triggers changed.
+        """Restart or reload running units whose file, triggers or package changed.
 
-        A restart also applies changed reload triggers. Record the applied hashes.
+        A restart also applies changed reload triggers. Record the applied
+        hashes and clear the markers before a restart: systemd finishes a
+        restart job even when it ends the session that runs the deployment,
+        such as SSH over Tailscale, so a rerun must not restart again. A
+        restart that fails stays pending.
         """
         declared = {unit["name"]: unit for unit in self.desired["units"]}
         for name, unit in declared.items():
-            restart = self.changed("triggers", name, unit["triggers"])
+            restart = (
+                self.changed("triggers", name, unit["triggers"])
+                or self.pending(restart_action(name))
+                or self.upgraded(unit)
+            )
             reload = self.changed("reloads", name, unit["reloads"])
             running = self.systemctl_ok("is-active", "--quiet", name)
             saved = self.saved_triggered(name)
             if saved is not None:
                 self.start_socket(name, saved)
                 self.actions += 1
-            elif (restart or self.pending(restart_action(name))) and running:
-                self.restart_unit(name)
+            elif restart and running:
+                self.restart_and_settle(unit)
                 self.actions += 1
+                continue
             elif (reload or self.pending(reload_action(name))) and running:
                 self.systemd.reload(name)
                 self.actions += 1
-            self.apply("triggers", name, unit["triggers"])
-            self.apply("reloads", name, unit["reloads"])
-            self.clear(restart_action(name))
-            self.clear(reload_action(name))
-        # Withdrawn units keep no hashes and have nothing left to restart or reload.
+            self.settle(unit)
+        self.forget_withdrawn_units(declared)
+
+    def restart_and_settle(self, unit: UnitEntry) -> None:
+        """Settle before restarting and restore the reason if the command fails."""
+        name = unit["name"]
+        triggers = self.receipt["triggers"].get(name)
+        reloads = self.receipt["reloads"].get(name)
+        markers = {
+            action: self.files.read(self.marker(action))
+            for action in (
+                restart_action(name),
+                reload_action(name),
+                upgrade_action(name),
+            )
+            if self.pending(action)
+        }
+        self.settle(unit)
+        try:
+            self.restart_unit(name)
+        except Conflict:
+            for action, contents in markers.items():
+                # A socket restart can leave a newer list of units to start.
+                if not self.pending(action):
+                    self.files.write(self.marker(action), contents)
+            self.apply("triggers", name, triggers)
+            self.apply("reloads", name, reloads)
+            raise
+        self.clear(restart_action(name))
+
+    def forget_withdrawn_units(self, declared: dict[str, UnitEntry]) -> None:
+        """Withdrawn units keep no hashes and have nothing left to restart or reload."""
         for name in set(self.receipt["triggers"]) | set(self.receipt["reloads"]):
             if name not in declared:
                 self.apply("triggers", name, None)
                 self.apply("reloads", name, None)
-        for prefix in ("restart-", "reload-"):
+        for prefix in ("restart-", "reload-", "upgrade-"):
             for marker in self.files.path(STATE).glob(f"{prefix}*.pending"):
                 unit = marker.name.removeprefix(prefix).removesuffix(".pending")
                 if unit not in declared:
                     marker.unlink()
+
+    def settle(self, unit: UnitEntry) -> None:
+        """Record the hashes of `unit` and clear its pending markers."""
+        name = unit["name"]
+        self.apply("triggers", name, unit["triggers"])
+        self.apply("reloads", name, unit["reloads"])
+        self.clear(restart_action(name))
+        self.clear(reload_action(name))
+        self.clear(upgrade_action(name))
 
     def changed(
         self, kind: Literal["triggers", "reloads"], name: str, wanted: str | None
@@ -1394,11 +1448,12 @@ class Core(BaseAdapter[CoreRequest]):
                 self.systemd.restart(restart["unit"])
             self.clear(restart["action"])
             self.actions += 1
-        self.restart_units()
         # Compare runtime values too: unchanged files must not conceal drift.
         self.converge_sysctl()
         self.converge_capabilities()
         self.withdraw_runtime()
+        # Last: a restart of a network service can end the session.
+        self.restart_units()
         print(
             f"Core runtime converged: 0 files updated, {self.actions} runtime actions."
         )
@@ -1495,7 +1550,12 @@ class Core(BaseAdapter[CoreRequest]):
         return remove, names - remove
 
     def record_packages(self) -> None:
-        """Record each declared package before the transaction installs it."""
+        """Record each declared package before the transaction installs it.
+
+        Also record the version of each package that supplies a unit, so
+        finish can restart the unit after an upgrade. A retry keeps the
+        version before the first transaction.
+        """
         for name in self.desired["packages"]:
             key = f"package:{name}"
             if key not in self.state_records:
@@ -1503,6 +1563,45 @@ class Core(BaseAdapter[CoreRequest]):
                 self.record_state(
                     key, {"kind": "package", "name": name, "created": created}
                 )
+        for unit in self.desired["units"]:
+            action = upgrade_action(unit["name"])
+            if (
+                unit["package"] is not None
+                and unit["restartIfChanged"]
+                and not self.pending(action)
+            ):
+                version = self.package_version(unit["package"], unit["name"])
+                self.files.write(self.marker(action), version + "\n")
+
+    def package_version(self, name: str, unit: str) -> str:
+        """The installed package and version that supply the unit, or empty."""
+        result = self.run("pacman", "-Q", name, check=False)
+        if result.returncode == 0:
+            return result.stdout.strip()
+        if self.package_missing(name):
+            return ""
+
+        # `-T` also accepts a virtual package. Ask pacman who owns its unit.
+        path = f"/usr/lib/systemd/system/{unit}"
+        owner = self.run("pacman", "-Qqo", path, check=False)
+        if owner.returncode != 0 and "@" in unit:
+            template = unit.partition("@")[0] + "@" + Path(unit).suffix
+            path = f"/usr/lib/systemd/system/{template}"
+            owner = self.run("pacman", "-Qqo", path, check=False)
+        if owner.returncode != 0:
+            raise Conflict(
+                f"cannot find the installed provider of {name} for {unit}: {owner.stderr.strip()}"
+            )
+        return self.run("pacman", "-Q", owner.stdout.strip()).stdout.strip()
+
+    def upgraded(self, unit: UnitEntry) -> bool:
+        """Whether the package of `unit` changed since its upgrade marker."""
+        package = unit["package"]
+        action = upgrade_action(unit["name"])
+        if package is None or not unit["restartIfChanged"] or not self.pending(action):
+            return False
+        before = self.files.read(self.marker(action)).strip()
+        return before != self.package_version(package, unit["name"])
 
     def login_shell_packages(self) -> set[str]:
         """The packages that own a login shell of an account: purge keeps them."""
@@ -1728,6 +1827,13 @@ class Core(BaseAdapter[CoreRequest]):
         ):
             changes.append(
                 Change("~", f"{self.restart_label(name)} (triggers changed)")
+            )
+        elif self.upgraded(unit):
+            changes.append(
+                Change(
+                    "~",
+                    f"{self.restart_label(name)} (after the upgrade of {unit['package']})",
+                )
             )
         elif self.pending(reload_action(name)):
             changes.append(Change("~", f"reload {name} (pending)"))

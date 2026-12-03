@@ -19,13 +19,14 @@ in
         };
     # Tailscale routes subnets.
     boot.kernel.sysctl."net.ipv4.ip_forward" = lib.mkIf enable (lib.mkDefault 1);
+    # A change of its environment restarts tailscaled, as on NixOS.
     systemd.services.tailscaled = lib.mkIf (enable && arch) {
       package = "tailscale";
+      restartTriggers = [ config.environment.etc."default/tailscaled".trigger ];
     };
     # Tailscale accepts its interface in both directions under any firewall.
     networking.firewall.trustedInterfaces = lib.mkIf enable [ "tailscale0" ];
-    # tailscaled writes nftables rules. No restart trigger: a restart can cut
-    # the session that deploys, so the mode applies at the next start.
+    # tailscaled writes nftables rules.
     environment.etc."default/tailscaled" = lib.mkIf (enable && arch) {
       source = baseline ./tailscaled.env;
       adopt = baseline true;

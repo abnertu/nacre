@@ -34,6 +34,8 @@ class UnitEntry(TypedDict):
     triggers: str | None
     # sha256 of reloadTriggers, or None without them.
     reloads: str | None
+    # False keeps the running unit through an upgrade of its package.
+    restartIfChanged: bool
 
 
 class Block(TypedDict):

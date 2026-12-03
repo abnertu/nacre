@@ -59,13 +59,16 @@ def entry(name, text, mode="0644", group="root", adopt=True, unit=None, **option
     }
 
 
-def unit(name, start=True, triggers=None, package=None, reloads=None):
+def unit(
+    name, start=True, triggers=None, package=None, reloads=None, restartIfChanged=True
+):
     return {
         "name": name,
         "start": start,
         "triggers": triggers,
         "reloads": reloads,
         "package": package,
+        "restartIfChanged": restartIfChanged,
     }
 
 
@@ -160,6 +163,9 @@ class Fake(FakeNative):
         self.owners: dict[str, tuple[str, str]] = {}
         # Installed packages and the packages that require each one.
         self.packages: set[str] = set()
+        # The version that pacman -Q reports for each installed package.
+        self.versions: dict[str, str] = {}
+        self.provides: set[str] = set()
         self.required_by: dict[str, list[str]] = {}
         self.dependencies: set[str] = set()
 
@@ -357,7 +363,9 @@ class Fake(FakeNative):
     def pacman(self, rest):
         if rest[:2] == ["-T", "--"]:
             package = rest[2]
-            if any(name == package for name, _ in self.owners.values()):
+            if package in self.packages | self.provides or any(
+                name == package for name, _ in self.owners.values()
+            ):
                 return 0, ""
             return 127, package
         if rest[0] == "-Qqo":
@@ -386,7 +394,7 @@ class Fake(FakeNative):
         elif rest[0] == "-Rs":
             self.packages -= set(rest[2:])
         else:
-            return 0, f"{rest[1]} 1.0"
+            return 0, f"{rest[1]} {self.versions.get(rest[1], '1.0')}"
         return 0, ""
 
     def pacman_conf(self, rest):
@@ -588,7 +596,7 @@ class CoreTests(Harness):
         self.assertEqual(main.read_text(), "operator\n")
         self.assertEqual((self.root / "etc/pacman.conf").read_text(), "[options]\n")
 
-    def test_failed_trigger_restart_keeps_the_old_hash_and_is_retried(self):
+    def test_failed_trigger_restart_is_retried(self):
         self.deploy()
         self.manifest["units"][0]["triggers"] = "nm-2"
         self.native.fail = ("systemctl", "restart", "NetworkManager.service")
@@ -604,6 +612,162 @@ class CoreTests(Harness):
         self.deploy()
         self.assertNotIn(
             ("systemctl", "restart", "NetworkManager.service"), self.native.calls
+        )
+
+    def upgradable(self, **options):
+        """NetworkManager supplied by its package at version 1.0, after one deploy."""
+        self.manifest["units"][0].update(package="networkmanager", **options)
+        self.native.packages.add("networkmanager")
+        self.native.versions["networkmanager"] = "1.0"
+        self.deploy()
+
+    def upgrade(self, version, *, record=True):
+        """The packages phase, then a transaction that installs `version`."""
+        if record:
+            self.core().record_packages()
+        self.native.versions["networkmanager"] = version
+
+    def restarts(self, name="NetworkManager.service"):
+        self.native.calls.clear()
+        self.deploy()
+        return [
+            index
+            for index, call in enumerate(self.native.calls)
+            if call == ("systemctl", "restart", name)
+        ]
+
+    def test_an_upgrade_restarts_its_running_unit_once_after_runtime_work(self):
+        first = "/usr/bin/sunshine"
+        second = "/usr/bin/new-binary"
+        self.upgradable()
+        (self.root / second.lstrip("/")).touch()
+        self.manifest["fileCapabilities"][0]["path"] = second
+        self.native.sysctl["net.ipv4.ip_forward"] = "0"
+        self.upgrade("2.0")
+        found = self.restarts()
+        self.assertEqual(len(found), 1)
+        for change in (
+            ("sysctl", "-w", "net.ipv4.ip_forward=1"),
+            ("setcap", "cap_sys_admin+p", second),
+            ("setcap", "-r", first),
+        ):
+            self.assertLess(self.native.calls.index(change), found[0])
+        self.assertEqual(self.restarts(), [])
+        self.upgrade("2.0")
+        self.assertEqual(self.restarts(), [])
+
+    def test_a_retried_upgrade_keeps_the_version_before_the_first_transaction(self):
+        self.upgradable()
+        self.upgrade("2.0")
+        self.upgrade("2.0")
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_an_upgrade_and_a_trigger_change_restart_once(self):
+        self.upgradable()
+        self.upgrade("2.0")
+        self.manifest["units"][0]["triggers"] = "nm-2"
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_a_failed_upgrade_restart_is_retried(self):
+        self.upgradable()
+        self.upgrade("2.0")
+        self.native.fail = ("systemctl", "restart", "NetworkManager.service")
+        with self.assertRaises(Conflict):
+            self.deploy()
+        self.native.fail = None
+        self.assertIn(
+            "~ restart NetworkManager.service (after the upgrade of networkmanager)",
+            self.plan(),
+        )
+        self.assertEqual(len(self.restarts()), 1)
+        self.assertEqual(self.restarts(), [])
+
+    def test_opt_out_cancels_an_upgrade_restart_that_failed(self):
+        self.upgradable()
+        self.upgrade("2.0")
+        self.native.fail = ("systemctl", "restart", "NetworkManager.service")
+        with self.assertRaises(Conflict):
+            self.deploy()
+        self.native.fail = None
+        self.manifest["units"][0]["restartIfChanged"] = False
+        self.assertEqual(self.restarts(), [])
+
+    def test_an_upgrade_restarts_the_unit_supplied_by_a_virtual_package(self):
+        self.manifest["units"][0]["package"] = "networkmanager"
+        self.native.provides.add("networkmanager")
+        path = "/usr/lib/systemd/system/NetworkManager.service"
+        self.native.owners[path] = ("networkmanager-custom", "1.0")
+        self.deploy()
+        self.core().record_packages()
+        self.native.owners[path] = ("networkmanager-custom", "2.0")
+        self.assertEqual(len(self.restarts()), 1)
+
+    def test_a_restart_that_ends_the_session_is_not_repeated(self):
+        self.upgradable()
+        self.upgrade("2.0")
+        self.manifest["units"][0]["triggers"] = "nm-2"
+        run = self.native.run
+
+        def session_ends(*args, **kwargs):
+            result = run(*args, **kwargs)
+            if args == ("systemctl", "restart", "NetworkManager.service"):
+                raise SystemExit(129)
+            return result
+
+        with (
+            patch.object(self.native, "run", side_effect=session_ends),
+            self.assertRaises(SystemExit),
+        ):
+            self.deploy()
+        self.assertEqual(self.restarts(), [])
+
+    def test_an_upgrade_restarts_nothing_that_is_stopped_opted_out_or_withdrawn(self):
+        cases = {
+            "opted out": lambda: None,
+            "started by converge": lambda: self.native.unit(
+                "NetworkManager.service"
+            ).update(active=False),
+            "withdrawn": lambda: self.manifest["units"].pop(0),
+        }
+        for case, change in cases.items():
+            with self.subTest(case):
+                self.setUp()
+                self.manifest["units"][0]["triggers"] = None
+                self.upgradable(restartIfChanged=case != "opted out")
+                self.upgrade("2.0")
+                withdrawn = self.manifest["units"][0]
+                change()
+                self.assertEqual(self.restarts(), [])
+                if case == "withdrawn":
+                    self.manifest["units"].insert(0, withdrawn)
+                self.manifest["units"][0]["restartIfChanged"] = True
+                self.native.unit("NetworkManager.service")["active"] = True
+                self.upgrade("3.0", record=False)
+                self.assertEqual(self.restarts(), [])
+
+    def test_an_upgrade_skips_a_unit_that_does_not_run(self):
+        self.manifest["units"].append(
+            unit("pwrstatd.service", start=False, package="powerpanel")
+        )
+        self.native.packages.add("powerpanel")
+        self.deploy()
+        self.core().record_packages()
+        self.native.versions["powerpanel"] = "2.0"
+        self.assertEqual(self.restarts("pwrstatd.service"), [])
+        self.native.unit("pwrstatd.service")["active"] = True
+        self.native.versions["powerpanel"] = "3.0"
+        self.assertEqual(self.restarts("pwrstatd.service"), [])
+
+    def test_plan_lists_a_pending_upgrade_restart(self):
+        self.upgradable()
+        self.upgrade("2.0")
+        self.assertIn(
+            "~ restart NetworkManager.service (after the upgrade of networkmanager)",
+            self.plan(),
+        )
+        self.manifest["units"][0]["restartIfChanged"] = False
+        self.assertFalse(
+            any("after the upgrade" in line for line in self.plan()), self.plan()
         )
 
     def test_failed_initramfs_is_retried_and_a_missing_image_rebuilt(self):
