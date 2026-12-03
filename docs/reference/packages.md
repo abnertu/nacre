@@ -56,7 +56,15 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `grim` | desktop | required | native | `grim` |  |  |
 | `gum` | profile-base | default | nix | `gum` |  |  |
 | `gvfs` | desktop | default | native | `gvfs` | yes |  |
+| `gvfs-afc` | desktop | default | native | `gvfs-afc` | yes |  |
+| `gvfs-dnssd` | desktop | default | native | `gvfs-dnssd` | yes |  |
+| `gvfs-goa` | desktop | default | native | `gvfs-goa` | yes |  |
+| `gvfs-gphoto2` | desktop | default | native | `gvfs-gphoto2` | yes |  |
 | `gvfs-mtp` | desktop | default | native | `gvfs-mtp` | yes |  |
+| `gvfs-nfs` | desktop | default | native | `gvfs-nfs` | yes |  |
+| `gvfs-onedrive` | desktop | default | native | `gvfs-onedrive` | yes |  |
+| `gvfs-smb` | desktop | default | native | `gvfs-smb` | yes |  |
+| `gvfs-wsdd` | desktop | default | native | `gvfs-wsdd` | yes |  |
 | `hostapd` | base | default | native | `hostapd` |  |  |
 | `hypridle` | desktop | default | native | `hypridle` | yes |  |
 | `hyprland` | desktop | required | native | `hyprland` | yes |  |
