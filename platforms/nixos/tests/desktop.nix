@@ -86,6 +86,9 @@ pkgs.testers.runNixOSTest {
         user("${qtInputContext}")
         machine.succeed("test -e /run/current-system/sw/lib/gtk-3.0/3.0.0/immodules/im-fcitx5.so")
 
+    with subtest("gvfs serves the session"):
+        user("${pkgs.glib.bin}/bin/gio info trash:///")
+
     with subtest("PipeWire, WirePlumber and the portals answer; no unit failed"):
         user("pw-cli info 0")
         machine.wait_until_succeeds("su - fixture -c '${session} systemctl --user is-active wireplumber.service'", timeout=60)

@@ -195,6 +195,7 @@
         };
         capabilities = import ./checks/capabilities.nix { inherit lib pkgs inputs; };
         firewall-ruleset = import ./checks/firewall.nix { inherit lib pkgs inputs; };
+        gvfs-module-parts = import ./checks/gvfs-module-parts.nix { inherit lib pkgs inputs; };
         source-format = import ./checks/format.nix { inherit lib pkgs; };
         # A committed reference that differs from its generator is stale.
         docs-reference = pkgs.runCommand "docs-reference" { } ''

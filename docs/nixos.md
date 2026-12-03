@@ -48,7 +48,14 @@ A system rollback also rolls back that home.
 - Give a Qt-based fcitx5 addon its `qt6Packages` path in `packages.<name>.nix`.
 - fontconfig finds the fonts of each native package, as on Arch.
 - A plugin also loads its parent package, as pacman installs a dependency on Arch. For example, `mpv-mpris` without `mpv` loads mpv with its MPRIS script.
-- A withdrawn `gvfs-mtp` gives a gvfs that is built without MTP. This build runs from source.
+- The `gvfs-*` backend packages are part of gvfs. While all of them are declared, NixOS uses the prebuilt gvfs.
+- A withdrawn backend gives a gvfs that is built without it. This build runs from source.
+- Each backend brings what its Arch dependencies install:
+  - `gvfs-mtp`: the libmtp udev rules.
+  - `gvfs-afc`: the usbmuxd udev rule and unit, and the `usbmux` system account and group. A withdrawal disables the account and keeps it.
+  - `gvfs-gphoto2`: the libgphoto2 udev rules.
+  - `gvfs-wsdd`: the `wsdd` program.
+- gvfs on NixOS also has the `afp`, `afp-browse` and `archive` backends, which Arch does not ship.
 - `pipewire-audio` is part of PipeWire on NixOS. A withdrawal does not remove it.
 - nixpkgs has no Noto Sans TC. `noto-fonts-tc-vf` installs Noto Sans CJK TC, and fontconfig substitutes it for Noto Sans TC.
 - The desktop stack comes from the `nixpkgs-unstable` input of Nacre: Hyprland, hyprpolkitagent, its portal, Quickshell, Noctalia, UWSM and Vicinae. The bundled configuration targets the versions that Arch ships.
