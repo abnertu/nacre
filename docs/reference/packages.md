@@ -130,6 +130,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `pipewire-audio` | desktop | default | native | `pipewire-audio` | yes |  |
 | `pipewire-pulse` | desktop | required | native | `pipewire-pulse` | yes |  |
 | `playerctl` | desktop | default | native | `playerctl` |  |  |
+| `pnpm` | profile-dev | default | nix | `pnpm` |  |  |
 | `podman` | podman | required | native | `podman` |  |  |
 | `polychromatic` | openrazer | default | native | `polychromatic` (AUR) | yes |  |
 | `power-profiles-daemon` | power-profiles | required | native | `power-profiles-daemon` |  |  |

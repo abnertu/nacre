@@ -115,6 +115,7 @@ distroOnly [
   "jq"
   "just"
   "lazygit"
+  "pnpm"
   "ripgrep"
   "rsync"
   "tldr"

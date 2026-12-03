@@ -7,5 +7,6 @@
     "git-credential-manager"
     "nodejs"
     "nix-output-monitor"
+    "pnpm"
   ];
 }
