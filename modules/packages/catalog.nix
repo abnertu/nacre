@@ -239,7 +239,7 @@ distroOnly [
   # (programs.thunar). modules/desktop/module.nix installs them on NixOS.
   # A fcitx5 addon keeps its nixpkgs path: the desktop module loads each
   # native fcitx5-* package other than these parts as an addon.
-  # gvfs-mtp and pipewire-audio are part of gvfs and PipeWire on NixOS.
+  # gvfs-mtp is part of gvfs, and pipewire-audio of PipeWire, on NixOS.
   fcitx5 = {
     nix = false;
     distroOnly = true;

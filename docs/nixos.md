@@ -44,11 +44,12 @@ A system rollback also rolls back that home.
 - Nacre gives the deployment user zsh as its login shell, the shell that its home configures. Other accounts keep the NixOS default. On Arch, each account keeps its own shell.
 - A native package comes from its nixpkgs path in the [package catalog](../modules/packages/catalog.nix). NixOS skips a package with `nix = false` unless a NixOS module loads it.
 - NixOS modules load some desktop packages: fcitx5 and its addons, the PipeWire parts, Thunar and its plugins, mpv with its MPRIS script and the portals. Each follows its package declaration.
-- A native package whose name starts with `fcitx5-` is a fcitx5 addon. `fcitx5-gtk`, `fcitx5-qt` and `fcitx5-configtool` are part of fcitx5.
+- A native package whose name starts with `fcitx5-` is a fcitx5 addon. `fcitx5-gtk`, `fcitx5-qt` and `fcitx5-configtool` are part of fcitx5. A withdrawn `fcitx5-configtool` leaves the fcitx5 package.
 - Give a Qt-based fcitx5 addon its `qt6Packages` path in `packages.<name>.nix`.
 - fontconfig finds the fonts of each native package, as on Arch.
 - A plugin also loads its parent package, as pacman installs a dependency on Arch. For example, `mpv-mpris` without `mpv` loads mpv with its MPRIS script.
-- `gvfs-mtp` and `pipewire-audio` are part of gvfs and PipeWire on NixOS. A withdrawal does not remove them.
+- A withdrawn `gvfs-mtp` gives a gvfs that is built without MTP. This build runs from source.
+- `pipewire-audio` is part of PipeWire on NixOS. A withdrawal does not remove it.
 - nixpkgs has no Noto Sans TC. `noto-fonts-tc-vf` installs Noto Sans CJK TC, and fontconfig substitutes it for Noto Sans TC.
 - The desktop stack comes from the `nixpkgs-unstable` input of Nacre: Hyprland, hyprpolkitagent, its portal, Quickshell, Noctalia, UWSM and Vicinae. The bundled configuration targets the versions that Arch ships.
 - The Qt 6 plugins that this stack loads come from the same input: the qt6ct style and the fcitx5 input context. fcitx5, its addons and `fcitx5-configtool` follow them. The GTK and Qt 5 input modules stay on the stable release.

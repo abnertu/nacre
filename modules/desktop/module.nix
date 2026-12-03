@@ -144,7 +144,15 @@ in
             lib.optional (installed "thunar-archive-plugin") pkgs.thunar-archive-plugin
             ++ lib.optional (installed "thunar-volman") pkgs.thunar-volman;
         };
-        services.gvfs.enable = installed "gvfs" || installed "gvfs-mtp";
+        services.gvfs = {
+          enable = installed "gvfs" || installed "gvfs-mtp";
+          # gvfsd names its backends' directory, so only a build leaves MTP out.
+          package = lib.mkIf (!installed "gvfs-mtp") (
+            pkgs.gnome.gvfs.overrideAttrs (old: {
+              mesonFlags = old.mesonFlags ++ [ "-Dmtp=false" ];
+            })
+          );
+        };
         services.tumbler.enable = installed "tumbler";
         environment.systemPackages = lib.optional (installed "mpv" || installed "mpv-mpris") (
           if installed "mpv-mpris" then
@@ -175,6 +183,7 @@ in
                 # Stable GTK and Qt 5 programs load the GTK and Qt 5 modules.
                 fcitx5-with-addons = unstable.qt6Packages.fcitx5-with-addons.override {
                   inherit (prev) fcitx5-gtk libsForQt5;
+                  withConfigtool = installed "fcitx5-configtool";
                 };
               }
             );
