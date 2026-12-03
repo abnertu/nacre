@@ -8,7 +8,9 @@ let
       mode = "dark"
     '';
 in
-pkgs.runCommand "noctalia-config-tests" { } ''
-  ${adapterPython}/bin/python ${./tests/test_sync.py} ${./.}/sync.py     ${externalSnapshot "external-first.toml"} ${externalSnapshot "external-second.toml"}
+pkgs.runCommand "noctalia-config-tests" { nativeBuildInputs = [ pkgs.bash ]; } ''
+  ${adapterPython}/bin/python ${./tests/test_sync.py} ${./.}/sync.py \
+    ${externalSnapshot "external-first.toml"} ${externalSnapshot "external-second.toml"} \
+    ${pkgs.procps}/bin
   touch "$out"
 ''

@@ -212,8 +212,15 @@ class Sync:
 
     def stopped(self) -> None:
         # pgrep's exit 1 is an expected negative result, not a command failure.
+        # Match argv[0]: a Nix wrapper's process name is .noctalia-wrapped.
         result = subprocess.run(
-            [self.program("pgrep"), "-u", str(os.getuid()), "-x", "noctalia"],
+            [
+                self.program("pgrep"),
+                "-u",
+                str(os.getuid()),
+                "-f",
+                r"^([^ ]*/)?noctalia( |$)",
+            ],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,

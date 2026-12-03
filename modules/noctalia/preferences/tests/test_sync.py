@@ -5,6 +5,8 @@ import contextlib
 import importlib.util
 import io
 import json
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -12,6 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+PROCPS_BIN = Path(sys.argv.pop())
 EXTERNAL_SECOND = Path(sys.argv.pop())
 EXTERNAL_FIRST = Path(sys.argv.pop())
 sync_path = Path(sys.argv.pop())
@@ -566,6 +569,36 @@ class SyncTests(unittest.TestCase):
             self.instance.deploy(replace=True)
         receipt = json.loads(self.instance.pending.read_text())
         self.assertNotIn("light", json.dumps(receipt))
+
+
+class StoppedTests(unittest.TestCase):
+    """The running check against real processes and the real pgrep."""
+
+    def test_wrapped_noctalia_counts_as_running(self):
+        # A Nix wrapper runs .noctalia-wrapped with argv[0] set to the
+        # program path, so the process name is not "noctalia".
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            program = root / ".noctalia-wrapped"
+            bash = shutil.which("bash")
+            assert bash is not None
+            program.symlink_to(bash)
+            process = subprocess.Popen(
+                [
+                    "bash",
+                    "-c",
+                    f'exec -a {root}/bin/noctalia "$0" -c "sleep 30; :"',
+                    str(program),
+                ]
+            )
+            self.addCleanup(process.wait)
+            self.addCleanup(process.kill)
+            time.sleep(0.5)
+            instance = sync.Sync(
+                root, "test", "test@host", root, root, root, system_bin=PROCPS_BIN
+            )
+            with self.assertRaises(RuntimeError):
+                instance.stopped()
 
 
 if __name__ == "__main__":
