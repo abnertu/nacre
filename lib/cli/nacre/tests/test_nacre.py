@@ -1265,7 +1265,6 @@ class NacreTests(unittest.TestCase):
             ("changes",),
             ("ai", "prepare"),
             ("hotspot", "prepare"),
-            ("noctalia", "capture"),
         ):
             with self.subTest(args):
                 result = self.run_nacre(*args, **env)
@@ -1274,6 +1273,16 @@ class NacreTests(unittest.TestCase):
         self.assertFalse(
             any(call.startswith(("deploy", "sudo")) for call in self.recorded())
         )
+
+    def test_nixos_noctalia_runs_the_app(self):
+        _, env = self.nixos_machine()
+        for action in ("deploy", "capture"):
+            with self.subTest(action):
+                result = self.run_nacre("noctalia", action, NIX_STATUS="3", **env)
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertIn(f"#noctalia-config -- {action} ", self.recorded()[-1])
+        self.run_nacre("--verbose", "noctalia", "deploy", **env)
+        self.assertTrue(self.recorded()[-1].endswith(" --verbose"))
 
     def test_install_refuses_on_nixos(self):
         (self.root / "etc").mkdir()
@@ -1336,15 +1345,26 @@ class NacreTests(unittest.TestCase):
 
     def test_nixos_checkhealth_reports_nixos_findings(self):
         head, env = self.nixos_machine()
+        self.script(
+            self.root / "bin/noctalia-config",
+            'echo "Noctalia preferences match the declaration"',
+        )
         (self.flake / "untracked.txt").write_text("")
         result = self.run_nacre("checkhealth", SYSTEM_REVISION=head, **env)
         self.assertEqual(result.returncode, 0, result.stdout)
         labels = [line.split()[1] for line in result.stdout.splitlines()]
-        self.assertEqual(labels, ["switch", "kernel", "failed", "started", "leftover"])
+        self.assertEqual(
+            labels, ["switch", "kernel", "failed", "started", "noctalia", "leftover"]
+        )
 
         (self.root / "run/booted-system/kernel").unlink()
         (self.root / "run/booted-system/kernel").symlink_to(self.root / "kernel-b")
         (self.flake / "flake.nix").write_text("{ }")
+        self.script(
+            self.root / "bin/noctalia-config",
+            'echo "Uncaptured Noctalia changes in: bar; run nacre noctalia capture"\n'
+            "exit 3",
+        )
         result = self.run_nacre(
             "checkhealth",
             SYSTEM_REVISION="0" * 40,
@@ -1357,7 +1377,8 @@ class NacreTests(unittest.TestCase):
             for line in result.stdout.splitlines()
             if line.startswith("warn")
         }
-        self.assertEqual(sorted(warnings), ["failed", "kernel", "switch"])
+        self.assertEqual(sorted(warnings), ["failed", "kernel", "noctalia", "switch"])
+        self.assertIn("uncaptured GUI changes in: bar", warnings["noctalia"])
         self.assertIn("0" * 40, warnings["switch"])
         self.assertIn("uncommitted", warnings["switch"])
         self.assertIn("reboot", warnings["kernel"])

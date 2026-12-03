@@ -52,7 +52,8 @@ A system rollback also rolls back that home.
 - nixpkgs has no Noto Sans TC. `noto-fonts-tc-vf` installs Noto Sans CJK TC, and fontconfig substitutes it for Noto Sans TC.
 - The desktop stack comes from the `nixpkgs-unstable` input of Nacre: Hyprland, hyprpolkitagent, its portal, Quickshell, Noctalia, UWSM and Vicinae. The bundled configuration targets the versions that Arch ships.
 - nixpkgs has no `ttf-droid` and no `zen-browser`. NixOS skips them.
-- `uninstall`, `forget`, `changes`, `install`, `ai`, `hotspot` and `noctalia` exit 2 on NixOS.
+- `uninstall`, `forget`, `changes`, `install`, `ai` and `hotspot` exit 2 on NixOS.
+- `nacre noctalia deploy` switches the whole system. See [Deploy Noctalia preferences](desktop.md#deploy-noctalia-preferences).
 
 ## Unsupported features
 

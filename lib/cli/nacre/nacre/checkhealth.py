@@ -38,6 +38,7 @@ def checkhealth(machine: Machine) -> int:
             check_booted_kernel,
             check_failed_units,
             check_idle_units,
+            check_noctalia,
             check_backups,
         ]
         if on_nixos()

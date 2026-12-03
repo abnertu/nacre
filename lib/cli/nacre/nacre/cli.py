@@ -215,8 +215,15 @@ def noctalia_command(machine: Machine, args: list[str]) -> int:
         raise Usage
     # Preference evaluation and the home build use the same input overrides.
     repo = [] if "--repo" in args else ["--repo", str(machine.flake)]
+    verbose = ["--verbose"] if machine.verbose else []
     machine.nix(
-        "run", machine.target("noctalia-config"), "--", *args, *repo, *machine.overrides
+        "run",
+        machine.target("noctalia-config"),
+        "--",
+        *args,
+        *repo,
+        *machine.overrides,
+        *verbose,
     )
 
 
@@ -267,7 +274,7 @@ COMMANDS: dict[str, Callable[[Machine, list[str]], int]] = {
     "rollback": rollback_command,
     "ai": arch_only("ai", ai_command),
     "hotspot": arch_only("hotspot", hotspot_command),
-    "noctalia": arch_only("noctalia", noctalia_command),
+    "noctalia": noctalia_command,
 }
 
 
