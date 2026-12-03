@@ -15,22 +15,6 @@ let
     config.resolvedPackages ? ${name}
     && config.resolvedPackages.${name}.install
     && config.resolvedPackages.${name}.source == "native";
-  # NixOS links fonts only from fonts.packages, not from the system packages.
-  fonts = [
-    "adobe-source-code-pro-fonts"
-    "adwaita-fonts"
-    "inter-font"
-    "noto-fonts"
-    "noto-fonts-emoji"
-    "noto-fonts-tc-vf"
-    "otf-font-awesome"
-    "ttf-fantasque-nerd"
-    "ttf-fira-code"
-    "ttf-firacode-nerd"
-    "ttf-jetbrains-mono"
-    "ttf-jetbrains-mono-nerd"
-    "ttf-victor-mono"
-  ];
   enabledByDefault = description: lib.mkEnableOption description // { default = true; };
 in
 {
@@ -78,10 +62,6 @@ in
     # follows its resolved package, so a withdrawn package leaves as on Arch.
     nixos.modules = lib.optional desktop (
       { pkgs, ... }:
-      let
-        package = name: lib.getAttrFromPath (lib.splitString "." config.resolvedPackages.${name}.nix) pkgs;
-        nativeFonts = lib.filter (name: installed name && !config.resolvedPackages.${name}.archOnly) fonts;
-      in
       {
         programs.hyprland = {
           enable = installed "hyprland";
@@ -106,7 +86,6 @@ in
             addons = lib.optional (installed "fcitx5-chewing") pkgs.fcitx5-chewing;
           };
         };
-        fonts.packages = map package nativeFonts;
         # nixpkgs has Noto Sans CJK TC, not the Noto Sans TC family that the
         # bundled Qt settings name.
         fonts.fontconfig.localConf = lib.mkIf (installed "noto-fonts-tc-vf") ''

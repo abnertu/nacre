@@ -67,6 +67,11 @@ pkgs.testers.runNixOSTest {
         print(report)
         assert "warn" not in report.lower() and "error" not in report.lower(), report
 
+    with subtest("fontconfig finds the bundled fonts and a machine font"):
+        families = user("fc-list : family")
+        for family in ("Noto Sans CJK TC", "Hack"):
+            assert family in families, f"font family {family} missing: {families}"
+
     with subtest("fcitx5 offers chewing to GTK and Qt clients"):
         # fcitx5-remote reports 0 while no input field has focus; the bus name shows that it runs.
         machine.wait_until_succeeds("su - fixture -c '${session} busctl --user status org.fcitx.Fcitx5'", timeout=60)

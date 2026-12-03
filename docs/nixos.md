@@ -43,7 +43,8 @@ A system rollback also rolls back that home.
 - Nacre declares the login accounts. They need not exist before deployment.
 - Nacre gives the deployment user zsh as its login shell, the shell that its home configures. Other accounts keep the NixOS default. On Arch, each account keeps its own shell.
 - A native package comes from its nixpkgs path in the [package catalog](../modules/packages/catalog.nix). NixOS skips a package with `nix = false`.
-- NixOS modules load some desktop packages: fcitx5 and its addons, the PipeWire parts, Thunar and its plugins, mpv with its MPRIS script, the fonts and the portals. Each follows its package declaration.
+- NixOS modules load some desktop packages: fcitx5 and its addons, the PipeWire parts, Thunar and its plugins, mpv with its MPRIS script and the portals. Each follows its package declaration.
+- fontconfig finds the fonts of each native package, as on Arch.
 - `gvfs-mtp` and `pipewire-audio` are part of gvfs and PipeWire on NixOS. A withdrawal does not remove them.
 - nixpkgs has no Noto Sans TC. `noto-fonts-tc-vf` installs Noto Sans CJK TC, and fontconfig substitutes it for Noto Sans TC.
 - The desktop stack comes from the `nixpkgs-unstable` input of Nacre: Hyprland, hyprpolkitagent, its portal, Quickshell, Noctalia, UWSM and Vicinae. The bundled configuration targets the versions that Arch ships.

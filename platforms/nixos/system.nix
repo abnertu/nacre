@@ -16,6 +16,9 @@ let
   nativePackages = lib.filter (entry: entry.install && entry.source == "native" && !entry.archOnly) (
     builtins.attrValues checked.resolvedPackages
   );
+  systemPackages = map (
+    entry: lib.getAttrFromPath (lib.splitString "." entry.nix) pkgs
+  ) nativePackages;
 in
 {
   imports = [
@@ -43,9 +46,17 @@ in
   # claude-code is unfree; the homes allow unfree packages too.
   nixpkgs.config.allowUnfree = true;
   system.configurationRevision = lib.mkIf (revision != null) revision;
-  environment.systemPackages = map (
-    entry: lib.getAttrFromPath (lib.splitString "." entry.nix) pkgs
-  ) nativePackages;
+  environment.systemPackages = systemPackages;
+  # Each system package's fonts reach fontconfig, as /usr/share/fonts does on
+  # Arch. A changed font set is a new store path, so no stale cache hides it.
+  fonts.packages = [
+    (pkgs.buildEnv {
+      name = "nacre-system-fonts";
+      paths = systemPackages;
+      pathsToLink = [ "/share/fonts" ];
+      ignoreCollisions = true;
+    })
+  ];
   # The logical names of the system packages, as each home records its own,
   # so `nacre packages` compares names, never store paths.
   system.systemBuilderCommands = ''
