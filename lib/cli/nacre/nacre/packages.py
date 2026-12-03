@@ -183,7 +183,33 @@ def table(records: list[tuple[str, ...]]) -> list[str]:
     ]
 
 
-def packages(machine: Machine) -> int:
+def report(rows: list[Row], state: State) -> dict[str, object]:
+    """The package report as one JSON object. NixOS has no pacman state."""
+    nixos = on_nixos()
+    return {
+        "packages": [
+            {
+                "name": row["name"],
+                "source": row["source"],
+                "native": row["native"],
+                "manager": row["manager"],
+                "owner": row["owner"],
+                "kind": row["kind"],
+                "hold": row["hold"],
+                "state": state.describe(row),
+            }
+            for row in rows
+        ],
+        "unmanaged": None if nixos else unmanaged(rows, state),
+        "duplicates": None
+        if nixos
+        else [
+            {"name": name, "reason": reason} for name, reason in duplicates(rows, state)
+        ],
+    }
+
+
+def packages(machine: Machine, *, as_json: bool = False) -> int:
     """Print every package, then the unmanaged and duplicate ones."""
     try:
         rows = sorted(
@@ -195,6 +221,9 @@ def packages(machine: Machine) -> int:
             return error.status
         raise Refusal(str(error)) from None
     state = State.probe()
+    if as_json:
+        print(json.dumps(report(rows, state), indent=2))
+        return 0
     records = [COLUMNS] + [
         (
             row["name"],

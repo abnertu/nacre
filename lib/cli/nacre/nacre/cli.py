@@ -46,7 +46,8 @@ Deployment
 Inspection
   status                   checkout, last switch, home generation, pending work
   checkhealth              report problems that need attention; changes nothing
-  packages                 list declared, unmanaged and duplicate packages; changes nothing
+  packages [--json]        list declared, unmanaged and duplicate packages; changes nothing
+                           --json prints the report as one JSON object
   changes [--since TIME]   package changes since the last update (or TIME)
   generations              list system generations
   rollback [GENERATION]    switch to an earlier system generation with its home
@@ -154,6 +155,13 @@ def no_arguments(
         return action(machine)
 
     return handler
+
+
+def packages_command(machine: Machine, args: list[str]) -> int:
+    """packages [--json]."""
+    if args not in ([], ["--json"]):
+        raise Usage
+    return packages(machine, as_json=bool(args))
 
 
 def deployment(mode: str) -> Callable[[Machine, list[str]], int]:
@@ -278,7 +286,7 @@ COMMANDS: dict[str, Callable[[Machine, list[str]], int]] = {
     "build": no_arguments(build),
     "status": no_arguments(status),
     "checkhealth": no_arguments(checkhealth),
-    "packages": no_arguments(packages),
+    "packages": packages_command,
     "changes": arch_only("changes", changes_command),
     "generations": no_arguments(lambda _: list_generations()),
     "rollback": rollback_command,

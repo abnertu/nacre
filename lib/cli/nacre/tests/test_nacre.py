@@ -588,6 +588,37 @@ class NacreTests(unittest.TestCase):
             ["fixture-app", "gh", "onlyoffice"],
         )
 
+    def test_packages_prints_the_report_as_json(self):
+        result = self.run_nacre("packages", "--json", **self.packages_fixture())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(set(report), {"packages", "unmanaged", "duplicates"})
+        rows = {row["name"]: row for row in report["packages"]}
+        self.assertEqual(list(rows), sorted(rows))
+        self.assertEqual(
+            rows["ripgrep"],
+            {
+                "name": "ripgrep",
+                "source": "native",
+                "native": "ripgrep",
+                "manager": "pacman",
+                "owner": "machine",
+                "kind": "machine",
+                "hold": False,
+                "state": "missing",
+            },
+        )
+        self.assertEqual(rows["zen-browser"]["manager"], "aur")
+        self.assertEqual(rows["gh"]["state"], "in this home")
+        self.assertEqual(rows["nacre"]["native"], None)
+        self.assertEqual(rows["linux"]["hold"], True)
+        self.assertEqual(report["unmanaged"], ["vim"])
+        self.assertEqual(
+            sorted(entry["name"] for entry in report["duplicates"]),
+            ["fixture-app", "gh", "onlyoffice"],
+        )
+        self.assertEqual(set(report["duplicates"][0]), {"name", "reason"})
+
     def test_packages_reads_the_fixture_manifest_and_home_generation(self):
         # The fixture machine's real manifest and home generation.
         manifest = os.environ["NACRE_FIXTURE_MANIFEST"]

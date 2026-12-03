@@ -46,6 +46,7 @@ _nacre() {
         self) words='--yes' ;;
       esac
       ;;
+    packages) ((position == 0)) && words='--json' ;;
     changes) ((position == 0)) && words='--since' ;;
     rollback)
       local profiles=${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles link

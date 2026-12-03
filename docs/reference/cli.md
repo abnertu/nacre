@@ -26,7 +26,8 @@ Deployment
 Inspection
   status                   checkout, last switch, home generation, pending work
   checkhealth              report problems that need attention; changes nothing
-  packages                 list declared, unmanaged and duplicate packages; changes nothing
+  packages [--json]        list declared, unmanaged and duplicate packages; changes nothing
+                           --json prints the report as one JSON object
   changes [--since TIME]   package changes since the last update (or TIME)
   generations              list system generations
   rollback [GENERATION]    switch to an earlier system generation with its home

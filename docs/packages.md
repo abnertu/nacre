@@ -125,6 +125,14 @@ A pacman entry installed as a foreign package is a duplicate too.
 For each duplicate, the line gives the `pacman -Rns` command when no other package requires the native copy.
 Otherwise it names the packages that require the native copy.
 
+`nacre packages --json` prints the same report as one JSON object:
+
+- `packages`: one object for each package, with `name`, `source`, `native`, `manager`, `owner`, `kind`, `hold` and `state`. `manager` is `pacman`, `aur`, `lizardbyte`, `nix` or `nixos`.
+- `unmanaged`: the names of the unmanaged packages.
+- `duplicates`: one object with `name` and `reason` for each duplicate.
+
+On NixOS, `unmanaged` and `duplicates` are null.
+
 ## Change Nacre's packages
 
 The header of [`modules/packages/catalog.nix`](../modules/packages/catalog.nix) tells you how to add and withdraw a package in Nacre, and how to change its default source.

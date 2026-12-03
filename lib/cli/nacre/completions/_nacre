@@ -62,6 +62,7 @@ _nacre() {
         upgrade)
           _arguments -C '1:target:(system self)' '*::option:->option' && return
           [[ $words[1] == self ]] && _arguments '--yes[switch without asking]' ;;
+        packages) _arguments '--json[print the report as one JSON object]' ;;
         changes) _arguments '--since[ISO date or time]:time:' ;;
         rollback) _arguments '1:generation:_nacre_generations' ;;
         ai) _arguments '1:action:(prepare)' '2:part:(build model)' ;;
