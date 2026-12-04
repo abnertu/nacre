@@ -46,7 +46,9 @@ let
     (line "ip daddr 239.255.255.250 udp dport 1900 accept")
     (line "ip6 daddr ff02::f udp dport 1900 accept")
     (concatMapStrings (name: line "iifname ${quote name} accept") cfg.trustedInterfaces)
-    (concatMapStrings (rule: line "${portMatch rule} accept") (lib.unique cfg.rules))
+    (concatMapStrings (rule: line "${portMatch rule} accept") (
+      lib.unique (cfg.rules ++ cfg.serviceRules)
+    ))
     (concatMapStrings (
       rule:
       line "iifname ${quote rule.interface} ${address "saddr" rule.from}${address "daddr" rule.to}${portMatch rule} accept"

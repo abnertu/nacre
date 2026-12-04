@@ -79,7 +79,7 @@ in
       assertions = [
         {
           assertion = lib.all (r: r.toPort == null || r.toPort >= r.fromPort) (
-            cfg.rules ++ cfg.interfaceRules
+            cfg.rules ++ cfg.serviceRules ++ cfg.interfaceRules
           );
           message = "invalid firewall port range";
         }

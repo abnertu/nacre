@@ -30,6 +30,7 @@ let
       description = "Last port of the ${scope}'s range. Null allows `fromPort` alone.";
     };
   };
+  portRules = types.listOf (types.submodule { options = ports "rule"; });
 in
 {
   enable = lib.mkEnableOption "the nftables firewall" // {
@@ -62,7 +63,7 @@ in
     '';
   };
   rules = mkOption {
-    type = types.listOf (types.submodule { options = ports "rule"; });
+    type = portRules;
     default = [ ];
     example = [
       {
@@ -71,6 +72,13 @@ in
       }
     ];
     description = "Incoming ports to allow on every interface, over IPv4 and IPv6. A duplicate rule loads once.";
+  };
+  # Merge service rules after option priorities select the machine rules.
+  serviceRules = mkOption {
+    type = portRules;
+    default = [ ];
+    internal = true;
+    description = "Incoming ports declared by service modules, in addition to machine rules.";
   };
   trustedInterfaces = mkOption {
     type = types.listOf interfacePattern;

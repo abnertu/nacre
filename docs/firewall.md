@@ -30,11 +30,16 @@ networking.firewall = {
 | Feature | Rules |
 | --- | --- |
 | SSH | The port of `services.ssh.remote`, over TCP. |
-| Tailscale | `tailscale0` is a trusted interface. tailscaled writes its own rules to nftables. |
+| Tailscale | `tailscale0` is a trusted interface. The firewall accepts the Tailscale UDP listener on all interfaces. |
 | Virtualization | DHCP, DHCPv6 and DNS input from `podman*` and `virbr*`. Forwarding from and to these bridges. |
 | Hotspot | DHCP input on the AP interface. DNS input from the AP subnet. Forwarding from the AP to the uplink. |
 
-On Arch, Nacre writes the firewall mode to `/etc/default/tailscaled`. A change of this file restarts tailscaled once, as the switch does on NixOS. The restart can cut a session over Tailscale. Rerun `nacre switch` when the session drops.
+`services.tailscale.port` sets the daemon and firewall port. The default is `41641`.
+Set `services.tailscale.openFirewall = false` to withdraw the automatic UDP rule.
+If you override the native listener, set `services.tailscale.port` to match it or turn off automatic opening.
+tailscaled writes its own rules to nftables.
+
+On Arch, Nacre writes the port and firewall mode to `/etc/default/tailscaled`. A change of this file restarts tailscaled once, as the switch does on NixOS. The restart can cut a session over Tailscale. Rerun `nacre switch` when the session drops.
 
 ## Ruleset
 

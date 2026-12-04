@@ -1790,6 +1790,20 @@ Whether to enable Tailscale.
 - Default: `true`
 - Example: `true`
 
+### `services.tailscale.openFirewall`
+
+Whether the Nacre firewall allows the Tailscale listener port on every interface.
+
+- Type: `boolean`
+- Default: `true`
+
+### `services.tailscale.port`
+
+UDP port that tailscaled listens on for direct connections.
+
+- Type: `integer between 1 and 65535 (both inclusive)`
+- Default: `41641`
+
 ### `services.timesyncd.enable`
 
 Whether to enable management of the systemd-timesyncd time synchronization.
