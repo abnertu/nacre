@@ -418,7 +418,9 @@ sed 's#@url@#path:/tmp/nacre-src#' "$source_root/templates/machine/flake.nix" |
 as_user_in tee "$machine/container.nix" <"$source_root/checks/container/configuration.nix" >/dev/null
 as_user_in tee "$machine/blob.bin" <"$source_root/checks/container/blob.bin" >/dev/null
 podman exec "$name" pacman -S --noconfirm --needed mkinitcpio >/dev/null
-podman exec -i "$name" bash -euo pipefail -s <<'EOF'
+podman exec -i "$name" bash -euo pipefail -s "$(uname -r)" <<'EOF'
+# The fresh install needs its own synthetic kernel prerequisites.
+install -d "/usr/lib/modules/$1"
 image=$(mktemp -d)
 trap 'rm -rf -- "$image"' EXIT
 install -m 755 /usr/bin/true "$image/init"
