@@ -1437,6 +1437,14 @@ Whether to enable the Vicinae launcher.
 - Default: `false`
 - Example: `true`
 
+### `programs.wine.enable`
+
+Whether to enable Wine and Winetricks.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
 ## `role`
 
 ### `role`

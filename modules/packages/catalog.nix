@@ -171,6 +171,7 @@ distroOnly [
     arch.aur = "vicinae-bin";
     distroOnly = true;
   };
+  wine.nix = "wineWow64Packages.stable";
   # nixpkgs has no Zen Browser.
   zen-browser = {
     arch.aur = "zen-browser-bin";

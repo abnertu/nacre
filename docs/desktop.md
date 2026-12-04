@@ -29,6 +29,12 @@ Set `programs.sunshine.desktopOnly = true;` to offer only Desktop to Moonlight.
 Sunshine keeps its native configuration, credentials, and paired devices.
 Remove this setting to return to Sunshine's own application list.
 
+## Windows applications
+
+Set `programs.wine.enable = true;` in the machine configuration to include Wine and Winetricks.
+On Arch, run `nacre upgrade system` to install them.
+On NixOS, run `nacre switch` to install them.
+
 ## Noctalia preferences
 
 Nacre projects public Noctalia defaults into the managed home. The `noctalia-config` home module owns this file. A reviewed snapshot in the machine flake overrides the defaults.
