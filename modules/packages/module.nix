@@ -236,7 +236,7 @@ in
       );
       default = { };
       example = {
-        remmina = { };
+        meld = { };
         yt-dlp.enable = false;
         ripgrep.source = "native";
         linux = {

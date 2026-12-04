@@ -47,6 +47,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `fcitx5-qt` | desktop | required | native | `fcitx5-qt` | yes |  |
 | `fd` | profile-base | default | nix | `fd` |  |  |
 | `ffmpegthumbnailer` | desktop | default | native | `ffmpegthumbnailer` |  |  |
+| `freerdp` | desktop | default | native | `freerdp` |  |  |
 | `fuse-overlayfs` | podman | required | native | `fuse-overlayfs` |  |  |
 | `gh` | profile-dev | default | nix | `github-cli` |  |  |
 | `ghostty` | desktop | required | native | `ghostty` | yes |  |
@@ -143,6 +144,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `qt6ct` | desktop | required | native | `qt6ct` | yes |  |
 | `quickshell` | desktop | required | native | `quickshell` | yes |  |
 | `realtime-privileges` | base | default | native | `realtime-privileges` |  |  |
+| `remmina` | desktop | default | native | `remmina` |  |  |
 | `ripgrep` | profile-base | default | nix | `ripgrep` |  |  |
 | `rsync` | profile-base | default | nix | `rsync` |  |  |
 | `rt-tests` | base | default | native | `rt-tests` |  |  |

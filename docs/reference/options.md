@@ -690,7 +690,7 @@ Disabling or switching a package never removes an installed one.
       hold = true;
       manage = false;
     };
-    remmina = { };
+    meld = { };
     ripgrep = {
       source = "native";
     };

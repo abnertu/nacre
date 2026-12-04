@@ -10,7 +10,7 @@ Declare packages under `packages` in the machine's `configuration.nix`:
 
 ```nix
 packages = {
-  remmina = { };                          # add a distribution package
+  meld = { };                             # add a distribution package
   onlyoffice.arch.aur = "onlyoffice-bin"; # add an AUR package
   yq.source = "nix";                      # add a Nix package to every home
   ripgrep.source = "native";              # change the source of a Nix default to native

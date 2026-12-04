@@ -509,7 +509,7 @@ assert
       (evaluate [
         {
           packages = {
-            remmina = { };
+            meld = { };
             onlyoffice.arch.aur = "onlyoffice-bin";
             mpv-mpris.enable = false;
             yt-dlp.enable = false;
@@ -523,7 +523,7 @@ assert
       ]).checked.arch;
   in
   lib.all (name: builtins.elem name arch.pacman) [
-    "remmina"
+    "meld"
     "github-cli"
     "gimp"
   ]
