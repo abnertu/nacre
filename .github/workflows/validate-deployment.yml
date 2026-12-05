@@ -37,6 +37,8 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
             system-features = nixos-test benchmark big-parallel kvm
+            # Four parallel VM tests exhaust the 16 GB runner, and systemd-oomd then stops the runner.
+            max-jobs = 2
 
       - name: Enable KVM for Native Runner Checks
         run: |
