@@ -1,0 +1,22 @@
+--- a/client/X11/xf_event.c
++++ b/client/X11/xf_event.c
+@@ -913,1 +913,4 @@
+-			XTranslateCoordinates(xfc->display, appWindow->handle, RootWindowOfScreen(xfc->screen),
++			const int oldX = appWindow->x;
++			const int oldY = appWindow->y;
++			const BOOL sizeUnchanged = appWindow->width == event->width && appWindow->height == event->height;
++			XTranslateCoordinates(xfc->display, appWindow->handle, RootWindowOfScreen(xfc->screen),
+@@ -915,1 +918,2 @@
+-			appWindow->width = event->width;
++			const BOOL movedOnly = sizeUnchanged && (appWindow->x != oldX || appWindow->y != oldY);
++			appWindow->width = event->width;
+@@ -922,3 +926,3 @@
+-			 * position update to server, also should the window not be focused then do not
+-			 * send to server yet (i.e. resizing using window decoration).
+-			 * The server will be updated when the window gets refocused.
++			 * position updates to the server. Report pure moves before focus is restored so
++			 * the server can reposition its separate shadow windows. Wait for focus before
++			 * reporting a resize when the window has no decorations.
+@@ -934,1 +938,1 @@
+-				    !appWindow->rail_ignore_configure && xfc->focused)
++				    !appWindow->rail_ignore_configure && (xfc->focused || movedOnly))

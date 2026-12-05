@@ -2,6 +2,23 @@
 final: _prev:
 let
   pkgs = inputs.nixpkgs-unstable.legacyPackages.${final.stdenv.hostPlatform.system};
+  freerdp = pkgs.freerdp.overrideAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./freerdp-unfocused-remoteapp-move.patch ];
+    postPatch = (old.postPatch or "") + ''
+      cp ${./tests/remoteapp-move.c} client/X11/TestNacreRemoteAppMove.c
+      cat >> client/X11/CMakeLists.txt <<'EOF'
+      add_executable(TestNacreRemoteAppMove EXCLUDE_FROM_ALL TestNacreRemoteAppMove.c)
+      target_link_libraries(TestNacreRemoteAppMove PRIVATE xfreerdp-client)
+      EOF
+    '';
+    doCheck = true;
+    checkPhase = ''
+      runHook preCheck
+      cmake --build . --target TestNacreRemoteAppMove
+      ${pkgs.xvfb-run}/bin/xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' ./client/X11/TestNacreRemoteAppMove
+      runHook postCheck
+    '';
+  });
   podmanCompose = pkgs.podman-compose.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [ ./podman-credentials.patch ];
   });
@@ -18,9 +35,11 @@ let
   '';
 in
 {
-  winboat = pkgs.winboat.overrideAttrs (old: {
+  winboat = (pkgs.winboat.override { inherit freerdp; }).overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [ ./guest-credentials.patch ];
     postPatch = (old.postPatch or "") + ''
+      substituteInPlace src/renderer/utils/getFreeRDP.ts \
+        --replace-fail 'new FreeRDPInstallation("xfreerdp3")' 'new FreeRDPInstallation("${freerdp}/bin/xfreerdp")'
       substituteInPlace src/renderer/lib/containers/podman.ts \
         --replace-fail '"podman-compose"' '"${pkgs.lib.getExe podmanCompose}"'
       substituteInPlace src/renderer/data/podman.ts \
