@@ -220,39 +220,6 @@ local window_rules = {
     size = "(monitor_w*0.26) (monitor_h*0.18)",
   },
   {
-    name = "line-main-tag",
-    match = { class = "^(line.exe)$", title = "^(LINE)$" },
-    tag = "+line_main_window",
-  },
-  {
-    name = "line-sub-tag",
-    match = { class = "^(line.exe)$", title = "^$" },
-    tag = "+line_sub_window",
-  },
-  {
-    name = "line-explorer-tag",
-    match = { class = "^(explorer.exe)$" },
-    tag = "+line_explorer",
-  },
-  {
-    name = "line-main-workspace",
-    match = { tag = "line_main_window*" },
-    workspace = "9",
-    float = true,
-  },
-  {
-    name = "line-sub-workspace",
-    match = { tag = "line_sub_window*" },
-    workspace = "9",
-    float = true,
-  },
-  {
-    name = "line-explorer-workspace",
-    match = { tag = "line_explorer*" },
-    workspace = "9",
-    float = true,
-  },
-  {
     name = "steam",
     match = { class = "steam" },
     workspace = "9",

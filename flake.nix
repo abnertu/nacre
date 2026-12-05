@@ -118,7 +118,16 @@
           pkgs.writeText "packages.md" (
             import ./modules/packages/reference.nix {
               inherit lib;
-              inherit (configuration) config;
+              inherit
+                (import ./lib/eval-configuration.nix {
+                  inherit lib inputs;
+                  modules = [
+                    fixture
+                    { programs.winboat.enable = true; }
+                  ];
+                })
+                config
+                ;
             }
           )
         } "$out/reference/packages.md"

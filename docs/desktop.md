@@ -35,6 +35,21 @@ Set `programs.wine.enable = true;` in the machine configuration to include Wine 
 On Arch, run `nacre upgrade system` to install them.
 On NixOS, run `nacre switch` to install them.
 
+### WinBoat
+
+Enable the desktop, KVM, and Podman before you set `programs.winboat.enable = true;`.
+On Arch, run `nacre upgrade system` if you also enabled the desktop, KVM, or Podman.
+Otherwise, run `nacre switch`.
+Open WinBoat from the application menu.
+Select Podman in the [WinBoat setup](https://www.winboat.app/).
+Choose a new directory for Windows data.
+Install Windows through WinBoat.
+Install each Windows app inside the virtual machine.
+Start installed apps from WinBoat.
+WinBoat uses FreeRDP RemoteApp to show app windows in Hyprland.
+If apps fail to open after initial setup, restart Windows from its desktop.
+WinBoat manages its Windows data and setup outside Nacre.
+
 ## Noctalia preferences
 
 Nacre projects public Noctalia defaults into the managed home. The `noctalia-config` home module owns this file. A reviewed snapshot in the machine flake overrides the defaults.

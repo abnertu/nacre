@@ -100,6 +100,19 @@ let
     };
   override = evaluate [ overrideModule ];
   headlessHome = fixtures.home [ { desktop.enable = false; } ] "fixture";
+  winboatHome = fixtures.home [
+    {
+      programs.winboat.enable = true;
+      users.users.fixture.modules.hyprland.enable = false;
+    }
+  ] "fixture";
+  winboatWithPackage = fixtures.home [
+    {
+      programs.winboat.enable = true;
+      packages.winboat.source = "nix";
+    }
+  ] "fixture";
+  independentWinboat = evaluate [ { packages.winboat.arch.aur = true; } ];
   overriddenHome = (fixtures.flake [ overrideModule ]).homeConfigurations."fixture@overridden";
   # Switch paths of a configuration value; `options` is the matching option
   # tree, or null inside a submodule value.
@@ -288,6 +301,25 @@ let
   relativeMessage =
     name: "environment.etc.\"${name}\" must be a relative path without empty, . or .. components";
 in
+assert
+  builtins.length (
+    lib.filter (package: lib.getName package == "winboat") winboatHome.config.home.packages
+  ) == 1;
+assert
+  builtins.length (
+    lib.filter (package: lib.getName package == "winboat") winboatWithPackage.config.home.packages
+  ) == 1;
+assert independentWinboat.config.resolvedPackages.winboat.source == "native";
+assert
+  !(valid {
+    programs.winboat.enable = true;
+    desktop.enable = false;
+  });
+assert
+  !(valid {
+    programs.winboat.enable = true;
+    virtualization.podman.enable = false;
+  });
 assert etcFailed { environment.etc."/abs".text = "x"; } == [ (relativeMessage "/abs") ];
 assert etcFailed { environment.etc."a/../b".text = "x"; } == [ (relativeMessage "a/../b") ];
 assert etcFailed { environment.etc."a//b".text = "x"; } == [ (relativeMessage "a//b") ];

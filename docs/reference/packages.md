@@ -183,6 +183,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `vulkan-radeon` | amd-graphics | required | native | `vulkan-radeon` |  |  |
 | `vulkan-tools` | base | default | native | `vulkan-tools` |  |  |
 | `wget` | profile-base | default | nix | `wget` |  |  |
+| `winboat` | winboat | required | nix | `winboat` |  |  |
 | `wine` | wine | default | native | `wine` |  |  |
 | `winetricks` | wine | default | native | `winetricks` |  |  |
 | `wireplumber` | desktop | required | native | `wireplumber` | yes |  |

@@ -1437,6 +1437,14 @@ Whether to enable the Vicinae launcher.
 - Default: `false`
 - Example: `true`
 
+### `programs.winboat.enable`
+
+Whether to enable WinBoat Windows applications through Podman.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
 ### `programs.wine.enable`
 
 Whether to enable Wine and Winetricks.

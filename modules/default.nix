@@ -81,5 +81,6 @@
   };
   vicinae.module = ./vicinae/module.nix;
   virtualization.module = ./virtualization/module.nix;
+  winboat.module = ./winboat/module.nix;
   wine.module = ./wine/module.nix;
 }

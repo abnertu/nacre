@@ -208,6 +208,20 @@ in
     ++ unitAssertions
     ++ [
       {
+        assertion = !config.programs.winboat.enable || config.desktop.enable;
+        message = "programs.winboat.enable requires desktop.enable = true";
+      }
+      {
+        assertion =
+          !config.programs.winboat.enable
+          || (
+            config.virtualization.enable
+            && config.virtualization.kvm.enable
+            && config.virtualization.podman.enable
+          );
+        message = "programs.winboat.enable requires virtualization with KVM and Podman enabled";
+      }
+      {
         assertion =
           let
             keys = map (argument: lib.head (lib.splitString "=" argument)) config.boot.grub.kernelParams;
