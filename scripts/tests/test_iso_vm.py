@@ -336,7 +336,7 @@ def guest_command(case, code, iso=None):
         "-m",
         "4096",
         "-smp",
-        "2",
+        str(min(os.cpu_count() or 2, 4)),
         "-display",
         "none",
         "-vga",
@@ -453,6 +453,12 @@ def resume(guest, revision, lock_hash):
             'grep -Eq \'^ +"https://[^"]+"$\''
         )
         print("Seeded arch.mirrors from the live mirrors", flush=True)
+        # The patched Noctalia build takes half an hour on the guest's cores;
+        # the deployment lifecycle test builds it.
+        guest.shell(
+            "sed -i '0,/^{$/s//{\\n  desktop.noctalia.patch = false;/' ~/.config/nacre/configuration.nix && "
+            "grep -Fqx '  desktop.noctalia.patch = false;' ~/.config/nacre/configuration.nix"
+        )
         begin_resume(guest)
     guest.send("CONTINUE")
     guest.expect(
@@ -462,11 +468,9 @@ def resume(guest, revision, lock_hash):
     guest.send("y")
     transcript, status = read_resume_status(guest, timeout=2700)
     # The base and the first deployment must come from one package date, so
-    # the deployment changes no installed version. The patched Noctalia build
-    # replaces the repository package of the same release.
+    # the deployment changes no installed version.
     guest.shell(
-        "if grep -E '\\[ALPM\\] (up|down)graded' /var/log/pacman.log | "
-        "grep -Ev '\\] upgraded noctalia \\(([^ ]+) -> \\1\\.[0-9]+\\)'; then exit 1; fi"
+        "if grep -E '\\[ALPM\\] (up|down)graded' /var/log/pacman.log; then exit 1; fi"
     )
     if status != b"0":
         raise RuntimeError(

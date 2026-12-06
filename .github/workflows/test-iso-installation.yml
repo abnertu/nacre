@@ -42,9 +42,13 @@ permissions:
 
 jobs:
   test_iso:
-    name: Boot and Restore Disposable Arch Workstations
+    name: Boot ${{ matrix.mode }} Disposable Arch Workstation
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [fresh, restore]
     outputs:
       install_sha256: ${{ steps.release_asset.outputs.sha256 }}
     steps:
@@ -52,10 +56,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Free Space for VM Disks
+      # The temporary disk has room for the VM disk; freeing the root disk took two minutes.
+      - name: Prepare the VM Disk Directory
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
-          df -h /
+          sudo install -d -o "$USER" /mnt/iso-test
+          echo "TMPDIR=/mnt/iso-test" >>"$GITHUB_ENV"
+          df -h / /mnt
       - name: Install QEMU and OVMF
         run: |
           sudo apt-get update
@@ -67,7 +73,14 @@ jobs:
         with:
           extra_nix_config: |
             experimental-features = nix-command flakes
+      - name: Restore the Pinned Arch ISO
+        id: iso_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/arch.iso
+          key: arch-iso-2026.11.01
       - name: Download the Pinned Arch ISO
+        if: steps.iso_cache.outputs.cache-hit != 'true'
         run: |
           curl --fail --location --show-error --silent --retry 3 \
             --output "$RUNNER_TEMP/arch.iso" \
@@ -82,6 +95,7 @@ jobs:
         env:
           # The guest's flake locking queries the GitHub API; unauthenticated calls hit its rate limit.
           NACRE_TEST_GITHUB_TOKEN: ${{ github.token }}
+          MODE: ${{ matrix.mode }}
         run: |
           iso_test_args=()
           if [[ $GITHUB_REF_TYPE == tag ]]; then
@@ -91,4 +105,5 @@ jobs:
             --iso "$RUNNER_TEMP/arch.iso" \
             --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
             --variables /usr/share/OVMF/OVMF_VARS_4M.fd \
+            --mode "$MODE" \
             "${iso_test_args[@]}"
