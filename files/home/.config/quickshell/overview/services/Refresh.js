@@ -60,18 +60,8 @@ function workspaceMoveAddresses(window, clients) {
         && client.floating && client.pid === window.pid && client.class === window.class
         && client.workspace.id === window.workspace.id && /^0x[0-9a-f]+$/i.test(client.address)
         && Array.isArray(client.at) && client.at.length === 2);
-    // The edge width follows the desktop scale: the thinnest side of a peer,
-    // 11 pixels at 100 %. A peer without a thin side has no edges to move.
-    const sides = peers.filter(client => client.address !== window.address)
-        .map(client => Math.min(client.size[0], client.size[1]))
-        .filter(length => length > 0 && length <= 32 && length < Math.min(...window.size));
-    if (sides.length === 0) return addresses;
-    const thickness = Math.min(...sides);
-    const owners = peers.filter(client => client.size.every(length => length > thickness));
-    if (!owners.some(client => client.address === window.address)) return addresses;
-
     // FreeRDP exports each resize edge and corner as a separate XWayland window.
-    function touchesFrame(owner, edge) {
+    function touchesFrame(owner, edge, thickness) {
         const [x, y] = owner.at;
         const [width, height] = owner.size;
         const [left, top] = edge.at;
@@ -85,7 +75,19 @@ function workspaceMoveAddresses(window, clients) {
             || (side && cap);
     }
 
-    const helpers = peers.filter(edge => touchesFrame(window, edge)
-        && owners.filter(owner => touchesFrame(owner, edge)).length === 1);
+    // The edge width follows the desktop scale, 11 pixels at 100 %. Only a peer
+    // that lies on the window's frame gives it, so a small popup cannot.
+    const framed = peers.filter(client => client.address !== window.address)
+        .map(client => ({client, length: Math.min(client.size[0], client.size[1])}))
+        .filter(({client, length}) => length > 0 && length < Math.min(...window.size)
+            && touchesFrame(window, client, length))
+        .map(({length}) => length);
+    if (framed.length === 0) return addresses;
+    const thickness = Math.min(...framed);
+    const owners = peers.filter(client => client.size.every(length => length > thickness));
+    if (!owners.some(client => client.address === window.address)) return addresses;
+
+    const helpers = peers.filter(edge => touchesFrame(window, edge, thickness)
+        && owners.filter(owner => touchesFrame(owner, edge, thickness)).length === 1);
     return addresses.concat(helpers.map(edge => edge.address));
 }

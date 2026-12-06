@@ -66,3 +66,18 @@ assert.deepEqual(
     ['0x100', '0x111', '0x112'],
 );
 console.log('RemoteApp resize edges move with their window at 11 and 16 pixels.');
+
+// A thin popup of the same app does not change the edge width.
+const indicator = {...main, address: '0x113', at: [300, 500], size: [4, 4]};
+assert.deepEqual(
+    Array.from(policy.workspaceMoveAddresses(main, [main, edge, corner, indicator])),
+    ['0x100', '0x101', '0x102'],
+);
+// Above 300 % scale, the edges are wider than 32 pixels.
+const wideEdge = {...main, address: '0x121', at: [64, 200], size: [36, 800]};
+const wideCorner = {...main, address: '0x122', at: [569, 1000], size: [36, 36]};
+assert.deepEqual(
+    Array.from(policy.workspaceMoveAddresses(main, [main, wideEdge, wideCorner])),
+    ['0x100', '0x121', '0x122'],
+);
+console.log('A thin popup and 36-pixel edges keep the edge match.');
