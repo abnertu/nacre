@@ -28,7 +28,7 @@ let
     };
   };
   # The private half of the parity fixture's SSH key.
-  sshKeys = import "${pkgs.path}/nixos/tests/ssh-keys.nix" pkgs;
+  sshKeys = import (pkgs.path + "/nixos/tests/ssh-keys.nix") pkgs;
   # An HTTP server on one port, for the firewall probes.
   server = port: {
     wantedBy = [ "multi-user.target" ];
