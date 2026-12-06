@@ -1,0 +1,16 @@
+diff --git a/src/renderer/data/podman.ts b/src/renderer/data/podman.ts
+--- a/src/renderer/data/podman.ts
++++ b/src/renderer/data/podman.ts
+@@ -2,1 +2,7 @@
+-import { RESTART_ON_FAILURE } from "../lib/constants";
++import { RESTART_ON_FAILURE } from "../lib/constants";
++
++const fs: typeof import("node:fs") = require("node:fs");
++const windowsTimeZones: Record<string, string> = JSON.parse(
++    fs.readFileSync("@nacreWindowsTimeZones@", "utf8"),
++);
++const hostTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+@@ -21,1 +27,2 @@
+-                LANGUAGE: "English",
++                LANGUAGE: "English",
++                NACRE_WINBOAT_TIME_ZONE: windowsTimeZones[hostTimeZone] ?? "",

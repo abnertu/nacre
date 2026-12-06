@@ -1,0 +1,15 @@
+diff --git a/answer.sh b/answer.sh
+--- a/answer.sh
++++ b/answer.sh
+@@ -510,1 +510,10 @@
+-  if (( ${#args[@]} > 3 )); then
++  local time_zone="${NACRE_WINBOAT_TIME_ZONE:-}"
++  if [ -n "$time_zone" ]; then
++    local audit='/u:unattend/u:settings[@pass="auditSystem"]/u:component[@name="Microsoft-Windows-Shell-Setup"]'
++    args+=(
++      -u "$XML_COMPONENT_SHELL_SPECIALIZE/u:TimeZone | $XML_COMPONENT_SHELL_OOBE/u:TimeZone | $audit/u:TimeZone" -v "$time_zone"
++      -s "$XML_COMPONENT_SHELL_OOBE[not(u:TimeZone)]" -t elem -n TimeZone -v "$time_zone"
++    )
++  fi
++
++  if (( ${#args[@]} > 3 )); then

@@ -45,6 +45,7 @@ Select Podman in the [WinBoat setup](https://www.winboat.app/).
 Keep USB passthrough disabled with Podman.
 Choose a new directory for Windows data.
 Install Windows through WinBoat.
+Setup uses the Windows equivalent of the host time zone when a mapping exists.
 Install each Windows app inside the virtual machine.
 Start installed apps from WinBoat.
 WinBoat uses its bundled FreeRDP client to show Windows apps in Hyprland.

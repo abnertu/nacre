@@ -44,12 +44,32 @@ let
     url = "https://raw.githubusercontent.com/dockur/windows/v6.05/src/answer.sh";
     hash = "sha256-wJ+uxQqlYFdyUUuqgUOZ5htqqJDptM94C8+3ezDGRS4=";
   };
-  dockurAnswer = pkgs.runCommand "winboat-dockur-answer.sh" { nativeBuildInputs = [ pkgs.patch ]; } ''
-    cp ${dockurAnswerSource} answer.sh
-    patch -p1 < ${./dockur-credentials.patch}
-    bash -n answer.sh
-    install -m 0555 answer.sh "$out"
-  '';
+  cldrWindowsZones = pkgs.fetchurl {
+    url = "https://raw.githubusercontent.com/unicode-org/cldr/release-48/common/supplemental/windowsZones.xml";
+    hash = "sha256-nPPbajH7OC/uIbcL5v66HoJ2aw/NBuYmH7eTanPlN/8=";
+  };
+  windowsTimeZones =
+    pkgs.runCommand "winboat-windows-time-zones.json" { nativeBuildInputs = [ pkgs.python3 ]; }
+      ''
+        python3 ${./windows-time-zones.py} ${cldrWindowsZones} ${pkgs.tzdata}/share/zoneinfo/tzdata.zi "$out"
+      '';
+  dockurAnswer =
+    pkgs.runCommand "winboat-dockur-answer.sh"
+      {
+        nativeBuildInputs = [
+          pkgs.patch
+          pkgs.python3
+          pkgs.xmlstarlet
+        ];
+      }
+      ''
+        cp ${dockurAnswerSource} answer.sh
+        patch -p1 < ${./dockur-credentials.patch}
+        patch -p1 < ${./dockur-time-zone.patch}
+        bash -n answer.sh
+        python3 ${./tests/guest-time-zone.py} answer.sh ${windowsTimeZones}
+        install -m 0555 answer.sh "$out"
+      '';
 in
 {
   winboat = (pkgs.winboat.override { inherit freerdp; }).overrideAttrs (old: {
@@ -57,6 +77,7 @@ in
       ./guest-credentials.patch
       ./enable-remoteapp-xim.patch
       ./guest-start.patch
+      ./guest-time-zone.patch
     ];
     postPatch = (old.postPatch or "") + ''
       substituteInPlace src/renderer/utils/getFreeRDP.ts \
@@ -64,7 +85,8 @@ in
       substituteInPlace src/renderer/lib/containers/podman.ts \
         --replace-fail '"podman-compose"' '"${pkgs.lib.getExe podmanCompose}"'
       substituteInPlace src/renderer/data/podman.ts \
-        --replace-fail '@nacreDockurAnswer@' '${dockurAnswer}'
+        --replace-fail '@nacreDockurAnswer@' '${dockurAnswer}' \
+        --replace-fail '@nacreWindowsTimeZones@' '${windowsTimeZones}'
     '';
   });
 }
