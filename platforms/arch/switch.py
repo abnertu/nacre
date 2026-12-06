@@ -604,14 +604,16 @@ class Switch:
         # Record each declared package before the transaction installs it.
         self.require("core", "packages")
         repository = [*c["pacman"], *(f"lizardbyte/{name}" for name in c["lizardbyte"])]
-        self.root_command(
-            "pacman",
+        transaction = [
             "--sync",
             *upgrade,
             "--needed",
             "--noconfirm",
             *self.held_upgrade(repository),
-        )
+        ]
+        if locked:
+            self.download(transaction)
+        self.root_command("pacman", *transaction)
         self.check_kernel()
         aur = self.held_upgrade(c["aur"])
         # Nothing after "--": no AUR package left to install or upgrade.
@@ -621,6 +623,39 @@ class Switch:
         for patched in self.unbuilt_patched():
             self.build_patched(patched)
         self.require("core", "withdrawpackages")
+
+    def download(self, transaction: list[str]) -> None:
+        """Download the transaction's packages into the cache, the archive alone on a retry.
+
+        A mirror can serve a package without its signature, and pacman fetches
+        the signature only from the package's server. The retry drops the
+        mirrors, so the archive date serves what is missing. Only this
+        download repeats: the transaction itself never does.
+        """
+        if (
+            self.native(
+                "sudo",
+                str(self.bin / "pacman"),
+                "--downloadonly",
+                *transaction,
+                check=False,
+            ).returncode
+            == 0
+        ):
+            return
+        self.say("A mirror failed; downloading the rest from the archive date")
+        config = self.native("pacman-conf", capture=True).stdout
+        archive = self.work / "archive-pacman.conf"
+        archive.write_text(
+            "".join(
+                line
+                for line in config.splitlines(keepends=True)
+                if not line.startswith("CacheServer")
+            )
+        )
+        self.root_command(
+            "pacman", "--config", str(archive), "--downloadonly", *transaction
+        )
 
     def build_patched(self, patched: Patched) -> None:
         """Build a patched package as the login user, then install it over the repository one.

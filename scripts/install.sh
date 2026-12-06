@@ -90,6 +90,16 @@ if ((!multilib)) || [[ -n $missing ]]; then
       printf '\n[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' | sudo tee -a /etc/pacman.conf >/dev/null
     fi
   fi
+  # A mirror can serve a package without its signature, which pacman fetches
+  # only from that mirror. With an archive date, download again from it alone.
+  if grep -q '^CacheServer' /etc/pacman.d/mirrorlist 2>/dev/null &&
+    ! sudo pacman -Syu --needed --noconfirm --downloadonly "${packages[@]}"; then
+    printf '%s\n' 'A mirror failed; downloading the rest from the archive date'
+    archive=$(mktemp)
+    pacman-conf | grep -v '^CacheServer' >"$archive"
+    sudo pacman --config "$archive" -Su --needed --noconfirm --downloadonly "${packages[@]}"
+    rm -f "$archive"
+  fi
   sudo pacman -Syu --needed --noconfirm "${packages[@]}"
 else
   printf '==> Native packages are present\n'

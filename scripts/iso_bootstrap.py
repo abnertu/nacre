@@ -245,6 +245,7 @@ def pacman_config(
     config: Path = Path("/etc/pacman.conf"),
     mirrorlist: Path = MIRRORLIST,
     archive: str = ARCHIVE,
+    mirrors: bool = True,
 ) -> Generator[list[str]]:
     """pacstrap options that install from the archive date, or none for live mirrors.
 
@@ -256,7 +257,9 @@ def pacman_config(
         return
     from mirrors import live_mirrors
 
-    server = archive_mirrorlist(snapshot, live_mirrors(mirrorlist), archive)
+    server = archive_mirrorlist(
+        snapshot, live_mirrors(mirrorlist) if mirrors else [], archive
+    )
     lines = config.read_text().splitlines(keepends=True)
     include = re.compile(r"\s*Include\s*=\s*/etc/pacman\.d/mirrorlist\s*")
     replaced = [server if include.fullmatch(line) else line for line in lines]
@@ -337,8 +340,17 @@ def provision(disk: str, sequence: int, request: Request, archive: Path) -> None
         mount_partition(efi, root / "efi", "vfat", sequence)
         vendor = cpu_microcode(Path("/"))
         packages = BASE_PACKAGES + ([f"{vendor}-ucode"] if vendor else [])
-        with pacman_config(request.snapshot) as options:
-            run("pacstrap", *options, "-K", root, *packages)
+        try:
+            with pacman_config(request.snapshot) as options:
+                run("pacstrap", *options, "-K", root, *packages)
+        except subprocess.CalledProcessError:
+            if not request.snapshot:
+                raise
+            # A mirror can serve a package without its signature, which pacman
+            # fetches only from that mirror. The archive date serves the rest.
+            print("A mirror failed; installing the rest from the archive date")
+            with pacman_config(request.snapshot, mirrors=False) as options:
+                run("pacstrap", *options, "-K", root, *packages)
         configure_base(root, request, archive)
     finally:
         if mounted:

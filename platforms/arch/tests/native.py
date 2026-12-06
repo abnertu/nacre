@@ -92,6 +92,11 @@ elif command == "id":
 elif command == "pacman-conf":
     if args[:2] == ["--repo", "multilib"]:
         sys.exit(1 if state.get("no_multilib") else 0)
+    if not args:
+        print("[options]\nDBPath = /var/lib/pacman/\n[core]")
+        print("CacheServer = https://mirror.example/core/os/x86_64")
+        print("Server = https://archive.example/repos/2026/12/01/core/os/x86_64")
+        sys.exit(0)
     print("https://repo.example")
 elif command == "pacman":
     if args == ["--query", "noctalia"]:
@@ -125,6 +130,17 @@ elif command == "pacman":
             print("https://repo.example/glibc.pkg.tar.zst")
             print(":: installing glibc breaks dependency required by lib32-glibc")
             print("error: failed to prepare transaction", file=sys.stderr)
+            sys.exit(1)
+        sys.exit(0)
+    if "--downloadonly" in args:
+        archive = "--config" in args
+        if archive:
+            config = Path(args[args.index("--config") + 1]).read_text()
+            state["retry_config"] = config
+            save()
+        if state.get("download_failure") == "always" or (
+            state.get("download_failure") and not archive
+        ):
             sys.exit(1)
         sys.exit(0)
     if "--sysupgrade" in args:

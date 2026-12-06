@@ -382,6 +382,64 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertEqual(self.state["noctalia"], "noctalia 5.6.0-2")
         self.assertNotIn([*CORE, "withdrawpackages"], self.commands())
 
+    def transactions(self, download):
+        return [
+            call
+            for call in self.commands()
+            if call[0] == "pacman"
+            and "--sysupgrade" in call
+            and "--print" not in call
+            and ("--downloadonly" in call) == download
+        ]
+
+    def test_locked_update_downloads_again_from_the_archive_when_a_mirror_fails(self):
+        self.config["snapshot"] = "2026-12-01"
+        self.write_config()
+        self.invoke("--update")
+        self.assertEqual(len(self.transactions(download=True)), 1)
+        self.assertLess(
+            self.index(lambda call: "--downloadonly" in call),
+            self.index(
+                lambda call: (
+                    call[0] == "pacman"
+                    and "--sysupgrade" in call
+                    and "--noconfirm" in call
+                    and "--downloadonly" not in call
+                )
+            ),
+        )
+
+        (self.root / "commands.jsonl").unlink()
+        self.state["download_failure"] = True
+        self.save()
+        result = self.invoke("--update")
+        retry = self.transactions(download=True)
+        self.assertEqual(len(retry), 2)
+        self.assertNotIn("--config", retry[0])
+        self.assertIn("--config", retry[1])
+        self.assertNotIn("CacheServer", self.state["retry_config"])
+        self.assertIn("Server = https://archive.example", self.state["retry_config"])
+        self.assertIn("from the archive", result.stdout + result.stderr)
+        self.assertEqual(len(self.transactions(download=False)), 1)
+
+        (self.root / "commands.jsonl").unlink()
+        self.state["download_failure"] = "always"
+        self.save()
+        self.invoke("--update", code=1)
+        self.assertEqual(len(self.transactions(download=True)), 2)
+        self.assertEqual(self.transactions(download=False), [])
+
+    def test_failed_transaction_and_unlocked_update_are_not_retried(self):
+        self.invoke("--update")
+        self.assertEqual(self.transactions(download=True), [])
+        (self.root / "commands.jsonl").unlink()
+        self.config["snapshot"] = "2026-12-01"
+        self.write_config()
+        self.state["upgrade_failure"] = True
+        self.save()
+        self.invoke("--update", code=1)
+        self.assertEqual(len(self.transactions(download=False)), 1)
+
     def test_resolution_simulates_the_upgrade_and_reports_conflicts(self):
         self.invoke("--update")
         calls = self.commands()
