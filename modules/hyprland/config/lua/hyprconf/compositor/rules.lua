@@ -11,6 +11,10 @@
 ---@field match Hyprconf.WindowMatch
 ---@field tag? string Tag operation such as "+browser".
 ---@field no_blur? boolean
+---@field no_shadow? boolean
+---@field decorate? boolean
+---@field rounding? integer
+---@field border_size? integer
 ---@field opacity? string Hyprland opacity expression.
 ---@field idle_inhibit? "fullscreen"|"focus"|"always"|"none"
 ---@field center? boolean
@@ -195,6 +199,17 @@ local window_rules = {
     name = "seahorse-opacity",
     match = { class = "^(seahorse)$" },
     opacity = "0.9 0.8",
+  },
+  {
+    -- FreeRDP surrounds each RemoteApp window with untitled, transparent
+    -- resize edges. Blur and decorations would draw them as a frame.
+    name = "winboat-remoteapp-edges",
+    match = { class = "^winboat-.+$", title = "^$" },
+    no_blur = true,
+    no_shadow = true,
+    decorate = false,
+    rounding = 0,
+    border_size = 0,
   },
   {
     name = "games-no-blur",
