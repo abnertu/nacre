@@ -33,6 +33,7 @@ KINDS = (
     "account",
     "system-group",
     "package",
+    "patchedpackage",
     "unit",
 )
 GCROOTS = "/nix/var/nix/gcroots/nacre"

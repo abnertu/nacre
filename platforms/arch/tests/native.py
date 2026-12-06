@@ -63,6 +63,8 @@ if command == "python":
             "retire",
             "packages",
             "withdrawpackages",
+            "patchedrecord",
+            "patchedwithdraw",
         )
     elif adapter == "/fixture/system-adapter":
         assert phase in ("preflight", "plan", "converge", "purge", "purgecheck"), args
@@ -92,6 +94,27 @@ elif command == "pacman-conf":
         sys.exit(1 if state.get("no_multilib") else 0)
     print("https://repo.example")
 elif command == "pacman":
+    if args == ["--query", "noctalia"]:
+        if "noctalia" not in state:
+            sys.exit(1)
+        print(state["noctalia"])
+        sys.exit(0)
+    if args[:2] == ["--upgrade", "--noconfirm"]:
+        package = Path(args[2]).name
+        state["noctalia"] = "noctalia " + package.removeprefix(
+            "noctalia-"
+        ).removesuffix("-x86_64.pkg.tar.zst")
+        marker = root / "usr/share/noctalia/nacre-source"
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text(state.get("build_marker", "") + "\n")
+        save()
+        sys.exit(0)
+    if args == ["--sync", "--noconfirm", "noctalia"]:
+        state["noctalia"] = "noctalia 5.6.0-2"
+        (root / "usr/share/noctalia/nacre-source").unlink(missing_ok=True)
+        state.pop("noctalia_broken", None)
+        save()
+        sys.exit(0)
     if args == ["--query", "--quiet"]:
         config = json.loads((root / "config.json").read_text())
         declared = config["pacman"] + config["lizardbyte"] + config["aur"]
@@ -118,6 +141,26 @@ elif command == "yay":
         installed = args[args.index("--") + 1 :]
         state["missing"] = [p for p in state.get("missing", []) if p not in installed]
         save()
+elif command == "makepkg":
+    # Records the build directory; builds a package named by the PKGBUILD.
+    state["makepkg_cwd"] = os.getcwd()
+    state["makepkg_env"] = {k: os.environ[k] for k in ("BUILDDIR", "PKGDEST", "PKGEXT")}
+    save()
+    if state.get("build_failure"):
+        sys.exit(4)
+    fields = dict(
+        line.split("=", 1)
+        for line in Path("PKGBUILD").read_text().splitlines()
+        if line.startswith(("pkgver=", "pkgrel="))
+    )
+    out = Path(os.environ["PKGDEST"])
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"noctalia-{fields['pkgver']}-{fields['pkgrel']}-x86_64.pkg.tar.zst").touch()
+    (
+        out / f"noctalia-debug-{fields['pkgver']}-{fields['pkgrel']}-x86_64.pkg.tar.zst"
+    ).touch()
+elif command == "noctalia":
+    sys.exit(1 if state.get("noctalia_broken") else 0)
 elif command == "curl":
     pass
 elif command == "bsdtar":

@@ -137,6 +137,8 @@ class Core(BaseAdapter[CoreRequest]):
             "retire": self.retire,
             "packages": self.record_packages,
             "withdrawpackages": self.withdraw_packages,
+            "patchedrecord": self.record_patched,
+            "patchedwithdraw": self.withdraw_patched,
         }
 
     def purge_check(self) -> None:
@@ -1650,18 +1652,72 @@ class Core(BaseAdapter[CoreRequest]):
         for key in keys:
             self.drop_state(key)
 
+    # Patched packages: arch-switch builds them from a rendered PKGBUILD and
+    # installs them over the repository package, which withdrawal restores.
+
+    def record_patched(self) -> None:
+        """Record each declared patched package and its state before Nacre."""
+        for name in self.desired["patched"]:
+            key = f"patchedpackage:{name}"
+            if key not in self.state_records:
+                query = self.run("pacman", "-Q", name, check=False)
+                before = query.stdout.strip() if query.returncode == 0 else None
+                self.record_state(
+                    key, {"kind": "patchedpackage", "name": name, "before": before}
+                )
+
+    def patched_restores(self, purge: bool) -> tuple[list[str], list[str]]:
+        """The withdrawn patched records, and the packages that go back to the repository.
+
+        A package that stays declared, or existed before Nacre, returns to the
+        repository build; package withdrawal removes one that Nacre created.
+        """
+        keys = self.state_withdrawn(
+            "patchedpackage", set(self.desired["patched"]), purge
+        )
+        declared: set[str] = set() if purge else set(self.desired["packages"])
+        restore: list[str] = []
+        for key in keys:
+            name = self.state_records[key]["name"]
+            package = self.state_records.get(f"package:{name}")
+            created = bool(package and package["created"])
+            if self.package_installed(name) and (name in declared or not created):
+                restore.append(name)
+        return keys, restore
+
+    def withdraw_patched(self, purge: bool = False) -> None:
+        """Reinstall the repository build of each withdrawn patched package."""
+        keys, restore = self.patched_restores(purge)
+        if restore:
+            self.run("pacman", "-S", "--noconfirm", *restore)
+            print("restored repository packages: " + " ".join(restore))
+            self.actions += 1
+        for key in keys:
+            self.drop_state(key)
+
     def plan_packages(self) -> list[Change]:
+        _, restore = self.patched_restores(purge=False)
         _, created = self.withdrawn_packages(purge=False)
         remove, keep = self.removal(created)
-        return [
-            Change("~", f"remove package {name} (by nacre upgrade system)")
-            for name in sorted(remove)
-        ] + [
-            Change(
-                "~", f"keep package {name} as a dependency (by nacre upgrade system)"
-            )
-            for name in sorted(keep)
-        ]
+        return (
+            [
+                Change(
+                    "~", f"restore repository package {name} (by nacre upgrade system)"
+                )
+                for name in restore
+            ]
+            + [
+                Change("~", f"remove package {name} (by nacre upgrade system)")
+                for name in sorted(remove)
+            ]
+            + [
+                Change(
+                    "~",
+                    f"keep package {name} as a dependency (by nacre upgrade system)",
+                )
+                for name in sorted(keep)
+            ]
+        )
 
     def plan_files(self) -> list[Change]:
         """The managed file, managed block and repository changes."""
@@ -1931,6 +1987,7 @@ class Core(BaseAdapter[CoreRequest]):
         self.reload_withdrawn(set())
         self.purge_units(network=True)
         # Last: removing a package can remove the network that a session uses.
+        self.withdraw_patched(purge=True)
         self.withdraw_packages(purge=True)
         self.withdraw_accounts(set(), set(), purge=True)
         if self.remove(SYSUSERS):

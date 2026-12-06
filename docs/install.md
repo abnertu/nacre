@@ -28,6 +28,7 @@ Enter the target username and hostname. Set the user's password at the native pr
 Reboot from the target disk. Connect the installed system to the network.
 Sign in as the new user. Run `nacre-continue`.
 Review the deployment plan. Confirm the deployment.
+On a desktop machine, the first deployment also builds [the patched Noctalia](desktop.md#patched-noctalia).
 If the installer reports a kernel change, reboot. Then run `nacre-continue` again.
 The generated machine flake follows the release channel of the ISO launcher.
 

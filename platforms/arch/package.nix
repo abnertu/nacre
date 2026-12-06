@@ -103,6 +103,7 @@ in
         lizardbyte
         aur
         hold
+        patched
         ;
       userServices = config.systemd.user.enabledUnits;
       inherit (arch) snapshot;

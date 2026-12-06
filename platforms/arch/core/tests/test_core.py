@@ -108,6 +108,7 @@ MANIFEST = {
     "groups": ["wheel", "i2c"],
     "units": [unit("NetworkManager.service", triggers="nm-1"), unit("libvirtd.socket")],
     "packages": [],
+    "patched": [],
     "restarts": [
         {"action": "nix-daemon", "unit": "nix-daemon.service", "onlyIfActive": False},
     ],
@@ -163,6 +164,7 @@ class Fake(FakeNative):
         self.owners: dict[str, tuple[str, str]] = {}
         # Installed packages and the packages that require each one.
         self.packages: set[str] = set()
+        self.restored: list[str] = []
         # The version that pacman -Q reports for each installed package.
         self.versions: dict[str, str] = {}
         self.provides: set[str] = set()
@@ -371,6 +373,11 @@ class Fake(FakeNative):
         if rest[0] == "-Qqo":
             owner = self.owners.get(rest[1])
             return (0, owner[0]) if owner else (1, "")
+        if rest[:2] == ["-S", "--noconfirm"]:
+            self.restored += rest[2:]
+            for name in rest[2:]:
+                self.versions[name] = "repository"
+            return 0, ""
         if rest[0] in ("-Qi", "-D", "-Rs") or (
             rest[0] == "-Q" and rest[1] in self.packages
         ):
@@ -2267,6 +2274,59 @@ class PackageTests(Harness):
         self.deploy()
         self.core().purge()
         self.assertEqual(self.native.packages, {"zsh", "existing"})
+
+    def patch(self, *declared, patched=()):
+        """One upgrade with patched packages: record, build over them, restore, withdraw."""
+        self.manifest["packages"] = list(declared)
+        self.manifest["patched"] = list(patched)
+        self.core().record_packages()
+        self.native.packages |= set(declared)
+        self.core().withdraw_patched()
+        if patched:
+            self.core().record_patched()
+            for name in patched:
+                self.native.versions[name] = "patched"
+        self.core().withdraw_packages()
+
+    def test_patched_package_returns_to_the_repository_build_when_withdrawn(self):
+        self.patch("noctalia", patched=["noctalia"])
+        self.assertEqual(
+            self.receipt()["state"]["patchedpackage:noctalia"]["before"],
+            "noctalia 1.0",
+        )
+        # The patch goes, the package stays declared: the repository build returns.
+        self.manifest["patched"] = []
+        self.assertIn(
+            "~ restore repository package noctalia (by nacre upgrade system)",
+            self.plan(),
+        )
+        self.patch("noctalia")
+        self.assertEqual(self.native.restored, ["noctalia"])
+        self.assertIn("noctalia", self.native.packages)
+        self.assertNotIn("patchedpackage:noctalia", self.receipt()["state"])
+
+    def test_withdrawn_patched_package_goes_or_returns_as_before_nacre(self):
+        for existed in (False, True):
+            with self.subTest(existed=existed):
+                self.native.restored.clear()
+                self.native.packages.discard("noctalia")
+                if existed:
+                    self.native.packages.add("noctalia")
+                self.patch("noctalia", patched=["noctalia"])
+                self.patch()
+                self.assertEqual(self.native.restored, ["noctalia"] if existed else [])
+                self.assertEqual("noctalia" in self.native.packages, existed)
+                self.assertEqual(
+                    [k for k in self.receipt()["state"] if "noctalia" in k], []
+                )
+
+    def test_purge_restores_a_patched_package_from_before_nacre(self):
+        self.native.packages.add("noctalia")
+        self.patch("noctalia", "tree", patched=["noctalia"])
+        self.deploy()
+        self.core().purge()
+        self.assertEqual(self.native.restored, ["noctalia"])
+        self.assertEqual(self.native.packages, {"noctalia"})
 
     def receipt(self):
         return json.loads(

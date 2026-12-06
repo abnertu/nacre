@@ -153,6 +153,12 @@ in
       readOnly = true;
       description = "Installed native packages that update must not upgrade.";
     };
+    patched = mkOption {
+      type = types.listOf types.attrs;
+      internal = true;
+      readOnly = true;
+      description = "Native packages that Nacre builds from a rendered PKGBUILD: name, version, source marker and PKGBUILD directory.";
+    };
     systemUnits = mkOption {
       type = types.listOf types.str;
       internal = true;
@@ -251,6 +257,19 @@ in
 
   # Applies only to Arch machines; other platforms realize the same options.
   config = lib.mkIf (config.deployment.platform == "arch") {
+    # The build tools of the patched packages: makepkg checks them first.
+    packageInventory.patched-build = {
+      enable = config.desktop.enable && config.desktop.noctalia.patch;
+      required = [
+        "base-devel"
+        "meson"
+        "nlohmann-json"
+        "pipewire"
+        "stb"
+        "ttf-dejavu"
+        "wayland-protocols"
+      ];
+    };
     environment.etc = {
       # The archive of the locked date serves every database; mirrors only
       # cache package files, which pacman checks against those databases.
@@ -308,6 +327,12 @@ in
       pacman = installed "pacman";
       aur = installed "aur";
       lizardbyte = installed "lizardbyte";
+      patched = lib.optional (config.desktop.enable && config.desktop.noctalia.patch) {
+        name = "noctalia";
+        version = "${config.desktop.noctalia.build.version}-${config.desktop.noctalia.build.release}";
+        marker = config.desktop.noctalia.build.sourceMarker;
+        inherit (config.desktop.noctalia.build) pkgbuild;
+      };
       hold = lib.sort lib.lessThan (
         map (entry: entry.arch.name) (lib.filter (entry: entry.hold && entry.source == "native") resolved)
       );

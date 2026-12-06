@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -51,6 +52,7 @@ def checkhealth(machine: Machine) -> int:
             check_noctalia,
             check_backups,
             check_packages,
+            check_patched,
         ]
     )
     problems = 0
@@ -202,6 +204,66 @@ def check_packages(machine: Machine) -> Finding:
         else None
     )
     return Finding("packages", problem, "no package has two managers")
+
+
+def check_patched(machine: Machine) -> Finding:
+    """Whether each patched package of the checkout is installed and still fits its repository."""
+    result = subprocess.run(
+        [
+            "nix",
+            "eval",
+            "--json",
+            *machine.nix_args,
+            machine.target("lib.configuration.arch.patched"),
+            "--apply",
+            "map (p: { inherit (p) name version marker; })",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        lines = result.stderr.strip().splitlines()
+        return Finding(
+            "patched",
+            f"cannot read the patched packages: {lines[-1] if lines else 'nix eval failed'}",
+            "",
+        )
+    problems: list[str] = []
+    patched: list[dict[str, str]] = json.loads(result.stdout)
+    for package in patched:
+        name, version = package["name"], package["version"]
+        installed = query("pacman", "-Q", name)
+        marker = ROOT / "usr/share" / name / "nacre-source"
+        source = marker.read_text().strip() if marker.is_file() else None
+        if installed != f"{name} {version}" or source != package["marker"]:
+            problems.append(
+                f"{name} is not the declared build {version}; run nacre upgrade system"
+            )
+            continue
+        # The patched build follows one repository release, such as 5.6.0-2 for 5.6.0-2.1.
+        follows = version.rpartition(".")[0]
+        info = query("env", "LC_ALL=C", "pacman", "-Si", name) or ""
+        repository = next(
+            (
+                line.split(":", 1)[1].strip()
+                for line in info.splitlines()
+                if line.startswith("Version")
+            ),
+            follows,
+        )
+        if repository != follows:
+            problems.append(
+                f"{name}: the repository has {repository}, the patch follows {follows}; "
+                "run nacre upgrade self, or set desktop.noctalia.patch = false"
+            )
+    return Finding(
+        "patched",
+        "; ".join(problems) or None,
+        "patched packages match the declaration"
+        if patched
+        else "no patched package is declared",
+    )
 
 
 def removal(native: str) -> str:

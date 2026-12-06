@@ -81,6 +81,7 @@ let
     inherit (arch) units;
     # Declared native Arch packages, which package withdrawal compares.
     packages = lib.sort lib.lessThan (arch.pacman ++ arch.aur ++ arch.lizardbyte);
+    patched = map (package: package.name) arch.patched;
     blocks = lib.optional initramfs.enable initramfsBlock ++ [ nixBlock ];
     initramfsImages = lib.optionals initramfs.enable initramfs.images;
     groups = lib.unique (

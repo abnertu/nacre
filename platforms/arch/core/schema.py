@@ -96,6 +96,8 @@ class CoreManifest(TypedDict):
     repository: Repository | None
     units: list[UnitEntry]
     packages: list[str]
+    # Packages that arch-switch builds from a rendered PKGBUILD.
+    patched: list[str]
     blocks: list[Block]
     initramfsImages: list[str]
     groups: list[str]

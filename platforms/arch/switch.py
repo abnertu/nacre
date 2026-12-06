@@ -13,10 +13,11 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import NoReturn, NotRequired, TypedDict
 
@@ -39,6 +40,7 @@ CORE_KINDS = (
     "account",
     "system-group",
     "package",
+    "patchedpackage",
     "unit",
 )
 # An optional adapter exits 20 only while its preparation has never completed.
@@ -60,6 +62,16 @@ class Extension(TypedDict):
     purge: NotRequired[bool]
 
 
+class Patched(TypedDict):
+    """A native package that arch-switch builds from a rendered PKGBUILD."""
+
+    name: str
+    version: str
+    # The store name of the patched source, which the package installs.
+    marker: str
+    pkgbuild: str
+
+
 class Config(TypedDict):
     fsRoot: str
     nativeBin: str
@@ -74,6 +86,7 @@ class Config(TypedDict):
     lizardbyte: list[str]
     aur: list[str]
     hold: list[str]
+    patched: list[Patched]
     userServices: list[str]
     # The locked Arch Linux Archive date, or None to follow the mirrors.
     snapshot: str | None
@@ -239,7 +252,25 @@ class Switch:
             package
             for package in (*c["pacman"], *c["lizardbyte"], *c["aur"])
             if package not in installed
-        ]
+        ] + [f"{patched['name']} (patched build)" for patched in self.unbuilt_patched()]
+
+    def unbuilt_patched(self) -> list[Patched]:
+        """Declared patched packages whose build is not installed or does not start."""
+        unbuilt: list[Patched] = []
+        for patched in self.config["patched"]:
+            name = patched["name"]
+            query = self.native("pacman", "--query", name, capture=True, check=False)
+            marker = self.root / "usr/share" / name / "nacre-source"
+            current = (
+                query.stdout.strip() == f"{name} {patched['version']}"
+                and marker.is_file()
+                and marker.read_text().strip() == patched["marker"]
+                and self.native(name, "--version", capture=True, check=False).returncode
+                == 0
+            )
+            if not current:
+                unbuilt.append(patched)
+        return unbuilt
 
     def held_upgrade(self, names: list[str]) -> list[str]:
         """Options and targets for an upgrade that keeps held packages.
@@ -247,7 +278,8 @@ class Switch:
         Naming a target overrides --ignore, so installed held packages are left
         out of the targets; missing ones still install.
         """
-        hold = self.config["hold"]
+        # Nacre's own builds of patched packages stay out of the repository upgrade.
+        hold = [*self.config["hold"], *(p["name"] for p in self.config["patched"])]
         if not hold:
             return ["--", *names]
         held = set(hold) & self.installed()
@@ -585,7 +617,66 @@ class Switch:
         # Nothing after "--": no AUR package left to install or upgrade.
         if aur[-1] != "--":
             self.native("yay", "--sync", "--needed", "--noconfirm", *aur)
+        self.require("core", "patchedwithdraw")
+        for patched in self.unbuilt_patched():
+            self.build_patched(patched)
         self.require("core", "withdrawpackages")
+
+    def build_patched(self, patched: Patched) -> None:
+        """Build a patched package as the login user, then install it over the repository one.
+
+        A failed build installs nothing. A build that does not start gives the
+        repository package back and stops the deployment.
+        """
+        name = patched["name"]
+        cache = Path.home() / ".cache/nacre"
+        # A run that was killed leaves its build directory behind.
+        for leftover in cache.glob(f"{name}-*"):
+            remove_tree(leftover)
+        cache.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix=f"{name}-", dir=cache))
+        try:
+            for entry in Path(patched["pkgbuild"]).iterdir():
+                shutil.copyfile(entry, work / entry.name)
+            # The environment overrides any makepkg configuration of the user.
+            environment = {
+                **os.environ,
+                "BUILDDIR": str(work / "build"),
+                "PKGDEST": str(work / "out"),
+                "PKGEXT": ".pkg.tar.zst",
+            }
+            with self.progress.external_output():
+                built = subprocess.run(
+                    [
+                        str(self.bin / "makepkg"),
+                        "--config",
+                        str(work / "makepkg.conf"),
+                        "--check",
+                        "--cleanbuild",
+                        "--noconfirm",
+                    ],
+                    cwd=work,
+                    env=environment,
+                    check=False,
+                )
+            if built.returncode != 0:
+                raise Failure(
+                    f"the patched {name} package did not build", built.returncode
+                )
+            package = work / "out" / f"{name}-{patched['version']}-x86_64.pkg.tar.zst"
+            self.native("sudo", "-v")
+            self.require("core", "patchedrecord")
+            self.root_command("pacman", "--upgrade", "--noconfirm", str(package))
+            if self.native(name, "--version", check=False).returncode != 0:
+                self.root_command("pacman", "--sync", "--noconfirm", name)
+                raise Failure(
+                    f"the patched {name} package does not start; the repository package is back"
+                )
+            self.native(
+                "systemctl", "--user", "try-restart", f"{name}.service", check=False
+            )
+        finally:
+            remove_tree(work)
 
     def converge_optional(self, ai_ready: bool, extensions: list[str]) -> None:
         """Converge the optional modules whose preflight found them ready."""
@@ -608,6 +699,19 @@ class Switch:
         self.say(
             f"User services converged: 0 files updated, {actions} runtime actions."
         )
+
+
+def remove_tree(path: Path) -> None:
+    """Remove a build directory, including read-only copies of store files."""
+
+    def writable(
+        function: Callable[[str], object], target: str, _: BaseException
+    ) -> None:
+        os.chmod(target, 0o700)
+        function(target)
+
+    if path.exists():
+        shutil.rmtree(path, onexc=writable)
 
 
 def parse(args: list[str]) -> tuple[str, bool, str | None]:

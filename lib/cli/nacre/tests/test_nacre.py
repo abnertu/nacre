@@ -58,6 +58,9 @@ class NacreTests(unittest.TestCase):
             '  [[ -z ${FAKE_LOCK:-} ]] || cp "$FAKE_LOCK" "$dir/flake.lock"\n'
             '  exit "${FAKE_UPDATE_STATUS:-0}"\n'
             "fi\n"
+            'if [[ " $* " == *" eval "* && " $* " == *"arch.patched"* ]]; then\n'
+            '  [[ -n ${FAKE_PATCHED:-} ]] && cat "$FAKE_PATCHED" || echo "[]"; exit 0\n'
+            "fi\n"
             'if [[ " $* " == *" eval "* && -n ${FAKE_EVAL:-} ]]; then\n'
             '  [[ -z ${FAKE_EVAL_ERROR:-} ]] || { echo "$FAKE_EVAL_ERROR" >&2; exit 1; }\n'
             '  cat "$FAKE_EVAL"; exit 0\n'
@@ -690,6 +693,54 @@ class NacreTests(unittest.TestCase):
         self.assertEqual(len(found), 1, result.stdout)
         self.assertTrue(found[0].startswith("warn"))
         self.assertIn("fixture evaluation failure", found[0])
+
+    def test_checkhealth_reports_a_patched_package_that_differs(self):
+        declared = self.root / "patched.json"
+        declared.write_text(
+            json.dumps(
+                [{"name": "noctalia", "version": "5.6.0-2.1", "marker": "source-1"}]
+            )
+        )
+        marker = self.root / "usr/share/noctalia/nacre-source"
+        marker.parent.mkdir(parents=True)
+        status = self.root / "pacman-status"
+        # Replaces the pacman of the package fixture.
+        env = self.packages_fixture() | {
+            "NACRE_ROOT": str(self.root),
+            "FAKE_PATCHED": str(declared),
+        }
+        self.script(
+            self.root / "bin/pacman",
+            f'case "$*" in\n'
+            f'  "-Q noctalia") sed -n 1p {status} ;;\n'
+            f'  "-Si noctalia") sed -n 2p {status} ;;\n'
+            "  *) exit 1 ;;\n"
+            "esac",
+        )
+        cases = (
+            ("noctalia 5.6.0-2.1", "source-1", "5.6.0-2", None),
+            ("noctalia 5.6.0-2", "", "5.6.0-2", "run nacre upgrade system"),
+            ("noctalia 5.6.0-2.1", "source-0", "5.6.0-2", "run nacre upgrade system"),
+            ("noctalia 5.6.0-2.1", "source-1", "5.6.0-3", "repository has 5.6.0-3"),
+        )
+        for installed, source, repository, problem in cases:
+            with self.subTest(
+                installed=installed, source=source, repository=repository
+            ):
+                marker.write_text(source + "\n")
+                status.write_text(f"{installed}\nVersion         : {repository}\n")
+                result = self.run_nacre("checkhealth", **env)
+                found = [
+                    line
+                    for line in result.stdout.splitlines()
+                    if line.split()[1:2] == ["patched"]
+                ]
+                self.assertEqual(len(found), 1, result.stdout)
+                if problem is None:
+                    self.assertTrue(found[0].startswith("ok"), found[0])
+                else:
+                    self.assertTrue(found[0].startswith("warn"), found[0])
+                    self.assertIn(problem, found[0])
 
     def test_packages_reports_a_manifest_that_does_not_evaluate(self):
         env = self.packages_fixture() | {

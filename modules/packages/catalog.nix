@@ -369,4 +369,10 @@ distroOnly [
   pacman-contrib.nix = false;
   realtime-privileges.nix = false;
   rtirq.nix = false;
+  # The build tools of the patched Noctalia package; only Arch builds it.
+  meson.nix = false;
+  nlohmann-json.nix = false;
+  stb.nix = false;
+  ttf-dejavu.nix = false;
+  wayland-protocols.nix = false;
 }

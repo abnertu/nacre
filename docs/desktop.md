@@ -139,6 +139,25 @@ nacre noctalia deploy --recover
 
 Recovery restores content only if the current state matches the recorded transition. Resolve concurrent edits manually.
 
+## Patched Noctalia
+
+Noctalia 5.6.0 lists every Hyprland client in its taskbar and workspaces.
+Nacre patches it to skip RemoteApp resize edges, hidden XWayland helpers and the Fcitx candidate window.
+`desktop.noctalia.patch` is on by default. Set it to `false` to use the unpatched package.
+
+On Arch, `nacre upgrade system` builds the patched package with `makepkg` after the repository transaction. It runs the upstream tests first.
+The build follows the repository package, such as `noctalia 5.6.0-2.1` for `5.6.0-2`.
+Then pacman installs it, and the shell restarts.
+A failed build or test installs nothing.
+A build that does not start puts the repository package back, and the upgrade stops.
+The repository upgrade holds `noctalia` while the option is on.
+A routine `nacre switch` stops with exit 3 while the declared build is not installed. `nacre plan` lists the build.
+When you turn the option off, the next `nacre upgrade system` installs the repository package again.
+`nacre checkhealth` warns when the installed build differs from the declaration. It also warns when the repository release moved on. Then adopt a newer Nacre, or turn the option off.
+
+On NixOS, the Noctalia package of the overlay carries the patch.
+Evaluation fails when `nixpkgs-unstable` has a Noctalia version that the patch does not target.
+
 ## Noctalia encrypted storage
 
 The Noctalia file storage key lives outside Git and the store, at `~/.local/share/noctalia/file-key-v1/master-key`. Activation generates a missing key. Encrypted data that you restore without its original key is unreadable. Back up the key and the data together, as [Backup](install.md#backup) describes.

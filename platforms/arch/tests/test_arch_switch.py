@@ -39,6 +39,8 @@ class ArchSwitchTests(unittest.TestCase):
             "systemctl",
             "curl",
             "bsdtar",
+            "makepkg",
+            "noctalia",
         ]:
             executable = self.root / "bin" / command
             executable.write_text(
@@ -69,6 +71,7 @@ class ArchSwitchTests(unittest.TestCase):
             "lizardbyte": ["sunshine"],
             "aur": ["extra"],
             "hold": [],
+            "patched": [],
             "extensions": [
                 {
                     "name": "extension",
@@ -257,6 +260,127 @@ class ArchSwitchTests(unittest.TestCase):
             ],
             self.commands(),
         )
+
+    def declare_patched(self):
+        """Declare the patched noctalia over an installed repository build."""
+        pkgbuild = self.root / "pkgbuild"
+        pkgbuild.mkdir()
+        (pkgbuild / "PKGBUILD").write_text(
+            "pkgname=noctalia\npkgver=5.6.0\npkgrel=2.1\n"
+        )
+        (pkgbuild / "makepkg.conf").write_text("PKGEXT='.pkg.tar.zst'\n")
+        for entry in pkgbuild.iterdir():
+            entry.chmod(0o444)
+        self.config["pacman"] = ["base", "noctalia"]
+        self.config["patched"] = [
+            {
+                "name": "noctalia",
+                "version": "5.6.0-2.1",
+                "marker": "source-1",
+                "pkgbuild": str(pkgbuild),
+            }
+        ]
+        self.write_config()
+        self.state.update({"noctalia": "noctalia 5.6.0-2", "build_marker": "source-1"})
+        self.save()
+        os.environ["HOME"] = str(self.root / "home")
+
+    def test_patched_package_builds_after_the_repository_transaction(self):
+        self.declare_patched()
+        self.invoke("--update")
+        calls = self.commands()
+        for call in calls:
+            if call[0] == "pacman" and "--sysupgrade" in call:
+                self.assertIn("noctalia", call[call.index("--ignore") + 1].split(","))
+                self.assertNotIn("noctalia", call[call.index("--") :])
+        build = self.index(lambda call: call[0] == "makepkg")
+        work = Path(self.state["makepkg_cwd"])
+        self.assertEqual(work.parent, self.root / "home/.cache/nacre")
+        self.assertEqual(
+            calls[build],
+            [
+                "makepkg",
+                "--config",
+                str(work / "makepkg.conf"),
+                "--check",
+                "--cleanbuild",
+                "--noconfirm",
+            ],
+        )
+        self.assertEqual(self.state["makepkg_env"]["PKGEXT"], ".pkg.tar.zst")
+        install = self.index(lambda call: call[:2] == ["pacman", "--upgrade"])
+        self.assertEqual(
+            calls[install][-1], str(work / "out/noctalia-5.6.0-2.1-x86_64.pkg.tar.zst")
+        )
+        self.assertLess(
+            self.index(lambda call: call == [*CORE, "patchedwithdraw"]), build
+        )
+        self.assertLess(
+            build, self.index(lambda call: call == [*CORE, "patchedrecord"])
+        )
+        self.assertLess(
+            self.index(lambda call: call == [*CORE, "patchedrecord"]), install
+        )
+        self.assertLess(
+            install,
+            self.index(
+                lambda call: (
+                    call == ["systemctl", "--user", "try-restart", "noctalia.service"]
+                )
+            ),
+        )
+        self.assertLess(
+            install, self.index(lambda call: call == [*CORE, "withdrawpackages"])
+        )
+        self.assertFalse(work.exists())
+        self.assertEqual(self.state["noctalia"], "noctalia 5.6.0-2.1")
+
+        # A current build with its source marker is left alone.
+        (self.root / "commands.jsonl").unlink()
+        self.invoke("--update")
+        self.assertFalse(any(call[0] == "makepkg" for call in self.commands()))
+
+        # A changed source rebuilds under the same version.
+        self.config["patched"][0]["marker"] = "source-2"
+        self.write_config()
+        self.state["build_marker"] = "source-2"
+        self.save()
+        self.invoke("--update")
+        self.assertTrue(any(call[0] == "makepkg" for call in self.commands()))
+
+    def test_routine_switch_and_plan_report_a_pending_patched_build(self):
+        self.declare_patched()
+        result = self.invoke(code=3)
+        self.assertIn("noctalia (patched build)", result.stderr)
+        self.assertFalse(any(call[0] == "makepkg" for call in self.commands()))
+        result = self.invoke("--plan")
+        self.assertIn("package noctalia (patched build)", result.stdout)
+
+    def test_failed_patched_build_installs_nothing(self):
+        self.declare_patched()
+        self.state["build_failure"] = True
+        self.save()
+        result = self.invoke("--update", code=4)
+        self.assertIn("patched noctalia package did not build", result.stderr)
+        self.assertFalse(
+            any(call[:2] == ["pacman", "--upgrade"] for call in self.commands())
+        )
+        self.assertNotIn([*CORE, "patchedrecord"], self.commands())
+        self.assertEqual(list((self.root / "home/.cache/nacre").iterdir()), [])
+
+    def test_patched_build_that_does_not_start_gives_the_repository_build_back(self):
+        self.declare_patched()
+        self.state["noctalia_broken"] = True
+        self.save()
+        result = self.invoke("--update", code=1)
+        self.assertIn("does not start", result.stderr)
+        install = self.index(lambda call: call[:2] == ["pacman", "--upgrade"])
+        restore = self.index(
+            lambda call: call == ["pacman", "--sync", "--noconfirm", "noctalia"]
+        )
+        self.assertLess(install, restore)
+        self.assertEqual(self.state["noctalia"], "noctalia 5.6.0-2")
+        self.assertNotIn([*CORE, "withdrawpackages"], self.commands())
 
     def test_resolution_simulates_the_upgrade_and_reports_conflicts(self):
         self.invoke("--update")
