@@ -1,0 +1,147 @@
+diff --git a/client/X11/xf_client.c b/client/X11/xf_client.c
+--- a/client/X11/xf_client.c
++++ b/client/X11/xf_client.c
+@@ -553,1 +553,2 @@
+-			status = xf_event_process(instance, &xevent);
++			const int ime = xf_keyboard_ime_event(xfc, &xevent);
++			status = ime >= 0 && (ime > 0 || xf_event_process(instance, &xevent));
+diff --git a/client/X11/xf_event.c b/client/X11/xf_event.c
+--- a/client/X11/xf_event.c
++++ b/client/X11/xf_event.c
+@@ -713,1 +713,2 @@
+-	xf_keyboard_focus_in(xfc);
++	xf_keyboard_ime_focus(xfc, event->window);
++	xf_keyboard_focus_in(xfc);
+@@ -723,1 +724,2 @@
+-
++	xf_keyboard_ime_focus(xfc, None);
++
+diff --git a/client/X11/xf_keyboard.c b/client/X11/xf_keyboard.c
+--- a/client/X11/xf_keyboard.c
++++ b/client/X11/xf_keyboard.c
+@@ -884,1 +884,95 @@
+-void xf_keyboard_free(xfContext* xfc)
++/* Keep one XIM connection for the focused RemoteApp. An input context must
++ * survive from the IME trigger through composition and commit. */
++void xf_keyboard_ime_focus(xfContext* xfc, Window window)
++{
++	if (xfc->remoteImeContext && xfc->remoteImeWindow == window)
++		return;
++	if (xfc->remoteImeContext)
++	{
++		XUnsetICFocus(xfc->remoteImeContext);
++		XDestroyIC(xfc->remoteImeContext);
++		xfc->remoteImeContext = nullptr;
++		xfc->remoteImeWindow = None;
++	}
++	if (window == None || !xfc->remote_app ||
++	    !freerdp_settings_get_bool(xfc->common.context.settings, FreeRDP_UnicodeInput))
++		return;
++	if (!xfc->remoteIme)
++	{
++		if (!XSetLocaleModifiers(""))
++			return;
++		xfc->remoteIme = XOpenIM(xfc->display, nullptr, nullptr, nullptr);
++		if (!xfc->remoteIme)
++			return;
++	}
++	XWindowAttributes attributes = WINPR_C_ARRAY_INIT;
++	if (!XGetWindowAttributes(xfc->display, window, &attributes))
++		return;
++	xfc->remoteImeContext = XCreateIC(xfc->remoteIme, XNInputStyle,
++	                                XIMPreeditNothing | XIMStatusNothing, XNClientWindow,
++	                                window, XNFocusWindow, window, nullptr);
++	if (!xfc->remoteImeContext)
++		return;
++
++	long filterEvents = 0;
++	if (!XGetICValues(xfc->remoteImeContext, XNFilterEvents, &filterEvents, nullptr))
++		XSelectInput(xfc->display, window, attributes.your_event_mask | filterEvents);
++	xfc->remoteImeWindow = window;
++	XSetICFocus(xfc->remoteImeContext);
++}
++
++/* Return 0 for a normal X event, 1 for an IME event, and -1 on send failure. */
++int xf_keyboard_ime_event(xfContext* xfc, XEvent* event)
++{
++	if (!xfc->remoteImeContext)
++		return 0;
++	if (XFilterEvent(event, None))
++		return 1;
++	if (event->type != KeyPress && event->type != KeyRelease)
++		return 0;
++	const unsigned int keycode = event->xkey.keycode;
++	if (keycode >= ARRAYSIZE(xfc->KeyboardState))
++		return 0;
++	if (event->type == KeyRelease)
++		return xfc->KeyboardState[keycode] ? 0 : 1;
++
++	char buffer[256] = WINPR_C_ARRAY_INIT;
++	char* utf8 = buffer;
++	KeySym keysym = NoSymbol;
++	Status lookup = XLookupNone;
++	int length = Xutf8LookupString(xfc->remoteImeContext, &event->xkey, buffer,
++	                               sizeof(buffer) - 1, &keysym, &lookup);
++	if (lookup == XBufferOverflow && length > 0)
++	{
++		utf8 = malloc((size_t)length + 1);
++		if (!utf8)
++			return -1;
++		length = Xutf8LookupString(xfc->remoteImeContext, &event->xkey, utf8, length,
++		                           &keysym, &lookup);
++	}
++
++	/* Fcitx also returns ordinary physical keys as XLookupChars. The Windows
++	 * guest expects scan codes for Backspace, Delete, and other editing keys. */
++	int result = 0;
++	if (lookup == XLookupChars && length > 0 &&
++	    (keycode == 0 || length != 1 || (unsigned char)utf8[0] >= 0x80))
++	{
++		utf8[length] = '\0';
++		size_t count = 0;
++		WCHAR* text = ConvertUtf8ToWCharAlloc(utf8, &count);
++		result = text ? 1 : -1;
++		for (size_t index = 0; text && index < count && text[index] != 0 && result > 0; ++index)
++		{
++			rdpInput* input = xfc->common.context.input;
++			if (!freerdp_input_send_unicode_keyboard_event(input, 0, text[index]) ||
++			    !freerdp_input_send_unicode_keyboard_event(input, KBD_FLAGS_RELEASE, text[index]))
++				result = -1;
++		}
++		free(text);
++	}
++	if (utf8 != buffer)
++		free(utf8);
++	return result;
++}
++
++void xf_keyboard_free(xfContext* xfc)
+@@ -886,1 +980,7 @@
+-	xf_keyboard_modifier_map_free(xfc);
++	xf_keyboard_ime_focus(xfc, None);
++	if (xfc->remoteIme)
++	{
++		XCloseIM(xfc->remoteIme);
++		xfc->remoteIme = nullptr;
++	}
++	xf_keyboard_modifier_map_free(xfc);
+@@ -1239,1 +1339,1 @@
+-		if (freerdp_settings_get_bool(xfc->common.context.settings, FreeRDP_UnicodeInput) &&
++		if (!xfc->remoteImeContext && freerdp_settings_get_bool(xfc->common.context.settings, FreeRDP_UnicodeInput) &&
+diff --git a/client/X11/xf_keyboard.h b/client/X11/xf_keyboard.h
+--- a/client/X11/xf_keyboard.h
++++ b/client/X11/xf_keyboard.h
+@@ -39,1 +39,3 @@
+-BOOL xf_keyboard_flush_deferred_alt(xfContext* xfc);
++void xf_keyboard_ime_focus(xfContext* xfc, Window window);
++int xf_keyboard_ime_event(xfContext* xfc, XEvent* event);
++BOOL xf_keyboard_flush_deferred_alt(xfContext* xfc);
+diff --git a/client/X11/xfreerdp.h b/client/X11/xfreerdp.h
+--- a/client/X11/xfreerdp.h
++++ b/client/X11/xfreerdp.h
+@@ -207,1 +207,4 @@
+-	BOOL deferAlt;
++	XIM remoteIme;
++	XIC remoteImeContext;
++	Window remoteImeWindow;
++	BOOL deferAlt;

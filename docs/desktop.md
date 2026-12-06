@@ -48,6 +48,8 @@ Install each Windows app inside the virtual machine.
 Start installed apps from WinBoat.
 WinBoat uses its bundled FreeRDP client to show Windows apps in Hyprland.
 Use Hyprland's window controls to move floating RemoteApp windows.
+Use the host input method in standalone RemoteApp windows.
+Include `unicode:on` in custom `/kbd` arguments to use the host input method.
 If apps fail to open after initial setup, restart Windows from its desktop.
 WinBoat manages its Windows data and setup outside Nacre.
 

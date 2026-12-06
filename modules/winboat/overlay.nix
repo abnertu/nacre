@@ -3,19 +3,33 @@ final: _prev:
 let
   pkgs = inputs.nixpkgs-unstable.legacyPackages.${final.stdenv.hostPlatform.system};
   freerdp = pkgs.freerdp.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./freerdp-unfocused-remoteapp-move.patch ];
+    patches = (old.patches or [ ]) ++ [
+      ./freerdp-unfocused-remoteapp-move.patch
+      ./freerdp-remoteapp-x11-ime.patch
+    ];
     postPatch = (old.postPatch or "") + ''
       cp ${./tests/remoteapp-move.c} client/X11/TestNacreRemoteAppMove.c
+      cp ${./tests/remoteapp-ime.c} client/X11/TestNacreRemoteAppIme.c
       cat >> client/X11/CMakeLists.txt <<'EOF'
       add_executable(TestNacreRemoteAppMove EXCLUDE_FROM_ALL TestNacreRemoteAppMove.c)
       target_link_libraries(TestNacreRemoteAppMove PRIVATE xfreerdp-client)
+      add_executable(TestNacreRemoteAppIme EXCLUDE_FROM_ALL TestNacreRemoteAppIme.c)
+      target_link_libraries(TestNacreRemoteAppIme PRIVATE xfreerdp-client)
       EOF
     '';
     doCheck = true;
+    nativeCheckInputs = (old.nativeCheckInputs or [ ]) ++ [
+      (pkgs.qt6Packages.fcitx5-with-addons.override { addons = [ pkgs.fcitx5-chewing ]; })
+      pkgs.dbus
+      pkgs.xdotool
+      pkgs.xprop
+      pkgs.xvfb-run
+    ];
     checkPhase = ''
       runHook preCheck
-      cmake --build . --target TestNacreRemoteAppMove
-      ${pkgs.xvfb-run}/bin/xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' ./client/X11/TestNacreRemoteAppMove
+      cmake --build . --target TestNacreRemoteAppMove TestNacreRemoteAppIme
+      xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' ./client/X11/TestNacreRemoteAppMove
+      bash ${./tests/remoteapp-ime.sh} ./client/X11/TestNacreRemoteAppIme
       runHook postCheck
     '';
   });
@@ -36,7 +50,10 @@ let
 in
 {
   winboat = (pkgs.winboat.override { inherit freerdp; }).overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./guest-credentials.patch ];
+    patches = (old.patches or [ ]) ++ [
+      ./guest-credentials.patch
+      ./enable-remoteapp-xim.patch
+    ];
     postPatch = (old.postPatch or "") + ''
       substituteInPlace src/renderer/utils/getFreeRDP.ts \
         --replace-fail 'new FreeRDPInstallation("xfreerdp3")' 'new FreeRDPInstallation("${freerdp}/bin/xfreerdp")'

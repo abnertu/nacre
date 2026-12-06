@@ -1,0 +1,9 @@
+diff --git a/src/renderer/lib/winboat.ts b/src/renderer/lib/winboat.ts
+--- a/src/renderer/lib/winboat.ts
++++ b/src/renderer/lib/winboat.ts
+@@ -652,1 +652,4 @@
+-                `/wm-class:winboat-${cleanAppName}`,
++                process.env.XMODIFIERS && !args.some(arg => arg.startsWith("/kbd:"))
++                    ? "/kbd:unicode:on"
++                    : "",
++                `/wm-class:winboat-${cleanAppName}`,
