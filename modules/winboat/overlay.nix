@@ -2,6 +2,8 @@
 final: _prev:
 let
   pkgs = inputs.nixpkgs-unstable.legacyPackages.${final.stdenv.hostPlatform.system};
+  upstreamVersion = "0.9.2";
+  version = "${upstreamVersion}-nacre.1";
   freerdp = pkgs.freerdp.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
       ./freerdp-unfocused-remoteapp-move.patch
@@ -73,6 +75,23 @@ let
 in
 {
   winboat = (pkgs.winboat.override { inherit freerdp; }).overrideAttrs (old: {
+    # WinBoat pushes the guest server payload when its version differs from the
+    # app's package.json version, so the suffix reaches the existing guest once.
+    version =
+      assert pkgs.lib.assertMsg (old.version == upstreamVersion)
+        "winboat ${old.version}: update upstreamVersion and the source hash in modules/winboat/overlay.nix";
+      version;
+    # nixpkgs derives the source tag from `version`.
+    src = pkgs.fetchFromGitHub {
+      owner = "winboat-org";
+      repo = "winboat";
+      tag = "v${upstreamVersion}";
+      hash = "sha256-B+Pbi3nQsY3sHACGoaL8PhbHrTjlQbEDgVRWabwm8Iw=";
+    };
+    # `patches` does not reach this separate Go build.
+    guest-server = old.guest-server.overrideAttrs (server: {
+      patches = (server.patches or [ ]) ++ [ ./guest-server-clock.patch ];
+    });
     patches = (old.patches or [ ]) ++ [
       ./guest-credentials.patch
       ./enable-remoteapp-xim.patch
@@ -80,6 +99,8 @@ in
       ./guest-time-zone.patch
     ];
     postPatch = (old.postPatch or "") + ''
+      substituteInPlace package.json \
+        --replace-fail '"version": "${upstreamVersion}"' '"version": "${version}"'
       substituteInPlace src/renderer/utils/getFreeRDP.ts \
         --replace-fail 'new FreeRDPInstallation("xfreerdp3")' 'new FreeRDPInstallation("${freerdp}/bin/xfreerdp")'
       substituteInPlace src/renderer/lib/containers/podman.ts \

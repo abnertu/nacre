@@ -46,6 +46,10 @@ Keep USB passthrough disabled with Podman.
 Choose a new directory for Windows data.
 Install Windows through WinBoat.
 Setup uses the Windows equivalent of the host time zone when a mapping exists.
+WinBoat updates the guest server once after a Nacre WinBoat update.
+The guest server makes Windows read its virtual clock as UTC.
+It also gives each RemoteApp session the host time zone.
+After that update, stop and start WinBoat once to correct an existing guest's clock.
 Install each Windows app inside the virtual machine.
 Start installed apps from WinBoat.
 WinBoat uses its bundled FreeRDP client to show Windows apps in Hyprland.

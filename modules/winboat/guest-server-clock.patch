@@ -1,0 +1,41 @@
+diff --git a/guest_server/main.go b/guest_server/main.go
+--- a/guest_server/main.go
++++ b/guest_server/main.go
+@@ -21,6 +21,7 @@
+ 	"github.com/shirou/gopsutil/cpu"
+ 	"github.com/shirou/gopsutil/disk"
+ 	"github.com/shirou/gopsutil/mem"
++	"golang.org/x/sys/windows/registry"
+ )
+ 
+ var (
+@@ -315,7 +316,29 @@
+ 	json.NewEncoder(w).Encode(response)
+ }
+ 
++// configureClock makes Windows read the Dockur RTC as UTC and gives each RDP
++// session the client's time zone. Windows reads the RTC at the next boot.
++func configureClock() {
++	values := []struct{ path, name string }{
++		{`SYSTEM\CurrentControlSet\Control\TimeZoneInformation`, "RealTimeIsUniversal"},
++		{`SOFTWARE\Policies\Microsoft\Windows NT\Terminal Services`, "fEnableTimeZoneRedirection"},
++	}
++	for _, value := range values {
++		key, _, err := registry.CreateKey(registry.LOCAL_MACHINE, value.path, registry.SET_VALUE)
++		if err != nil {
++			log.Printf("Failed to open %s: %v", value.path, err)
++			continue
++		}
++		if err := key.SetDWordValue(value.name, 1); err != nil {
++			log.Printf("Failed to set %s: %v", value.name, err)
++		}
++		key.Close()
++	}
++}
++
+ func main() {
++	configureClock()
++
+ 	// Try to initialize auth key hash if not present
+ 	existingHash, err := getSecureRegKey(AUTHKEY_HASH_REG)
+ 	if err != nil {
