@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 SOURCE = Path(sys.argv.pop()).resolve()
 FAKE = Path(__file__).with_name("native.py")
@@ -283,7 +284,9 @@ class ArchSwitchTests(unittest.TestCase):
         self.write_config()
         self.state.update({"noctalia": "noctalia 5.6.0-2", "build_marker": "source-1"})
         self.save()
-        os.environ["HOME"] = str(self.root / "home")
+        home = mock.patch.dict(os.environ, {"HOME": str(self.root / "home")})
+        home.start()
+        self.addCleanup(home.stop)
 
     def test_patched_package_builds_after_the_repository_transaction(self):
         self.declare_patched()
@@ -307,7 +310,11 @@ class ArchSwitchTests(unittest.TestCase):
                 "--noconfirm",
             ],
         )
-        self.assertEqual(self.state["makepkg_env"]["PKGEXT"], ".pkg.tar.zst")
+        build_env = self.state["makepkg_env"]
+        self.assertEqual(build_env["PKGEXT"], ".pkg.tar.zst")
+        # No variable of the caller, such as a Nix profile's PATH, reaches the build.
+        self.assertEqual(build_env["PATH"], "/usr/local/sbin:/usr/local/bin:/usr/bin")
+        self.assertNotIn("ARCH_TEST_ROOT", build_env)
         install = self.index(lambda call: call[:2] == ["pacman", "--upgrade"])
         self.assertEqual(
             calls[install][-1], str(work / "out/noctalia-5.6.0-2.1-x86_64.pkg.tar.zst")
@@ -350,17 +357,35 @@ class ArchSwitchTests(unittest.TestCase):
 
     def test_routine_switch_and_plan_report_a_pending_patched_build(self):
         self.declare_patched()
+        # A first install lists the package once, as its patched build.
+        self.state["missing"] = ["noctalia"]
+        del self.state["noctalia"]
+        self.save()
         result = self.invoke(code=3)
         self.assertIn("noctalia (patched build)", result.stderr)
+        self.assertNotIn("  noctalia\n", result.stderr)
         self.assertFalse(any(call[0] == "makepkg" for call in self.commands()))
         result = self.invoke("--plan")
         self.assertIn("package noctalia (patched build)", result.stdout)
+        # An installed build that no longer starts is pending again.
+        self.state.update(
+            {"missing": [], "noctalia": "noctalia 5.6.0-2.1", "noctalia_broken": True}
+        )
+        marker = self.root / "usr/share/noctalia/nacre-source"
+        marker.parent.mkdir(parents=True)
+        marker.write_text("source-1\n")
+        self.save()
+        result = self.invoke(code=3)
+        self.assertIn("noctalia (patched build)", result.stderr)
+        self.state["noctalia_broken"] = False
+        self.save()
+        self.invoke()
 
     def test_failed_patched_build_installs_nothing(self):
         self.declare_patched()
         self.state["build_failure"] = True
         self.save()
-        result = self.invoke("--update", code=4)
+        result = self.invoke("--update", code=1)
         self.assertIn("patched noctalia package did not build", result.stderr)
         self.assertFalse(
             any(call[:2] == ["pacman", "--upgrade"] for call in self.commands())
@@ -380,6 +405,9 @@ class ArchSwitchTests(unittest.TestCase):
         )
         self.assertLess(install, restore)
         self.assertEqual(self.state["noctalia"], "noctalia 5.6.0-2")
+        self.assertLess(
+            restore, self.index(lambda call: call == [*CORE, "patcheddrop"])
+        )
         self.assertNotIn([*CORE, "withdrawpackages"], self.commands())
 
     def transactions(self, download):

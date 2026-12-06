@@ -139,6 +139,7 @@ class Core(BaseAdapter[CoreRequest]):
             "withdrawpackages": self.withdraw_packages,
             "patchedrecord": self.record_patched,
             "patchedwithdraw": self.withdraw_patched,
+            "patcheddrop": self.drop_unpatched,
         }
 
     def purge_check(self) -> None:
@@ -1666,6 +1667,15 @@ class Core(BaseAdapter[CoreRequest]):
                     key, {"kind": "patchedpackage", "name": name, "before": before}
                 )
 
+    def drop_unpatched(self) -> None:
+        """Drop the record of each patched package whose build went back to the repository."""
+        for key, record in list(self.state_records.items()):
+            if record["kind"] != "patchedpackage":
+                continue
+            marker = self.root / "usr/share" / record["name"] / "nacre-source"
+            if not marker.exists():
+                self.drop_state(key)
+
     def patched_restores(self, purge: bool) -> tuple[list[str], list[str]]:
         """The withdrawn patched records, and the packages that go back to the repository.
 
@@ -1676,12 +1686,16 @@ class Core(BaseAdapter[CoreRequest]):
             "patchedpackage", set(self.desired["patched"]), purge
         )
         declared: set[str] = set() if purge else set(self.desired["packages"])
+        _, removable = self.withdrawn_packages(purge)
+        # A created package that another package needs stays as a dependency.
+        _, kept = self.removal(removable)
         restore: list[str] = []
         for key in keys:
             name = self.state_records[key]["name"]
             package = self.state_records.get(f"package:{name}")
             created = bool(package and package["created"])
-            if self.package_installed(name) and (name in declared or not created):
+            stays = name in declared or not created or name in kept
+            if self.package_installed(name) and stays:
                 restore.append(name)
         return keys, restore
 
@@ -1974,6 +1988,9 @@ class Core(BaseAdapter[CoreRequest]):
         self.check_grub(purge=True)
         self.withdraw_extensions(purge=True)
         self.purge_units(network=False)
+        # Before the mirrorlist returns: the databases of the locked date name
+        # the repository files that the restore downloads.
+        self.withdraw_patched(purge=True)
         self.withdraw_repository()
         for record in self.withdrawn(purge=True):
             self.withdraw(record)
@@ -1987,7 +2004,6 @@ class Core(BaseAdapter[CoreRequest]):
         self.reload_withdrawn(set())
         self.purge_units(network=True)
         # Last: removing a package can remove the network that a session uses.
-        self.withdraw_patched(purge=True)
         self.withdraw_packages(purge=True)
         self.withdraw_accounts(set(), set(), purge=True)
         if self.remove(SYSUSERS):

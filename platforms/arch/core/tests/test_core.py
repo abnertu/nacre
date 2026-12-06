@@ -2320,6 +2320,31 @@ class PackageTests(Harness):
                     [k for k in self.receipt()["state"] if "noctalia" in k], []
                 )
 
+    def test_patched_record_goes_when_the_repository_build_is_back(self):
+        self.patch("noctalia", patched=["noctalia"])
+        marker = self.root / "usr/share/noctalia/nacre-source"
+        marker.parent.mkdir(parents=True)
+        marker.write_text("source\n")
+        self.core().drop_unpatched()
+        self.assertIn("patchedpackage:noctalia", self.receipt()["state"])
+        marker.unlink()
+        self.core().drop_unpatched()
+        self.assertNotIn("patchedpackage:noctalia", self.receipt()["state"])
+
+    def test_withdrawn_patched_package_that_another_package_needs_is_restored(self):
+        self.patch("noctalia", patched=["noctalia"])
+        self.native.required_by["noctalia"] = ["other"]
+        self.patch()
+        self.assertEqual(self.native.restored, ["noctalia"])
+        self.assertIn("noctalia", self.native.packages)
+
+    def test_purge_removes_a_patched_package_that_nacre_created(self):
+        self.patch("noctalia", "tree", patched=["noctalia"])
+        self.deploy()
+        self.core().purge()
+        self.assertEqual(self.native.restored, [])
+        self.assertEqual(self.native.packages, set())
+
     def test_purge_restores_a_patched_package_from_before_nacre(self):
         self.native.packages.add("noctalia")
         self.patch("noctalia", "tree", patched=["noctalia"])

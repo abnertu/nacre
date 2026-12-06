@@ -154,7 +154,16 @@ in
       description = "Installed native packages that update must not upgrade.";
     };
     patched = mkOption {
-      type = types.listOf types.attrs;
+      type = types.listOf (
+        types.submodule {
+          options = {
+            name = mkOption { type = types.str; };
+            version = mkOption { type = types.str; };
+            marker = mkOption { type = types.str; };
+            pkgbuild = mkOption { type = types.str; };
+          };
+        }
+      );
       internal = true;
       readOnly = true;
       description = "Native packages that Nacre builds from a rendered PKGBUILD: name, version, source marker and PKGBUILD directory.";

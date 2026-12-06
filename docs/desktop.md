@@ -153,7 +153,10 @@ A build that does not start puts the repository package back, and the upgrade st
 The repository upgrade holds `noctalia` while the option is on.
 A routine `nacre switch` stops with exit 3 while the declared build is not installed. `nacre plan` lists the build.
 When you turn the option off, the next `nacre upgrade system` installs the repository package again.
-`nacre checkhealth` warns when the installed build differs from the declaration. It also warns when the repository release moved on. Then adopt a newer Nacre, or turn the option off.
+Without the desktop, it removes the package if Nacre installed it, else it restores the repository package. `nacre uninstall` does the same.
+To leave a broken build unmanaged, run `nacre forget patchedpackage:noctalia`.
+`nacre checkhealth` warns when the installed build differs from the declaration. It also warns when the repository release moved on. Then adopt a Nacre that follows the new release, or turn the option off.
+A build that no longer starts after a library upgrade is rebuilt by the next `nacre upgrade system`.
 
 On NixOS, the Noctalia package of the overlay carries the patch.
 Evaluation fails when `nixpkgs-unstable` has a Noctalia version that the patch does not target.

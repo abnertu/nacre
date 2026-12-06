@@ -255,7 +255,8 @@ def check_patched(machine: Machine) -> Finding:
         if repository != follows:
             problems.append(
                 f"{name}: the repository has {repository}, the patch follows {follows}; "
-                "run nacre upgrade self, or set desktop.noctalia.patch = false"
+                f"adopt a Nacre that follows {repository}, "
+                "or set desktop.noctalia.patch = false"
             )
     return Finding(
         "patched",

@@ -8,7 +8,8 @@ import shutil
 import sys
 from pathlib import Path
 
-root = Path(os.environ["ARCH_TEST_ROOT"])
+# makepkg runs in a clean environment; the fakes live in <root>/bin.
+root = Path(os.environ.get("ARCH_TEST_ROOT") or Path(sys.argv[0]).parent.parent)
 state_path = root / "state.json"
 state = json.loads(state_path.read_text())
 command = Path(sys.argv[0]).name
@@ -65,6 +66,7 @@ if command == "python":
             "withdrawpackages",
             "patchedrecord",
             "patchedwithdraw",
+            "patcheddrop",
         )
     elif adapter == "/fixture/system-adapter":
         assert phase in ("preflight", "plan", "converge", "purge", "purgecheck"), args
@@ -163,7 +165,7 @@ elif command == "yay":
 elif command == "makepkg":
     # Records the build directory; builds a package named by the PKGBUILD.
     state["makepkg_cwd"] = os.getcwd()
-    state["makepkg_env"] = {k: os.environ[k] for k in ("BUILDDIR", "PKGDEST", "PKGEXT")}
+    state["makepkg_env"] = dict(os.environ)
     save()
     if state.get("build_failure"):
         sys.exit(4)

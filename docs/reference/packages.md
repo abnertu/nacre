@@ -168,7 +168,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `thunar-volman` | desktop | default | native | `thunar-volman` | yes |  |
 | `tldr` | profile-base | default | nix | `tldr` |  |  |
 | `tree-sitter` | neovim | default | nix | `tree-sitter-cli` |  |  |
-| `ttf-dejavu` | patched-build | required | native | `ttf-dejavu` |  |  |
+| `ttf-dejavu` | patched-build | required | native | `ttf-dejavu` | yes |  |
 | `ttf-droid` | desktop | default | native | `ttf-droid` | yes |  |
 | `ttf-fantasque-nerd` | desktop | default | native | `ttf-fantasque-nerd` | yes |  |
 | `ttf-fira-code` | desktop | default | native | `ttf-fira-code` | yes |  |

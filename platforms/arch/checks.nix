@@ -49,12 +49,18 @@ in
             ("${./system}", "SystemRequest", "${arch-switch.manifests.system}"),
             ("${./ai}", "AIManifest", "${arch-switch.manifests.ai}"),
             ("${../../modules/gitlab-runner}", "Manifest", "${runnerManifest}"),
+            ("${./.}", "Config", "${arch-switch}/share/arch-switch/config.json"),
         ):
             data = json.load(open(manifest))
-            module = load(directory + ("/adapter.py" if schema == "Manifest" else "/schema.py"), schema)
+            entry = {"Manifest": "/adapter.py", "Config": "/switch.py"}.get(schema, "/schema.py")
+            module = load(directory + entry, schema)
             if schema == "AIManifest" and not data["llama"]:
                 schema = "Unmanaged"
             validate(getattr(module, schema), data, manifest)
+            # Nested entries that a typed list carries; validate checks top-level keys.
+            if schema == "Config":
+                for entry in data["patched"]:
+                    validate(module.Patched, entry, manifest + " patched")
         PY
         touch "$out"
       '';

@@ -248,11 +248,13 @@ class Switch:
         """Declared packages that are not installed, in declaration order."""
         c = self.config
         installed = self.installed()
+        unbuilt = [patched["name"] for patched in self.unbuilt_patched()]
+        # A patched package is one install: its build replaces the repository one.
         return [
             package
             for package in (*c["pacman"], *c["lizardbyte"], *c["aur"])
-            if package not in installed
-        ] + [f"{patched['name']} (patched build)" for patched in self.unbuilt_patched()]
+            if package not in installed and package not in unbuilt
+        ] + [f"{name} (patched build)" for name in unbuilt]
 
     def unbuilt_patched(self) -> list[Patched]:
         """Declared patched packages whose build is not installed or does not start."""
@@ -689,8 +691,14 @@ class Switch:
             for entry in Path(patched["pkgbuild"]).iterdir():
                 shutil.copyfile(entry, work / entry.name)
             # The environment overrides any makepkg configuration of the user.
+            # A clean environment: no tool or flag of a Nix profile or shell
+            # may reach the build of a native package.
             environment = {
-                **os.environ,
+                "PATH": "/usr/local/sbin:/usr/local/bin:/usr/bin",
+                "HOME": str(Path.home()),
+                "USER": os.environ.get("USER", ""),
+                "LANG": "C.UTF-8",
+                "TERM": os.environ.get("TERM", "dumb"),
                 "BUILDDIR": str(work / "build"),
                 "PKGDEST": str(work / "out"),
                 "PKGEXT": ".pkg.tar.zst",
@@ -710,15 +718,14 @@ class Switch:
                     check=False,
                 )
             if built.returncode != 0:
-                raise Failure(
-                    f"the patched {name} package did not build", built.returncode
-                )
+                raise Failure(f"the patched {name} package did not build")
             package = work / "out" / f"{name}-{patched['version']}-x86_64.pkg.tar.zst"
             self.native("sudo", "-v")
             self.require("core", "patchedrecord")
             self.root_command("pacman", "--upgrade", "--noconfirm", str(package))
             if self.native(name, "--version", check=False).returncode != 0:
                 self.root_command("pacman", "--sync", "--noconfirm", name)
+                self.require("core", "patcheddrop")
                 raise Failure(
                     f"the patched {name} package does not start; the repository package is back"
                 )
