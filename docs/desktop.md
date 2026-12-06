@@ -49,7 +49,9 @@ Setup uses the Windows equivalent of the host time zone when a mapping exists.
 WinBoat updates the guest server once after a Nacre WinBoat update.
 The guest server makes Windows read its virtual clock as UTC.
 It also gives each RemoteApp session the host time zone.
+The setting takes effect at the next Windows start.
 After that update, stop and start WinBoat once to correct an existing guest's clock.
+After a new installation, stop and start WinBoat once as well.
 Install each Windows app inside the virtual machine.
 Start installed apps from WinBoat.
 WinBoat uses its bundled FreeRDP client to show Windows apps in Hyprland.

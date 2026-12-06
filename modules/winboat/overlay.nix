@@ -3,7 +3,10 @@ final: _prev:
 let
   pkgs = inputs.nixpkgs-unstable.legacyPackages.${final.stdenv.hostPlatform.system};
   upstreamVersion = "0.9.2";
-  version = "${upstreamVersion}-nacre.1";
+  # WinBoat pushes its guest server to an existing guest when this version
+  # changes, so the suffix follows the patch of that server.
+  serverPatch = builtins.substring 0 8 (builtins.hashFile "sha256" ./guest-server-clock.patch);
+  version = "${upstreamVersion}-nacre.p${serverPatch}";
   freerdp = pkgs.freerdp.overrideAttrs (old: {
     patches = (old.patches or [ ]) ++ [
       ./freerdp-unfocused-remoteapp-move.patch
