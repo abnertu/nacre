@@ -17,6 +17,7 @@ from . import hardware, releases
 from .common import NAME, Refusal, Usage, query
 from .deploy import deploy
 from .machine import Machine
+from .mirrors import live_mirrors
 from .upgrade import pin_newest
 
 # The machine flake template: flake.nix and configuration.nix. Packaging
@@ -37,20 +38,6 @@ VALUE_OPTIONS = (
 # source revision; tests override the revision.
 VERSION = "@version@"
 REVISION = os.environ.get("NACRE_TEST_REVISION") or "@revision@"
-
-# A pacman `Server` line whose URL `arch.mirrors` accepts. The character set
-# keeps the URL a literal Nix string: no quote, backslash or `${`.
-MIRROR = re.compile(r"\s*Server\s*=\s*(https://[A-Za-z0-9._~:/?#@!&'()*+,;=%$-]+)\s*")
-
-
-def live_mirrors(mirrorlist: Path, limit: int = 5) -> list[str]:
-    """The first `limit` https mirrors of a pacman mirrorlist that `arch.mirrors` accepts."""
-    try:
-        lines = mirrorlist.read_text().splitlines()
-    except FileNotFoundError:
-        return []
-    found = [match[1] for line in lines if (match := MIRROR.fullmatch(line))]
-    return [url for url in found if "$repo" in url and "$arch" in url][:limit]
 
 
 class Installer:

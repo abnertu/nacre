@@ -22,6 +22,7 @@ def build(output: Path, ref: str, machine_input: str) -> None:
             ("__main__.py", SCRIPTS / "install_iso.py"),
             ("iso_bootstrap.py", SCRIPTS / "iso_bootstrap.py"),
             ("hardware.py", SCRIPTS.parent / "lib/cli/nacre/nacre/hardware.py"),
+            ("mirrors.py", SCRIPTS.parent / "lib/cli/nacre/nacre/mirrors.py"),
             ("installed.sh", SCRIPTS / "install.sh"),
         ):
             archive.writestr(zipfile.ZipInfo(name), path.read_bytes())

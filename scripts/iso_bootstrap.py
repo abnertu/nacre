@@ -27,7 +27,6 @@ MIRRORLIST = Path("/etc/pacman.d/mirrorlist")
 # The saved live mirrorlist, restored once before the first plan.
 SAVED_MIRRORLIST = STATE / "mirrorlist"
 ARCHIVE = "https://archive.archlinux.org/repos"
-MIRROR = re.compile(r"\s*Server\s*=\s*(https://\S+)\s*")
 SNAPSHOT = re.compile(r'^(\s*arch\.snapshot\s*=\s*")(\d{4}-\d{2}-\d{2})(";)', re.M)
 BLKGETDISKSEQ = 0x80081280
 BLKRRPART = 0x125F
@@ -232,13 +231,6 @@ def mount_partition(partition: str, root: Path, filesystem: str, sequence: int) 
         raise
 
 
-def live_mirrors(mirrorlist: Path) -> list[str]:
-    """The `https` Server URLs of a mirrorlist that contain `$repo` and `$arch`."""
-    lines = mirrorlist.read_text().splitlines()
-    found = [match[1] for line in lines if (match := MIRROR.fullmatch(line))]
-    return [url for url in found if "$repo" in url and "$arch" in url]
-
-
 def archive_mirrorlist(
     date: str, mirrors: Sequence[str] = (), archive: str = ARCHIVE
 ) -> str:
@@ -262,6 +254,8 @@ def pacman_config(
     if not snapshot:
         yield []
         return
+    from mirrors import live_mirrors
+
     server = archive_mirrorlist(snapshot, live_mirrors(mirrorlist), archive)
     lines = config.read_text().splitlines(keepends=True)
     include = re.compile(r"\s*Include\s*=\s*/etc/pacman\.d/mirrorlist\s*")
@@ -275,22 +269,34 @@ def pacman_config(
 
 
 def rank_mirrors() -> None:
-    """Rank the live mirrors by download rate; archiso ranks them by sync age."""
+    """Rank the live mirrors by download rate; archiso ranks them by sync age.
+
+    Ranking only speeds up downloads: on failure the live list stays, and the
+    archive date still serves every package that no mirror has.
+    """
     # The ISO's own reflector run would replace the ranked list when it ends.
-    run("systemctl", "stop", "reflector.service")
-    run(
-        "reflector",
-        "--protocol",
-        "https",
-        "--latest",
-        "20",
-        "--sort",
-        "rate",
-        "--number",
-        "5",
-        "--save",
-        MIRRORLIST,
-    )
+    try:
+        subprocess.run(["systemctl", "stop", "reflector.service"], check=False)
+        ranked = subprocess.run(
+            [
+                "reflector",
+                "--protocol",
+                "https",
+                "--latest",
+                "20",
+                "--sort",
+                "rate",
+                "--number",
+                "5",
+                "--save",
+                str(MIRRORLIST),
+            ],
+            check=False,
+        ).returncode
+    except FileNotFoundError:
+        ranked = 127
+    if ranked != 0:
+        print("warning: reflector failed; keeping the live mirrorlist", file=sys.stderr)
 
 
 def provision(disk: str, sequence: int, request: Request, archive: Path) -> None:
@@ -384,6 +390,8 @@ def configure_base(root: Path, request: Request, archive: Path) -> None:
 
 
 def write_handoff(root: Path, request: Request, archive: Path) -> None:
+    from mirrors import live_mirrors
+
     state = root / STATE.relative_to("/")
     state.mkdir(parents=True)
     (state / "request.json").write_text(json.dumps(asdict(request)) + "\n")

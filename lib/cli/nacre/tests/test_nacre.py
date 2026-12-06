@@ -753,6 +753,7 @@ class NacreTests(unittest.TestCase):
                     f"#Server = {valid[0].replace('m0', 'commented')}\n",
                     "Server = http://plain.example.org/$repo/os/$arch\n",
                     "Server = https://fixed.example.org/core/os/x86_64\n",
+                    "Server = https://archive.archlinux.org/repos/2026/12/05/$repo/os/$arch\n",
                     *(f"Server = {url}\n" for url in valid),
                 ]
             )
