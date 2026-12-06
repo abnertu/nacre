@@ -24,5 +24,7 @@ def live_mirrors(mirrorlist: Path, limit: int = 5) -> list[str]:
     return [
         url
         for url in found
-        if "$repo" in url and "$arch" in url and not url.startswith(ARCHIVE_HOST)
+        if "$repo" in url
+        and "$arch" in url
+        and not url.lower().startswith(ARCHIVE_HOST)
     ][:limit]

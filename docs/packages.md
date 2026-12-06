@@ -91,7 +91,7 @@ arch.mirrors = [
 - Without `arch.snapshot`, the mirrors become the `Server` list.
 - With neither option, Nacre leaves `/etc/pacman.d/mirrorlist` alone.
 - When the options go away, Nacre restores the original mirrorlist.
-- `nacre install` declares the first five `https` mirrors of `/etc/pacman.d/mirrorlist` that contain `$repo` and `$arch`.
+- `nacre install` declares the first five `https` mirrors of `/etc/pacman.d/mirrorlist` that contain `$repo` and `$arch`. It skips the Arch Linux Archive.
 - `arch.mirrors` is Arch-only.
 
 ## Limits
