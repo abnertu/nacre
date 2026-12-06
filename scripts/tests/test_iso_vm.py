@@ -434,6 +434,12 @@ def resume(guest, revision, lock_hash):
             "! grep -q archive.archlinux.org /etc/pacman.d/mirrorlist"
         )
         print("Restored the live mirrorlist before the first plan", flush=True)
+        # The new machine declares the live mirrors that ranked first.
+        guest.shell(
+            "sed -n '/^ *arch\\.mirrors = \\[$/,/^ *\\];$/p' ~/.config/nacre/configuration.nix | "
+            'grep -Eq \'^ +"https://[^"]+"$\''
+        )
+        print("Seeded arch.mirrors from the live mirrors", flush=True)
         begin_resume(guest)
     guest.send("CONTINUE")
     guest.expect(
@@ -457,6 +463,13 @@ def resume(guest, revision, lock_hash):
         'printf "%s\\n" "$generation" > "$HOME/.local/state/nix-config/fixture-home-generation"'
     )
     print("Completed the Arch and embedded home deployment", flush=True)
+    if not revision:
+        # The mirrors cache package files; the archive date serves the databases.
+        guest.shell(
+            "grep -Eq '^CacheServer = https://' /etc/pacman.d/mirrorlist && "
+            "grep -Eq '^Server = https://archive\\.archlinux\\.org/repos/' /etc/pacman.d/mirrorlist"
+        )
+        print("Deployed the mirrors as cache servers", flush=True)
     if revision:
         guest.shell(
             f'test "$(git -C ~/.config/nacre rev-parse HEAD)" = {revision} && '

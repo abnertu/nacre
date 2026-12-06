@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -26,6 +26,8 @@ STATE = Path("/var/lib/nix-config/bootstrap")
 MIRRORLIST = Path("/etc/pacman.d/mirrorlist")
 # The saved live mirrorlist, restored once before the first plan.
 SAVED_MIRRORLIST = STATE / "mirrorlist"
+ARCHIVE = "https://archive.archlinux.org/repos"
+MIRROR = re.compile(r"\s*Server\s*=\s*(https://\S+)\s*")
 SNAPSHOT = re.compile(r'^(\s*arch\.snapshot\s*=\s*")(\d{4}-\d{2}-\d{2})(";)', re.M)
 BLKGETDISKSEQ = 0x80081280
 BLKRRPART = 0x125F
@@ -230,30 +232,65 @@ def mount_partition(partition: str, root: Path, filesystem: str, sequence: int) 
         raise
 
 
-def archive_mirrorlist(date: str) -> str:
-    """The mirrorlist of one Arch Linux Archive date, as `arch.snapshot` writes it."""
-    return (
-        "Server = https://archive.archlinux.org/repos/"
-        f"{date.replace('-', '/')}/$repo/os/$arch\n"
-    )
+def live_mirrors(mirrorlist: Path) -> list[str]:
+    """The `https` Server URLs of a mirrorlist that contain `$repo` and `$arch`."""
+    lines = mirrorlist.read_text().splitlines()
+    found = [match[1] for line in lines if (match := MIRROR.fullmatch(line))]
+    return [url for url in found if "$repo" in url and "$arch" in url]
+
+
+def archive_mirrorlist(
+    date: str, mirrors: Sequence[str] = (), archive: str = ARCHIVE
+) -> str:
+    """The mirrorlist of one archive date, as `arch.snapshot` and `arch.mirrors` write it."""
+    cache = "".join(f"CacheServer = {url}\n" for url in mirrors)
+    return f"{cache}Server = {archive}/{date.replace('-', '/')}/$repo/os/$arch\n"
 
 
 @contextmanager
-def pacman_config(snapshot: str) -> Generator[list[str]]:
-    """pacstrap options that install from the archive date, or none for live mirrors."""
+def pacman_config(
+    snapshot: str,
+    config: Path = Path("/etc/pacman.conf"),
+    mirrorlist: Path = MIRRORLIST,
+    archive: str = ARCHIVE,
+) -> Generator[list[str]]:
+    """pacstrap options that install from the archive date, or none for live mirrors.
+
+    The live mirrors serve package files as cache servers; only the archive
+    date serves databases, so the versions stay those of that date.
+    """
     if not snapshot:
         yield []
         return
-    server = archive_mirrorlist(snapshot)
-    lines = Path("/etc/pacman.conf").read_text().splitlines(keepends=True)
+    server = archive_mirrorlist(snapshot, live_mirrors(mirrorlist), archive)
+    lines = config.read_text().splitlines(keepends=True)
     include = re.compile(r"\s*Include\s*=\s*/etc/pacman\.d/mirrorlist\s*")
     replaced = [server if include.fullmatch(line) else line for line in lines]
     if replaced == lines:
         raise BootstrapError("the live pacman.conf has no mirrorlist repository")
-    with tempfile.NamedTemporaryFile("w", suffix=".conf") as config:
-        config.write("".join(replaced))
-        config.flush()
-        yield ["-C", config.name]
+    with tempfile.NamedTemporaryFile("w", suffix=".conf") as file:
+        file.write("".join(replaced))
+        file.flush()
+        yield ["-C", file.name]
+
+
+def rank_mirrors() -> None:
+    """Rank the live mirrors by download rate; archiso ranks them by sync age."""
+    # The ISO's own reflector run would replace the ranked list when it ends.
+    run("systemctl", "stop", "reflector.service")
+    run(
+        "reflector",
+        "--protocol",
+        "https",
+        "--latest",
+        "20",
+        "--sort",
+        "rate",
+        "--number",
+        "5",
+        "--save",
+        MIRRORLIST,
+    )
 
 
 def provision(disk: str, sequence: int, request: Request, archive: Path) -> None:
@@ -267,6 +304,7 @@ def provision(disk: str, sequence: int, request: Request, archive: Path) -> None
             days=1
         )
         request = replace(request, snapshot=yesterday.isoformat())
+    rank_mirrors()
     root = Path(tempfile.mkdtemp(prefix="nix-config-install-", dir="/mnt"))
     mounted = False
     try:
@@ -354,7 +392,9 @@ def write_handoff(root: Path, request: Request, archive: Path) -> None:
         # install the prerequisites from the archive date until then.
         mirrorlist = root / MIRRORLIST.relative_to("/")
         shutil.copyfile(mirrorlist, state / SAVED_MIRRORLIST.name)
-        mirrorlist.write_text(archive_mirrorlist(request.snapshot))
+        mirrorlist.write_text(
+            archive_mirrorlist(request.snapshot, live_mirrors(mirrorlist))
+        )
     shutil.copyfile(archive, state / "launcher.pyz")
     with zipfile.ZipFile(archive) as bundle:
         (state / "install.sh").write_bytes(bundle.read("installed.sh"))
