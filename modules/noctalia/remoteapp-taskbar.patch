@@ -1,0 +1,412 @@
+--- a/src/compositors/hyprland/hyprland_workspace_backend.cpp
++++ b/src/compositors/hyprland/hyprland_workspace_backend.cpp
+@@ -7,6 +7,7 @@
+ 
+ #include <algorithm>
+ #include <charconv>
++#include <cstdlib>
+ #include <cstring>
+ #include <format>
+ #include <limits>
+@@ -17,6 +18,68 @@
+ namespace {
+ 
+   constexpr Logger kLog("hyprland_workspace");
++
++  constexpr int kRemoteAppFrameThickness = 11;
++
++  struct Bounds {
++    int x;
++    int y;
++    int width;
++    int height;
++  };
++
++  std::optional<Bounds> frameBounds(const nlohmann::json& item) {
++    const auto at = item.find("at");
++    const auto size = item.find("size");
++    const auto isPair = [&](auto value) {
++      return value != item.end() && value->is_array() && value->size() == 2
++          && std::ranges::all_of(*value, [](const auto& coordinate) {
++            return coordinate.is_number_integer()
++                && std::abs(coordinate.template get<double>()) < 1000000;
++          });
++    };
++    if (!isPair(at) || !isPair(size)) {
++      return std::nullopt;
++    }
++    return Bounds{(*at)[0].get<int>(), (*at)[1].get<int>(), (*size)[0].get<int>(), (*size)[1].get<int>()};
++  }
++
++  bool matchesFrame(const Bounds& owner, const Bounds& edge) {
++    const auto near = [](int a, int b) { return std::abs(a - b) <= 2; };
++    const bool side = edge.width == kRemoteAppFrameThickness
++        && (near(edge.x + edge.width, owner.x) || near(edge.x, owner.x + owner.width));
++    const bool cap = edge.height == kRemoteAppFrameThickness
++        && (near(edge.y + edge.height, owner.y) || near(edge.y, owner.y + owner.height));
++    return (side && near(edge.y, owner.y) && near(edge.height, owner.height))
++        || (cap && near(edge.x, owner.x) && near(edge.width, owner.width)) || (side && cap);
++  }
++
++  bool isRemoteAppFrame(const nlohmann::json& item, const nlohmann::json& clients) {
++    const auto appClass = item.value("class", "");
++    const auto pid = item.value("pid", 0);
++    if (!appClass.starts_with("winboat-") || pid <= 0 || !item.value("mapped", false)
++        || !item.value("xwayland", false) || !item.value("floating", false) || item.value("hidden", false)) {
++      return false;
++    }
++    const auto bounds = frameBounds(item);
++    const auto workspace = item.find("workspace");
++    if (!bounds || workspace == item.end()
++        || (bounds->width != kRemoteAppFrameThickness && bounds->height != kRemoteAppFrameThickness)) {
++      return false;
++    }
++    return std::ranges::count_if(clients, [&](const auto& owner) {
++      if (!owner.is_object() || !owner.value("mapped", false) || owner.value("hidden", false)
++          || !owner.value("xwayland", false) || !owner.value("floating", false)
++          || owner.value("pid", 0) != pid || owner.value("class", "") != appClass) {
++        return false;
++      }
++      const auto ownerWorkspace = owner.find("workspace");
++      const auto ownerBounds = frameBounds(owner);
++      return ownerWorkspace != owner.end() && *ownerWorkspace == *workspace && ownerBounds
++          && ownerBounds->width > kRemoteAppFrameThickness && ownerBounds->height > kRemoteAppFrameThickness
++          && matchesFrame(*ownerBounds, *bounds);
++    }) == 1;
++  }
+ 
+ } // namespace
+ 
+@@ -547,6 +610,25 @@
+       continue;
+     }
+ 
++    // Fcitx uses this X11 class for its override-redirect candidate window.
++    // The separate settings application is a regular top-level window.
++    if (item.value("xwayland", false) && item.value("floating", false) && item.value("class", "") == "fcitx") {
++      continue;
++    }
++
++    // Resize helpers do not represent application windows in the taskbar.
++    if (isRemoteAppFrame(item, *json)) {
++      continue;
++    }
++
++    // XWayland may report a mapped helper with no surface or input area.
++    // Keep hidden windows with a real size so minimized apps stay available.
++    const auto size = item.find("size");
++    if (item.value("xwayland", false) && item.value("hidden", false) && !item.value("acceptsInput", true)
++        && size != item.end() && size->is_array() && size->size() == 2 && (*size)[0] == 0 && (*size)[1] == 0) {
++      continue;
++    }
++
+     std::string addressStr;
+     if (const auto it = item.find("address"); it != item.end()) {
+       if (it->is_string()) {
+--- a/src/system/app_identity.cpp
++++ b/src/system/app_identity.cpp
+@@ -291,6 +291,12 @@
+       return matched;
+     }
+ 
++    // WinBoat gives each RemoteApp its own class. A token match on "winboat"
++    // would collapse their taskbar entries into WinBoat's launcher.
++    if (appLower.starts_with("winboat-")) {
++      return std::nullopt;
++    }
++
+     if (auto matched = findDesktopEntryByIdTail(appKey, allEntries)) {
+       return matched;
+     }
+--- a/tests/hyprland_workspace_backend_test.cpp
++++ b/tests/hyprland_workspace_backend_test.cpp
+@@ -76,23 +76,220 @@
+   ])";
+ 
+   constexpr std::string_view kLegacyClientsJson = R"([
+-    {
+-      "address": "0x100",
+-      "workspace": {"id": -1337, "name": "0"},
+-      "class": "org.example.Named",
+-      "initialClass": "org.example.Named",
+-      "title": "Named window",
+-      "at": [30, 4]
+-    },
+-    {
+-      "address": "0x101",
+-      "workspace": {"id": 8, "name": "8"},
+-      "class": "org.example.Numbered",
+-      "initialClass": "org.example.Numbered",
+-      "title": "Numbered window",
+-      "at": [10, 7]
+-    }
+-  ])";
++  {
++    "address": "0x100",
++    "workspace": {
++      "id": -1337,
++      "name": "0"
++    },
++    "class": "org.example.Named",
++    "initialClass": "org.example.Named",
++    "title": "Named window",
++    "at": [
++      30,
++      4
++    ]
++  },
++  {
++    "address": "0x101",
++    "workspace": {
++      "id": 8,
++      "name": "8"
++    },
++    "class": "org.example.Numbered",
++    "initialClass": "org.example.Numbered",
++    "title": "Numbered window",
++    "at": [
++      10,
++      7
++    ],
++    "xwayland": true,
++    "hidden": true,
++    "acceptsInput": false,
++    "size": [
++      800,
++      600
++    ]
++  },
++  {
++    "address": "0x102",
++    "workspace": {
++      "id": -1338,
++      "name": "Grave"
++    },
++    "class": "org.example.Numbered",
++    "xwayland": true,
++    "hidden": true,
++    "acceptsInput": false,
++    "mapped": true,
++    "size": [
++      0,
++      0
++    ]
++  },
++  {
++    "workspace": {
++      "id": 8,
++      "name": "8"
++    },
++    "class": "winboat-LINE",
++    "pid": 600,
++    "xwayland": true,
++    "floating": true,
++    "mapped": true,
++    "address": "0x210",
++    "at": [
++      100,
++      200
++    ],
++    "size": [
++      469,
++      800
++    ]
++  },
++  {
++    "workspace": {
++      "id": 8,
++      "name": "8"
++    },
++    "class": "winboat-LINE",
++    "pid": 600,
++    "xwayland": true,
++    "floating": true,
++    "mapped": true,
++    "address": "0x211",
++    "at": [
++      89,
++      200
++    ],
++    "size": [
++      11,
++      800
++    ]
++  },
++  {
++    "workspace": {
++      "id": 8,
++      "name": "8"
++    },
++    "class": "winboat-LINE",
++    "pid": 600,
++    "xwayland": true,
++    "floating": true,
++    "mapped": true,
++    "address": "0x212",
++    "at": [
++      567,
++      1000
++    ],
++    "size": [
++      11,
++      11
++    ]
++  },
++  {
++    "workspace": {
++      "id": 8,
++      "name": "8"
++    },
++    "class": "winboat-LINE",
++    "pid": 600,
++    "xwayland": true,
++    "floating": true,
++    "mapped": true,
++    "address": "0x213",
++    "at": [
++      115,
++      216
++    ],
++    "size": [
++      160,
++      240
++    ]
++  },
++  {
++    "workspace": {
++      "id": 8,
++      "name": "8"
++    },
++    "class": "winboat-LINE",
++    "pid": 601,
++    "xwayland": true,
++    "floating": true,
++    "mapped": true,
++    "address": "0x214",
++    "at": [
++      89,
++      200
++    ],
++    "size": [
++      11,
++      800
++    ]
++  },
++  {
++    "workspace": {
++      "id": 8,
++      "name": "8"
++    },
++    "class": "winboat-LINE",
++    "pid": 600,
++    "xwayland": true,
++    "floating": true,
++    "mapped": true,
++    "address": "0x215",
++    "at": [
++      400,
++      20
++    ],
++    "size": [
++      11,
++      800
++    ]
++  },
++  {
++    "workspace": {
++      "id": 8,
++      "name": "8"
++    },
++    "xwayland": true,
++    "mapped": true,
++    "acceptsInput": true,
++    "address": "0x216",
++    "class": "fcitx",
++    "pid": 800,
++    "floating": true,
++    "at": [
++      200,
++      300
++    ],
++    "size": [
++      376,
++      62
++    ]
++  },
++  {
++    "workspace": {
++      "id": 8,
++      "name": "8"
++    },
++    "xwayland": true,
++    "mapped": true,
++    "acceptsInput": true,
++    "address": "0x217",
++    "class": "fcitx5-config-qt",
++    "pid": 801,
++    "floating": false,
++    "at": [
++      100,
++      100
++    ],
++    "size": [
++      934,
++      1016
++    ]
++  }
++])";
+ 
+   // Named and numbered workspaces may have the same address in the typed-identity schema.
+   // The backend must retain the kind in its public key so joins remain unambiguous.
+@@ -439,6 +636,8 @@
+     checkLegacyOrder("legacy all()", all);
+     checkLegacyOrder("legacy forOutput()", backend.forOutput(reinterpret_cast<wl_output*>(0x1)));
+ 
++    const auto* ghost = findWorkspace(all, "-1338");
++    TEST_CHECK(ghost != nullptr && !ghost->occupied);
+     const auto* named = findWorkspace(all, "-1337");
+     const auto* numbered = findWorkspace(all, "8");
+     TEST_CHECK(named != nullptr && named->occupied && !named->active);
+@@ -446,12 +645,20 @@
+ 
+     const auto appIds = backend.appIdsByWorkspace(nullptr);
+     TEST_CHECK(appIds.contains("0") && appIds.at("0") == std::vector<std::string>{"org.example.Named"});
+-    TEST_CHECK(appIds.contains("8") && appIds.at("8") == std::vector<std::string>{"org.example.Numbered"});
++    TEST_CHECK(appIds.contains("8") && std::ranges::contains(appIds.at("8"), "winboat-LINE"));
+ 
+     const auto windows = backend.workspaceWindows(reinterpret_cast<wl_output*>(0x1));
+     const auto* namedWindow = findWindow(windows, "100");
+     const auto* numberedWindow = findWindow(windows, "101");
+-    TEST_CHECK(windows.size() == 2);
++    TEST_CHECK(findWindow(windows, "216") == nullptr);
++    TEST_CHECK(findWindow(windows, "217") != nullptr);
++    TEST_CHECK(windows.size() == 7);
++    TEST_CHECK(findWindow(windows, "214") != nullptr);
++    TEST_CHECK(findWindow(windows, "215") != nullptr);
++    TEST_CHECK(findWindow(windows, "210") != nullptr);
++    TEST_CHECK(findWindow(windows, "211") == nullptr);
++    TEST_CHECK(findWindow(windows, "212") == nullptr);
++    TEST_CHECK(findWindow(windows, "213") != nullptr);
+     TEST_CHECK(namedWindow != nullptr && namedWindow->workspaceKey == "0" && namedWindow->appId == "org.example.Named");
+     TEST_CHECK(
+         numberedWindow != nullptr
+--- a/tests/app_identity_test.cpp
++++ b/tests/app_identity_test.cpp
+@@ -409,6 +409,17 @@
+   TEST_CHECK(resolvedSteamGame.id == "terraria");
+   TEST_CHECK(resolvedSteamGame.startupWmClass == "steam_app_105600");
+ 
++  const auto winboat = issueEntry("winboat", "WinBoat", "winboat");
++  const std::array<std::string, 2> remoteApps{"winboat", "winboat-LINE"};
++  const auto distinctApps = app_identity::resolveRunningApps(remoteApps, std::array{winboat});
++  TEST_CHECK(distinctApps.size() == 2);
++  TEST_CHECK(distinctApps[1].entry.id == "winboat-LINE");
++  auto line = issueEntry("line-client", "LINE", "line-icon");
++  line.startupWmClass = "winboat-LINE";
++  const auto exactRemoteApp = app_identity::resolveRunningApps(remoteApps, std::array{winboat, line});
++  TEST_CHECK(exactRemoteApp.size() == 2);
++  TEST_CHECK(exactRemoteApp[1].entry.icon == "line-icon");
++
+   testSharedNamespaceDoesNotIdentifyApplication();
+   testAppImageOriginDetection();
+ 

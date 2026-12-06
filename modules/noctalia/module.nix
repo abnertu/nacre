@@ -1,11 +1,124 @@
-# The desktop session starts the native Noctalia shell.
-{ config, ... }:
+# The desktop session starts the native Noctalia shell, patched so that its
+# taskbar and workspaces skip RemoteApp resize edges, hidden XWayland helpers
+# and the Fcitx candidate window.
 {
-  # Package inventory of logical names. modules/packages/catalog.nix maps them
-  # and tells you how to change them. `required` lists the packages that a Nacre
-  # unit, session, alias or configuration file starts or loads.
-  config.packageInventory.noctalia = {
-    enable = config.desktop.enable;
-    required = [ "noctalia" ];
+  config,
+  lib,
+  inputs,
+  ...
+}:
+let
+  cfg = config.desktop.noctalia;
+  pkgs = inputs.nixpkgs.legacyPackages.${config.nixpkgs.hostPlatform};
+  unstable = inputs.nixpkgs-unstable.legacyPackages.${config.nixpkgs.hostPlatform};
+  # The Noctalia version that the patch targets.
+  version = "5.6.0";
+  # The Arch package release that the patched package follows. Bump
+  # patchRevision with each change of the patch or the source.
+  archRelease = "2";
+  patchRevision = 1;
+  source = unstable.applyPatches {
+    name = "noctalia-${version}-patched-source";
+    inherit (unstable.noctalia) src;
+    patches = [ ./remoteapp-taskbar.patch ];
+  };
+  release = "${archRelease}.${toString patchRevision}";
+  # The PKGBUILD follows Arch's extra/noctalia, with the patched store source
+  # in place of the signed Git tag, so the build needs no network or keyring.
+  pkgbuild = pkgs.runCommand "noctalia-${version}-${release}-pkgbuild" { } ''
+    mkdir "$out"
+    cp ${./toml-test.patch} "$out/toml-test.patch"
+    cat > "$out/PKGBUILD" <<'EOF'
+    pkgname=noctalia
+    pkgver=${version}
+    pkgrel=${release}
+    pkgdesc='A sleek, customizable desktop shell crafted for Wayland (Nacre RemoteApp patch)'
+    arch=('x86_64')
+    url='https://github.com/noctalia-dev/noctalia'
+    license=('MIT')
+    depends=(bash cairo curl fontconfig freetype2 git glib2 glibc harfbuzz
+      hicolor-icon-theme jemalloc libgcc libglvnd libical libjxl libpipewire
+      libqalculate librsvg libsecret libsndfile libsodium libstdc++ libwebp
+      libwireplumber libxkbcommon libxml2 md4c pam polkit pango sdbus-cpp
+      tomlplusplus wayland)
+    makedepends=(meson nlohmann-json stb wayland-protocols)
+    checkdepends=(pipewire ttf-dejavu)
+    source=()
+
+    prepare() {
+      cp -r --no-preserve=mode ${source} "$srcdir/$pkgname"
+      cd "$srcdir/$pkgname"
+      patch -Np1 -i "$startdir/toml-test.patch"
+    }
+
+    build() {
+      arch-meson "$pkgname" build -Dtests=enabled
+      meson compile -C build
+      for shell in bash fish zsh; do
+        "./build/$pkgname" completions "$shell" > "$shell-completion"
+      done
+    }
+
+    check() {
+      export NOCTALIA_APP_ASSETS_DIR="$srcdir/$pkgname/assets"
+      export NOCTALIA_LIBRARY_ASSETS_DIR="$srcdir/$pkgname/lib/assets"
+      meson test -C build --print-errorlogs
+    }
+
+    package() {
+      meson install -C build --destdir "$pkgdir"
+      install -Dm 644 bash-completion "$pkgdir/usr/share/bash-completion/completions/$pkgname"
+      install -Dm 644 fish-completion "$pkgdir/usr/share/fish/vendor_completions.d/$pkgname.fish"
+      install -Dm 644 zsh-completion "$pkgdir/usr/share/zsh/site-functions/_$pkgname"
+      install -Dm 644 "$pkgname/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+      printf '%s\n' '${builtins.baseNameOf source}' > nacre-source
+      install -Dm 644 nacre-source "$pkgdir/usr/share/noctalia/nacre-source"
+    }
+    EOF
+    # Arch's flags stay; only the package options and checks change.
+    cat > "$out/makepkg.conf" <<'EOF'
+    source /etc/makepkg.conf
+    for conf in /etc/makepkg.conf.d/*.conf; do
+      [[ -f $conf ]] && source "$conf"
+    done
+    OPTIONS=(strip docs !libtool !staticlibs emptydirs zipman purge !debug !lto)
+    BUILDENV=(!distcc color !ccache check !sign)
+    PKGEXT='.pkg.tar.zst'
+    EOF
+  '';
+in
+{
+  options.desktop.noctalia = {
+    patch = lib.mkEnableOption "the Nacre patch of the Noctalia taskbar and workspaces" // {
+      default = true;
+    };
+    build = lib.mkOption {
+      type = lib.types.attrs;
+      readOnly = true;
+      internal = true;
+      description = "The patched Noctalia: version, source and, on Arch, its PKGBUILD.";
+      default = {
+        inherit version release source;
+        package = "noctalia ${version}-${release}";
+        sourceMarker = builtins.baseNameOf source;
+        pkgbuild = "${pkgbuild}";
+      };
+    };
+  };
+
+  config = {
+    # Package inventory of logical names. modules/packages/catalog.nix maps them
+    # and tells you how to change them. `required` lists the packages that a Nacre
+    # unit, session, alias or configuration file starts or loads.
+    packageInventory.noctalia = {
+      enable = config.desktop.enable;
+      required = [ "noctalia" ];
+    };
+    assertions = [
+      {
+        assertion = !(config.desktop.enable && cfg.patch) || unstable.noctalia.version == version;
+        message = "desktop.noctalia.patch targets Noctalia ${version}, but nixpkgs-unstable has ${unstable.noctalia.version}; update modules/noctalia/remoteapp-taskbar.patch or set desktop.noctalia.patch = false";
+      }
+    ];
   };
 }
