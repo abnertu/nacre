@@ -49,3 +49,37 @@ function parseResult(query, text, code) {
         return null;
     }
 }
+
+function workspaceMoveAddresses(window, clients) {
+    if (!window || !/^0x[0-9a-f]+$/i.test(window.address)) return [];
+    const addresses = [window.address];
+    if (!window.xwayland || !window.floating || !/^winboat-/i.test(window.class) || !(window.pid > 0))
+        return addresses;
+
+    const peers = clients.filter(client => client.mapped && !client.hidden && client.xwayland
+        && client.floating && client.pid === window.pid && client.class === window.class
+        && client.workspace.id === window.workspace.id && /^0x[0-9a-f]+$/i.test(client.address)
+        && Array.isArray(client.at) && client.at.length === 2);
+    const thickness = 11;
+    const owners = peers.filter(client => client.size.every(length => length > thickness));
+    if (!owners.some(client => client.address === window.address)) return addresses;
+
+    // FreeRDP exports each resize edge and corner as a separate XWayland window.
+    function touchesFrame(owner, edge) {
+        const [x, y] = owner.at;
+        const [width, height] = owner.size;
+        const [left, top] = edge.at;
+        const [edgeWidth, edgeHeight] = edge.size;
+        // XWayland and the compositor can round the same boundary differently.
+        const near = (a, b) => Math.abs(a - b) <= 2;
+        const side = edgeWidth === thickness && (near(left + thickness, x) || near(left, x + width));
+        const cap = edgeHeight === thickness && (near(top + thickness, y) || near(top, y + height));
+        return (side && near(top, y) && near(edgeHeight, height))
+            || (cap && near(left, x) && near(edgeWidth, width))
+            || (side && cap);
+    }
+
+    const helpers = peers.filter(edge => touchesFrame(window, edge)
+        && owners.filter(owner => touchesFrame(owner, edge)).length === 1);
+    return addresses.concat(helpers.map(edge => edge.address));
+}

@@ -7,6 +7,7 @@ import "../../common"
 import "../../common/functions"
 import "../../common/widgets"
 import "../../services"
+import "../../services/Refresh.js" as Refresh
 import "."
 
 Item {
@@ -246,8 +247,11 @@ Item {
                             window.pressed = false
                             window.Drag.active = false
                             root.draggingFromWorkspace = -1
-                            if (targetWorkspace !== -1 && targetWorkspace !== windowData?.workspace.id) {
-                                Hyprland.dispatch(`hl.dsp.window.move({ workspace = ${targetWorkspace}, follow = false, window = "address:${window.windowData?.address}" })`)
+                            if (targetWorkspace !== -1 && windowData && targetWorkspace !== windowData.workspace.id) {
+                                const addresses = Refresh.workspaceMoveAddresses(windowData, root.windows);
+                                addresses.forEach(address => Hyprland.dispatch(
+                                    `hl.dsp.window.move({ workspace = ${targetWorkspace}, follow = false, window = "address:${address}" })`
+                                ));
                                 updateWindowPosition.restart()
                             }
                             else {

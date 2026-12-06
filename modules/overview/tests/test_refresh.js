@@ -34,3 +34,26 @@ snapshot = policy.parseResult('clients', JSON.stringify(good), 0);
 assert.equal(snapshot[0].workspace.id, 2);
 assert.equal(policy.parseResult('activeworkspace', '{"id":"invalid"}', 0), null);
 console.log('200 synthetic focus events: 2 client requests, no lost final refresh; invalid results preserve state.');
+
+const main = {
+    address: '0x100', class: 'winboat-LINE', pid: 200,
+    mapped: true, floating: true, xwayland: true,
+    workspace: {id: 9}, at: [100, 200], size: [469, 800],
+};
+const edge = {...main, address: '0x101', at: [89, 200], size: [11, 800]};
+const corner = {...main, address: '0x102', at: [567, 1000], size: [11, 11]};
+const dialog = {...main, address: '0x103', at: [89, 201], size: [160, 240]};
+const otherProcess = {...edge, address: '0x104', pid: 201};
+const otherWorkspace = {...edge, address: '0x105', workspace: {id: 7}};
+const hidden = {...edge, address: '0x106', hidden: true};
+const windows = [main, edge, corner, dialog, otherProcess, otherWorkspace, hidden];
+assert.deepEqual(
+    Array.from(policy.workspaceMoveAddresses(main, windows)),
+    ['0x100', '0x101', '0x102'],
+);
+const competingOwner = {...main, address: '0x107'};
+assert.deepEqual(
+    Array.from(policy.workspaceMoveAddresses(main, [...windows, competingOwner])),
+    ['0x100'],
+);
+assert.deepEqual(Array.from(policy.workspaceMoveAddresses(dialog, windows)), ['0x103']);
