@@ -23,7 +23,11 @@
 # - Add an entry to this catalog in these cases:
 #   - The Arch name differs from the logical name.
 #   - The package comes from the AUR or LizardByte.
-#   - The package is distribution-only or Nix-only.
+#   - The package is distribution-only or Nix-only. List each GUI application,
+#     font, theme and desktop component as distribution-only. A GUI package
+#     takes `source = "nix"` only when it needs patches that only a Nix overlay
+#     applies reasonably. Leave it out of the catalog then, and give the reason
+#     in its feature guide, as WinBoat does.
 #   - The package is a Nix default. The catalog lists each Nix default, so the
 #     package reference shows its Arch name and a review can check that name.
 # - Change the default source of a feature package: write its inventory entry
@@ -70,6 +74,7 @@ distroOnly [
   "baobab"
   "blueman"
   "fcitx5-chewing"
+  "freerdp"
   "ghostty"
   "gimp"
   "gvfs"
@@ -89,11 +94,13 @@ distroOnly [
   "pipewire"
   "qalculate-gtk"
   "quickshell"
+  "remmina"
   "swappy"
   "tumbler"
   "uwsm"
   "virt-manager"
   "vlc"
+  "winetricks"
   "wireplumber"
   "xarchiver"
   "xdg-desktop-portal-gtk"
@@ -171,7 +178,10 @@ distroOnly [
     arch.aur = "vicinae-bin";
     distroOnly = true;
   };
-  wine.nix = "wineWow64Packages.stable";
+  wine = {
+    nix = "wineWow64Packages.stable";
+    distroOnly = true;
+  };
   # nixpkgs has no Zen Browser.
   zen-browser = {
     arch.aur = "zen-browser-bin";

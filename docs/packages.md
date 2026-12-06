@@ -49,6 +49,7 @@ A machine entry for a name that no enabled inventory lists reaches every home.
 Some packages accept only one source:
 
 - A distribution-only (`distroOnly`) package accepts only `native`. GUI applications, fonts, themes and desktop components are distribution-only.
+  A GUI package uses Nix only when it needs patches that only a Nix overlay applies reasonably. Its feature guide gives the reason, as for [WinBoat](desktop.md#winboat).
 - A Nix-only package accepts only `nix`. No distribution package provides it, as with `nix-output-monitor`.
 - An Arch-only package has `nix = false` in the catalog and accepts only `native`. NixOS skips it, as with `pacman-contrib`.
 

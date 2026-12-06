@@ -47,7 +47,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `fcitx5-qt` | desktop | required | native | `fcitx5-qt` | yes |  |
 | `fd` | profile-base | default | nix | `fd` |  |  |
 | `ffmpegthumbnailer` | desktop | default | native | `ffmpegthumbnailer` |  |  |
-| `freerdp` | desktop | default | native | `freerdp` |  |  |
+| `freerdp` | desktop | default | native | `freerdp` | yes |  |
 | `fuse-overlayfs` | podman | required | native | `fuse-overlayfs` |  |  |
 | `gh` | profile-dev | default | nix | `github-cli` |  |  |
 | `ghostty` | desktop | required | native | `ghostty` | yes |  |
@@ -144,7 +144,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `qt6ct` | desktop | required | native | `qt6ct` | yes |  |
 | `quickshell` | desktop | required | native | `quickshell` | yes |  |
 | `realtime-privileges` | base | default | native | `realtime-privileges` |  |  |
-| `remmina` | desktop | default | native | `remmina` |  |  |
+| `remmina` | desktop | default | native | `remmina` | yes |  |
 | `ripgrep` | profile-base | default | nix | `ripgrep` |  |  |
 | `rsync` | profile-base | default | nix | `rsync` |  |  |
 | `rt-tests` | base | default | native | `rt-tests` |  |  |
@@ -184,8 +184,8 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `vulkan-tools` | base | default | native | `vulkan-tools` |  |  |
 | `wget` | profile-base | default | nix | `wget` |  |  |
 | `winboat` | winboat | required | nix | `winboat` |  |  |
-| `wine` | wine | default | native | `wine` |  |  |
-| `winetricks` | wine | default | native | `winetricks` |  |  |
+| `wine` | wine | default | native | `wine` | yes |  |
+| `winetricks` | wine | default | native | `winetricks` | yes |  |
 | `wireplumber` | desktop | required | native | `wireplumber` | yes |  |
 | `wl-clipboard` | desktop | required | native | `wl-clipboard` |  |  |
 | `xarchiver` | desktop | default | native | `xarchiver` | yes |  |

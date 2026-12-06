@@ -6,6 +6,8 @@
     packageInventory.winboat = {
       enable = true;
       required = [
+        # An exception to the native rule for GUI packages: the Nix overlay
+        # patches WinBoat and its FreeRDP client.
         {
           name = "winboat";
           source = "nix";

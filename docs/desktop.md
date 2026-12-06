@@ -53,6 +53,7 @@ After that update, stop and start WinBoat once to correct an existing guest's cl
 Install each Windows app inside the virtual machine.
 Start installed apps from WinBoat.
 WinBoat uses its bundled FreeRDP client to show Windows apps in Hyprland.
+WinBoat comes from Nix, as an exception to the native rule for GUI packages. Nacre patches WinBoat and its FreeRDP client through a Nix overlay.
 Use Hyprland's window controls to move floating RemoteApp windows.
 Drag floating RemoteApp windows between workspaces in Overview.
 Use the host input method in standalone RemoteApp windows.
