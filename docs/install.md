@@ -31,6 +31,11 @@ Review the deployment plan. Confirm the deployment.
 If the installer reports a kernel change, reboot. Then run `nacre-continue` again.
 The generated machine flake follows the release channel of the ISO launcher.
 
+A new machine installs its packages from yesterday's Arch Linux Archive date, in UTC.
+Its `arch.snapshot` starts at that date. The first deployment keeps that date, so it changes no package version.
+Before the first plan, `nacre-continue` restores the live mirrorlist that the base installation copied.
+Later `nacre upgrade system` runs move the date forward.
+
 ## Install on a booted system
 
 This path needs these items:

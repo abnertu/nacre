@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import fcntl
 import json
 import os
@@ -16,12 +17,16 @@ import tempfile
 import zipfile
 from collections.abc import Generator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import TypedDict, cast
 from urllib.parse import urlsplit
 
 STATE = Path("/var/lib/nix-config/bootstrap")
+MIRRORLIST = Path("/etc/pacman.d/mirrorlist")
+# The saved live mirrorlist, restored once before the first plan.
+SAVED_MIRRORLIST = STATE / "mirrorlist"
+SNAPSHOT = re.compile(r'^(\s*arch\.snapshot\s*=\s*")(\d{4}-\d{2}-\d{2})(";)', re.M)
 BLKGETDISKSEQ = 0x80081280
 BLKRRPART = 0x125F
 BLKSSZGET = 0x1268
@@ -70,6 +75,8 @@ class Request:
     locale: str
     repo: str
     revision: str
+    # The Arch Linux Archive date of a fresh installation's packages.
+    snapshot: str = ""
 
     def verify(self, root: Path) -> None:
         if not NAME.fullmatch(self.user) or not NAME.fullmatch(self.hostname):
@@ -223,10 +230,43 @@ def mount_partition(partition: str, root: Path, filesystem: str, sequence: int) 
         raise
 
 
+def archive_mirrorlist(date: str) -> str:
+    """The mirrorlist of one Arch Linux Archive date, as `arch.snapshot` writes it."""
+    return (
+        "Server = https://archive.archlinux.org/repos/"
+        f"{date.replace('-', '/')}/$repo/os/$arch\n"
+    )
+
+
+@contextmanager
+def pacman_config(snapshot: str) -> Generator[list[str]]:
+    """pacstrap options that install from the archive date, or none for live mirrors."""
+    if not snapshot:
+        yield []
+        return
+    server = archive_mirrorlist(snapshot)
+    lines = Path("/etc/pacman.conf").read_text().splitlines(keepends=True)
+    include = re.compile(r"\s*Include\s*=\s*/etc/pacman\.d/mirrorlist\s*")
+    replaced = [server if include.fullmatch(line) else line for line in lines]
+    if replaced == lines:
+        raise BootstrapError("the live pacman.conf has no mirrorlist repository")
+    with tempfile.NamedTemporaryFile("w", suffix=".conf") as config:
+        config.write("".join(replaced))
+        config.flush()
+        yield ["-C", config.name]
+
+
 def provision(disk: str, sequence: int, request: Request, archive: Path) -> None:
     """Install a fresh GPT system after the caller confirms the target."""
     from hardware import cpu_microcode
 
+    if not request.repo:
+        # Yesterday in UTC: the newest date that the archive has completed. The
+        # base and the first deployment then install the same package versions.
+        yesterday = datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(
+            days=1
+        )
+        request = replace(request, snapshot=yesterday.isoformat())
     root = Path(tempfile.mkdtemp(prefix="nix-config-install-", dir="/mnt"))
     mounted = False
     try:
@@ -256,7 +296,8 @@ def provision(disk: str, sequence: int, request: Request, archive: Path) -> None
         mount_partition(efi, root / "efi", "vfat", sequence)
         vendor = cpu_microcode(Path("/"))
         packages = BASE_PACKAGES + ([f"{vendor}-ucode"] if vendor else [])
-        run("pacstrap", "-K", root, *packages)
+        with pacman_config(request.snapshot) as options:
+            run("pacstrap", *options, "-K", root, *packages)
         configure_base(root, request, archive)
     finally:
         if mounted:
@@ -308,6 +349,12 @@ def write_handoff(root: Path, request: Request, archive: Path) -> None:
     state = root / STATE.relative_to("/")
     state.mkdir(parents=True)
     (state / "request.json").write_text(json.dumps(asdict(request)) + "\n")
+    if request.snapshot:
+        # pacstrap copied the live mirrorlist. Keep it for the first plan, and
+        # install the prerequisites from the archive date until then.
+        mirrorlist = root / MIRRORLIST.relative_to("/")
+        shutil.copyfile(mirrorlist, state / SAVED_MIRRORLIST.name)
+        mirrorlist.write_text(archive_mirrorlist(request.snapshot))
     shutil.copyfile(archive, state / "launcher.pyz")
     with zipfile.ZipFile(archive) as bundle:
         (state / "install.sh").write_bytes(bundle.read("installed.sh"))
@@ -409,6 +456,13 @@ def resume() -> None:
         complete_setup(request, home)
 
 
+def restore_mirrorlist() -> None:
+    """Put the live mirrorlist back once, before Nacre adopts it as the original."""
+    if SAVED_MIRRORLIST.is_file():
+        run("sudo", "install", "-m", "0644", SAVED_MIRRORLIST, MIRRORLIST)
+        run("sudo", "rm", "--", SAVED_MIRRORLIST)
+
+
 def require_running_kernel() -> None:
     if not (Path("/usr/lib/modules") / os.uname().release).is_dir():
         raise BootstrapError(
@@ -442,8 +496,18 @@ def new_machine(machine: Path, request: Request, launcher: list[str], ref: str) 
             "--locale",
             request.locale,
         )
+        if request.snapshot:
+            config = target / "configuration.nix"
+            seeded, count = SNAPSHOT.subn(
+                rf"\g<1>{request.snapshot}\g<3>", config.read_text()
+            )
+            if count != 1:
+                raise BootstrapError(
+                    "the new configuration has no single arch.snapshot"
+                )
+            config.write_text(seeded)
         run("nix", "flake", "lock", target)
-        run("git", "-C", target, "add", "--", "flake.lock")
+        run("git", "-C", target, "add", "--", "flake.lock", "configuration.nix")
         target.rename(machine)
 
 
@@ -457,6 +521,7 @@ def complete_setup(request: Request, home: Path) -> None:
     require_running_kernel()
     run("bash", STATE / "install.sh", "--prepare-only")
     require_running_kernel()
+    restore_mirrorlist()
     machine = home / ".config/nacre"
     ref = release["flake"]
     launcher = ["nix", "run", "--no-update-lock-file", f"{ref}#nacre", "--"]
@@ -478,6 +543,8 @@ def complete_setup(request: Request, home: Path) -> None:
         "env",
         "NACRE_NO_UPDATE_LOCK_FILE=1",
         f"NACRE_BOOTSTRAP_REVISION={request.revision}",
+        # The first deployment keeps the date that the base came from.
+        *(["NACRE_KEEP_SNAPSHOT=1"] if request.snapshot else []),
         *launcher,
         "--dir",
         str(machine),

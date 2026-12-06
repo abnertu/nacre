@@ -255,7 +255,8 @@ def forget_command(machine: Machine, args: list[str]) -> int:
 def upgrade_command(machine: Machine, args: list[str]) -> int:
     """upgrade system | upgrade self [--yes]."""
     if args == ["system"]:
-        if not on_nixos():
+        # The ISO bootstrap keeps the date that the base system came from.
+        if not on_nixos() and not os.environ.get("NACRE_KEEP_SNAPSHOT"):
             advance_snapshot(machine)
         return deploy(machine, "update")
     if args[:1] == ["self"]:

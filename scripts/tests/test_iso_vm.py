@@ -425,13 +425,32 @@ def resume(guest, revision, lock_hash):
             'test "$(uname -r)" != "$(cat ~/.local/state/nix-config/fixture-original-kernel)"'
         )
     begin_resume(guest)
+    if not revision:
+        # The bootstrap archive mirrorlist must be gone before the first plan.
+        guest.send("no")
+        finish_resume(guest, status=1)
+        guest.shell(
+            "grep -q '^Server' /etc/pacman.d/mirrorlist && "
+            "! grep -q archive.archlinux.org /etc/pacman.d/mirrorlist"
+        )
+        print("Restored the live mirrorlist before the first plan", flush=True)
+        begin_resume(guest)
     guest.send("CONTINUE")
     guest.expect(
         "Apply this workstation deployment?", timeout=1800, exited="NACRE_RESUME_EXIT"
     )
     print("Validated the first deployment plan", flush=True)
     guest.send("y")
-    finish_resume(guest, status=0, timeout=2700)
+    transcript, status = read_resume_status(guest, timeout=2700)
+    # The base and the first deployment must come from one package date, so
+    # the deployment changes no installed version.
+    guest.shell(
+        "if grep -E '\\[ALPM\\] (up|down)graded' /var/log/pacman.log; then exit 1; fi"
+    )
+    if status != b"0":
+        raise RuntimeError(
+            f"Expected resume exit 0, got {status.decode()}\n{log_tail(transcript)}"
+        )
     guest.shell(
         "test -f /var/lib/nix-config/bootstrap/completed && test -x ~/.nix-profile/bin/nacre && "
         'generation=$(readlink -e "$HOME/.local/state/nix/profiles/home-manager") && '
@@ -454,6 +473,11 @@ def start_resume(guest):
     guest.send(
         "nacre-continue; result=$?; printf '\\n%s%s:%s\\n' NACRE_RESUME_ EXIT \"$result\""
     )
+
+
+def read_resume_status(guest, timeout):
+    transcript = guest.expect("NACRE_RESUME_EXIT:", timeout=timeout)
+    return transcript, guest.expect("\n").strip()
 
 
 def finish_resume(guest, status, timeout=120):
