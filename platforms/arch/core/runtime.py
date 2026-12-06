@@ -1620,7 +1620,9 @@ class Core(BaseAdapter[CoreRequest]):
                 owners.add(owner.stdout.strip())
         return owners
 
-    def withdrawn_packages(self, purge: bool) -> tuple[list[str], set[str]]:
+    def withdrawn_packages(
+        self, purge: bool, report: bool = True
+    ) -> tuple[list[str], set[str]]:
         """The withdrawn package records, and the installed packages that Nacre created."""
         declared = set(self.desired["packages"])
         keys = self.state_withdrawn("package", declared, purge)
@@ -1630,7 +1632,8 @@ class Core(BaseAdapter[CoreRequest]):
             record = self.state_records[key]
             name = record["name"]
             if name in shells:
-                print(f"kept package {name}: it owns the login shell of an account")
+                if report:
+                    print(f"kept package {name}: it owns the login shell of an account")
             elif record["created"] and self.package_installed(name):
                 created.add(name)
         return keys, created
@@ -1686,7 +1689,7 @@ class Core(BaseAdapter[CoreRequest]):
             "patchedpackage", set(self.desired["patched"]), purge
         )
         declared: set[str] = set() if purge else set(self.desired["packages"])
-        _, removable = self.withdrawn_packages(purge)
+        _, removable = self.withdrawn_packages(purge, report=False)
         # A created package that another package needs stays as a dependency.
         _, kept = self.removal(removable)
         restore: list[str] = []

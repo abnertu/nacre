@@ -367,7 +367,9 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertFalse(any(call[0] == "makepkg" for call in self.commands()))
         result = self.invoke("--plan")
         self.assertIn("package noctalia (patched build)", result.stdout)
-        # An installed build that no longer starts is pending again.
+
+    def test_installed_patched_build_that_does_not_start_is_pending(self):
+        self.declare_patched()
         self.state.update(
             {"missing": [], "noctalia": "noctalia 5.6.0-2.1", "noctalia_broken": True}
         )
@@ -377,6 +379,7 @@ class ArchSwitchTests(unittest.TestCase):
         self.save()
         result = self.invoke(code=3)
         self.assertIn("noctalia (patched build)", result.stderr)
+        # The same build passes once it starts.
         self.state["noctalia_broken"] = False
         self.save()
         self.invoke()

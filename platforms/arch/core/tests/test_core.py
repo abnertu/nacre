@@ -2228,7 +2228,7 @@ class ServiceAccountTests(EtcHarness):
         self.assertTrue(self.has("passwd", "svc"))
 
 
-class PackageTests(Harness):
+class PackageTests(EtcHarness):
     """Package withdrawal around the transaction of nacre upgrade system."""
 
     def update(self, *declared):
@@ -2337,6 +2337,27 @@ class PackageTests(Harness):
         self.patch()
         self.assertEqual(self.native.restored, ["noctalia"])
         self.assertIn("noctalia", self.native.packages)
+
+    def test_purge_restores_a_patched_package_while_the_locked_mirrorlist_stays(self):
+        name = "pacman.d/mirrorlist"
+        self.existing(name, "Server = https://mirror.example/$repo/os/$arch\n")
+        archive = "Server = https://archive.example/repos/2026/12/01/$repo/os/$arch\n"
+        self.manifest["etc"] = [entry(name, archive, adopt=True)]
+        self.native.packages.add("noctalia")
+        self.patch("noctalia", patched=["noctalia"])
+        self.deploy()
+        seen: list[str] = []
+        pacman = self.native.pacman
+
+        def record(rest):
+            if rest[:2] == ["-S", "--noconfirm"]:
+                seen.append(self.path(name).read_text())
+            return pacman(rest)
+
+        self.native.pacman = record
+        self.core().purge()
+        # The databases of the locked date name the files that the restore gets.
+        self.assertEqual(seen, [archive])
 
     def test_purge_removes_a_patched_package_that_nacre_created(self):
         self.patch("noctalia", "tree", patched=["noctalia"])
