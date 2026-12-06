@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 15
     outputs:
       vm: ${{ steps.list.outputs.vm }}
+      package: ${{ steps.list.outputs.package }}
       other: ${{ steps.list.outputs.other }}
     steps:
       - name: Check Out Source
@@ -39,16 +40,25 @@ jobs:
         id: list
         run: |
           split=$(nix eval --no-update-lock-file --json .#checks.x86_64-linux --apply '
-            checks: let names = builtins.attrNames checks; vm = name: builtins.getAttr name checks ? driver; in {
+            checks: let
+              names = builtins.attrNames checks;
+              vm = name: builtins.getAttr name checks ? driver;
+              # A package check compiles a large closure, so it builds in its own job.
+              package = name: builtins.match ".*-package" name != null;
+            in {
               vm = builtins.filter vm names;
-              other = builtins.filter (name: !(vm name)) names;
+              package = builtins.filter package names;
+              other = builtins.filter (name: !(vm name) && !(package name)) names;
             }')
-          jq -e '(.vm | length) > 0 and (.other | length) > 0' <<<"$split" >/dev/null || {
+          jq -e '(.vm | length) > 0 and (.package | length) > 0 and (.other | length) > 0' <<<"$split" >/dev/null || {
             echo "::error title=checks::a check group is empty: $split"
             exit 1
           }
-          echo "vm=$(jq -c .vm <<<"$split")" >>"$GITHUB_OUTPUT"
-          echo "other=$(jq -c .other <<<"$split")" >>"$GITHUB_OUTPUT"
+          {
+            echo "vm=$(jq -c .vm <<<"$split")"
+            echo "package=$(jq -c .package <<<"$split")"
+            echo "other=$(jq -c .other <<<"$split")"
+          } >>"$GITHUB_OUTPUT"
 
   validate_deployment:
     name: Validate Nix Sources and Fixture Deployment
@@ -158,3 +168,35 @@ jobs:
           useradd --create-home ci
           chown -R ci "$GITHUB_WORKSPACE"
           runuser -u ci -- just --justfile modules/hyprland/justfile check
+
+  build_package_check:
+    name: Build ${{ matrix.check }}
+    needs: list_checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(needs.list_checks.outputs.package) }}
+    steps:
+      - name: Check Out Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Free Disk Space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
+          df -h /
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Build the Package and Run Its Tests
+        env:
+          CHECK: ${{ matrix.check }}
+        run: nix build --no-update-lock-file --no-link --print-build-logs ".#checks.x86_64-linux.$CHECK"

@@ -230,6 +230,8 @@
         nixos-deployment = nixosMachine.packages.${system}.deployment;
         nixos-lifecycle = import ./platforms/nixos/tests/lifecycle.nix { inherit inputs pkgs; };
         nixos-desktop = import ./platforms/nixos/tests/desktop.nix { inherit inputs pkgs; };
+        # Its build runs the FreeRDP, answer-file and podman-compose tests.
+        winboat-package = (import ./modules/winboat/overlay.nix { inherit inputs; } pkgs pkgs).winboat;
       }
       // (import ./checks {
         inherit lib pkgs;
