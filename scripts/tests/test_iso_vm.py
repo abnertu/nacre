@@ -462,9 +462,11 @@ def resume(guest, revision, lock_hash):
     guest.send("y")
     transcript, status = read_resume_status(guest, timeout=2700)
     # The base and the first deployment must come from one package date, so
-    # the deployment changes no installed version.
+    # the deployment changes no installed version. The patched Noctalia build
+    # replaces the repository package of the same release.
     guest.shell(
-        "if grep -E '\\[ALPM\\] (up|down)graded' /var/log/pacman.log; then exit 1; fi"
+        "if grep -E '\\[ALPM\\] (up|down)graded' /var/log/pacman.log | "
+        "grep -Ev '\\] upgraded noctalia \\(([^ ]+) -> \\1\\.[0-9]+\\)'; then exit 1; fi"
     )
     if status != b"0":
         raise RuntimeError(
