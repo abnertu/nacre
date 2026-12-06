@@ -38,6 +38,20 @@ VALUE_OPTIONS = (
 VERSION = "@version@"
 REVISION = os.environ.get("NACRE_TEST_REVISION") or "@revision@"
 
+# A pacman `Server` line whose URL `arch.mirrors` accepts. The character set
+# keeps the URL a literal Nix string: no quote, backslash or `${`.
+MIRROR = re.compile(r"\s*Server\s*=\s*(https://[A-Za-z0-9._~:/?#@!&'()*+,;=%$-]+)\s*")
+
+
+def live_mirrors(mirrorlist: Path, limit: int = 5) -> list[str]:
+    """The first `limit` https mirrors of a pacman mirrorlist that `arch.mirrors` accepts."""
+    try:
+        lines = mirrorlist.read_text().splitlines()
+    except FileNotFoundError:
+        return []
+    found = [match[1] for line in lines if (match := MIRROR.fullmatch(line))]
+    return [url for url in found if "$repo" in url and "$arch" in url][:limit]
+
 
 class Installer:
     """Write configuration.nix for this machine, then plan and upgrade system."""
@@ -399,12 +413,18 @@ class Installer:
                 "no usable initramfs image under /boot; mount /boot and generate an image"
             )
         microcode = hardware.cpu_microcode(self.root)
+        mirrors = live_mirrors(self.root / "etc/pacman.d/mirrorlist")
         template = (TEMPLATES / "configuration.nix").read_text()
         # The template keeps each placeholder in a string or a comment line,
         # so it stays valid Nix. Replace the quoted and whole-line forms first.
         replacements = {
             'users.users."@username@"': f"users.users.{v['user']}",
             '"@images@"': " ".join(map(json.dumps, images)),
+            '[ "@mirrors@" ]': (
+                "[\n" + "".join(f"    {json.dumps(url)}\n" for url in mirrors) + "  ]"
+                if mirrors
+                else "[ ]"
+            ),
             "    # @microcode@\n": (
                 f'    cpu.microcode = "{microcode}";\n' if microcode else ""
             ),

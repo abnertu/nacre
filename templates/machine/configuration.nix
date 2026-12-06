@@ -6,6 +6,8 @@
   role = "@role@";
   # The Arch Linux Archive date of the repository packages; `nacre upgrade system` moves it.
   arch.snapshot = "@snapshot@";
+  # Mirrors that serve package files first; the archive of that date serves the databases.
+  arch.mirrors = [ "@mirrors@" ];
   # @runner@
   networking.hostname.name = "@hostname@";
   time.timeZone = "@timezone@";

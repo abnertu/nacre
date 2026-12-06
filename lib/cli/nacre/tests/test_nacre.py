@@ -700,7 +700,7 @@ class NacreTests(unittest.TestCase):
         self.assertIn("error: fixture evaluation failure", result.stderr)
         self.assertEqual(result.stdout, "")
 
-    def prepare_install(self, wheel="alice"):
+    def prepare_install(self, wheel="alice", mirrorlist=None):
         (self.flake / "configuration.nix").write_text("# shipped example\n")
         git = [
             "git",
@@ -718,6 +718,9 @@ class NacreTests(unittest.TestCase):
         (root / "boot").mkdir(parents=True)
         (root / "etc").mkdir()
         (root / "etc/hostname").write_text("box\n")
+        if mirrorlist is not None:
+            (root / "etc/pacman.d").mkdir()
+            (root / "etc/pacman.d/mirrorlist").write_text(mirrorlist)
         for image in ("initramfs-linux.img", "initramfs-linux-fallback.img"):
             (root / "boot" / image).write_text("image")
         gpu = root / "sys/bus/pci/devices/0000:03:00.0"
@@ -742,7 +745,18 @@ class NacreTests(unittest.TestCase):
         return {"NACRE_INSTALL_ROOT": str(root), "USER": "alice"}
 
     def test_install_writes_the_machine_then_plans_and_updates(self):
-        env = self.prepare_install()
+        valid = [f"https://m{n}.example.org/archlinux/$repo/os/$arch" for n in range(6)]
+        env = self.prepare_install(
+            mirrorlist="".join(
+                [
+                    "## Taiwan\n",
+                    f"#Server = {valid[0].replace('m0', 'commented')}\n",
+                    "Server = http://plain.example.org/$repo/os/$arch\n",
+                    "Server = https://fixed.example.org/core/os/x86_64\n",
+                    *(f"Server = {url}\n" for url in valid),
+                ]
+            )
+        )
         result = self.run_nacre("install", "--role", "minimal", "--yes", **env)
         self.assertEqual(result.returncode, 0, result.stderr)
         written = (self.flake / "configuration.nix").read_text()
@@ -754,6 +768,9 @@ class NacreTests(unittest.TestCase):
             'description = "Alice A";',
             'graphics = "amd";',
             'initramfs.images = [ "/boot/initramfs-linux.img" ];',
+            "  arch.mirrors = [\n"
+            + "".join(f'    "{url}"\n' for url in valid[:5])
+            + "  ];\n",
         ):
             self.assertIn(expected, written)
         self.assertNotIn("@", written.replace("`nacre install`", ""))
@@ -816,6 +833,9 @@ class NacreTests(unittest.TestCase):
         machine = self.root / f"machine-{commits[tag]}"
         self.assertIn("nacre.lib.mkFlake", (machine / "flake.nix").read_text())
         self.assertIn("users.users.alice", (machine / "configuration.nix").read_text())
+        self.assertIn(
+            "arch.mirrors = [ ];", (machine / "configuration.nix").read_text()
+        )
         tracked = subprocess.run(
             ["git", "-C", str(machine), "ls-files"], capture_output=True, text=True
         ).stdout.split()

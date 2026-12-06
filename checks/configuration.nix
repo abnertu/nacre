@@ -66,6 +66,7 @@ let
             "    # @microcode@\n"
             "@images@"
             "@snapshot@"
+            "[ \"@mirrors@\" ]"
           ]
           [
             "workstation"
@@ -79,6 +80,7 @@ let
             ""
             "/boot/initramfs-linux.img"
             "2026-12-01"
+            "[ \"https://mirror.example.org/$repo/os/$arch\" ]"
           ]
           (builtins.readFile ../templates/machine/configuration.nix)
       ))
