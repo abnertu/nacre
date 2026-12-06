@@ -139,7 +139,10 @@ class Redactor:
             for char in text
         ):
             raise ValueError("Unsupported terminal control character")
-        styled.replace(r"\r\n?", "\n")
+        styled.replace(r"\r\n", "\n")
+        # A carriage return overwrites its line, as a progress bar does: keep
+        # only what the terminal would finally show.
+        styled.replace(r"[^\n\r]*\r", "")
         styled.replace(URL, "[endpoint]")
         styled.replace(SECRET, r"\1=[redacted]")
         styled.replace(EMAIL, "[email]")

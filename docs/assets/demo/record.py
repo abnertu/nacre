@@ -49,7 +49,9 @@ export NACRE_DIR={shlex.quote(str(machine))}
 nacre() {{
   local status
   set -o pipefail
-  {shlex.quote(str(command))} "$@" 2>&1 | {redact}
+  # A pseudo-terminal keeps the native colors and progress output.
+  SHELL=/bin/bash script --quiet --return --flush --command \
+    "$(printf '%q ' {shlex.quote(str(command))} "$@")" /dev/null 2>&1 | {redact}
   status=$?
   printf '%s\\t%s\\n' "$*" "$status" >>{shlex.quote(str(status))}
   return "$status"

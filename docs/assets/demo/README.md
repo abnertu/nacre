@@ -14,7 +14,9 @@ Build does not activate the deployment.
 The machine's Babu preflight reads service credentials, so this recording excludes `nacre plan`.
 
 A hidden setup wraps each typed `nacre` in the [filter](redact.py).
+Each command runs in a pseudo-terminal, so it keeps its native colors.
 The filter receives stdout and stderr together and removes personal identifiers.
+It keeps only the final state of a line that a progress bar overwrites.
 The filter covers account names, hostnames, home paths, email addresses, endpoints and private addresses.
 Review other identifying information manually.
 Unsupported controls, invalid text and oversized output make the command fail.
