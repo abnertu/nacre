@@ -147,6 +147,17 @@ NACRE_NO_UPDATE_LOCK_FILE=1 nix run --no-update-lock-file "$HOME/.config/nacre#n
 If the installer reports a kernel change, reboot before you resume.
 If the selected revision needs a lock update, commit a valid lock on a separate checkout before you reinstall.
 
+A restore installs its base from yesterday's Arch Linux Archive date, in UTC, as a fresh installation does.
+When the revision has one literal `arch.snapshot` line with an older date, `nacre-continue` moves that line to the base date.
+It changes nothing else in the checkout, so the first deployment upgrades and downgrades no package.
+At the end, it prints the new date.
+Commit `configuration.nix` on a branch. Then run `nacre switch`.
+Until that switch, `nacre checkhealth` warns that the checkout differs from the last switch.
+Later `nacre upgrade system` runs move the date forward, as on any machine.
+A revision without one literal `arch.snapshot` line keeps its declaration.
+Without the option, its first deployment upgrades the base packages from the live mirrors and can stop once at the kernel gate.
+With a date in another form, its first deployment installs the packages of that date and can downgrade them.
+
 ### On a booted system
 
 1. Install Arch and create the login account in `wheel` again.

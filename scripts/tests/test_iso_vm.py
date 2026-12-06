@@ -4,6 +4,7 @@
 import argparse
 import base64
 import contextlib
+import datetime
 import functools
 import hashlib
 import http.server
@@ -159,6 +160,18 @@ def copy_public_source(repo, core):
             shutil.copy2(source, core / path, follow_symlinks=False)
 
 
+def write_restore_configuration(core, config):
+    """The fixture machine with an older literal date, which the ISO moves."""
+    shutil.copyfile(core / "checks/fixtures/iso-workstation.nix", config)
+    committed = datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(days=3)
+    config.write_text(
+        config.read_text().replace(
+            "  networking.hotspot.enable = false;\n",
+            f'  networking.hotspot.enable = false;\n  arch.snapshot = "{committed}";\n',
+        )
+    )
+
+
 def release_fixture(repo, public, port, release_asset=None):
     with tempfile.TemporaryDirectory() as staging:
         core, machine = (Path(staging) / name for name in ("core", "machine"))
@@ -187,7 +200,7 @@ def release_fixture(repo, public, port, release_asset=None):
         machine.mkdir()
         git(machine, "init", "--quiet", "--initial-branch=main")
         config = machine / "configuration.nix"
-        shutil.copyfile(core / "checks/fixtures/iso-workstation.nix", config)
+        write_restore_configuration(core, config)
         adapter = core / "checks/fixtures/iso-prerequisite.py"
         if adapter.is_file():
             shutil.copyfile(adapter, machine / adapter.name)
@@ -471,6 +484,23 @@ def resume(guest, revision, lock_hash):
         )
         print("Deployed the mirrors as cache servers", flush=True)
     if revision:
+        # Only the arch.snapshot line moved, to the date that the base used.
+        if b"Commit configuration.nix on a branch" not in transcript:
+            raise RuntimeError(f"Expected the commit hint\n{log_tail(transcript)}")
+        guest.shell(
+            'test "$(git -C ~/.config/nacre diff --name-only HEAD)" = configuration.nix && '
+            "git -C ~/.config/nacre diff --unified=0 HEAD | grep -E '^[-+] ' > /tmp/fixture-diff && "
+            "test $(wc -l < /tmp/fixture-diff) = 2 && "
+            "! grep -Ev '^[-+] +arch\\.snapshot = \"[0-9-]+\";$' /tmp/fixture-diff && "
+            "date=$(sed -n 's/^+ *arch\\.snapshot = \"\\([0-9-]*\\)\";$/\\1/p' /tmp/fixture-diff | tr - /) && "
+            'grep -Fq "Server = https://archive.archlinux.org/repos/$date/" /etc/pacman.d/mirrorlist'
+        )
+        print("Moved only the restored arch.snapshot to the base date", flush=True)
+        guest.shell(
+            "cut -d' ' -f2 ~/.local/state/nacre/last-switch | grep -q -- '-dirty$' && "
+            "~/.nix-profile/bin/nacre checkhealth | grep -E '^warn +switch .*run nacre switch$'"
+        )
+        print("Reported the uncommitted date until the next switch", flush=True)
         guest.shell(
             f'test "$(git -C ~/.config/nacre rev-parse HEAD)" = {revision} && '
             f"echo '{lock_hash}  .config/nacre/flake.lock' | sha256sum -c && "
@@ -541,6 +571,17 @@ def verify_recovery(guest, revision, lock_hash, failures):
     record = "~/.local/state/nix-config/fixture-partitions"
     guest.shell(f"{checkout} && {identity} > {record}")
     print("Preserved the pinned checkout after interruption", flush=True)
+    # Any other change to the selected revision stops before the plan.
+    guest.shell("echo '# operator edit' >> ~/.config/nacre/configuration.nix")
+    start_resume(guest)
+    guest.expect(
+        "restore the committed machine files before continuing",
+        timeout=900,
+        exited="NACRE_RESUME_EXIT",
+    )
+    finish_resume(guest, status=1)
+    guest.shell("sed -i '$d' ~/.config/nacre/configuration.nix")
+    print("Refused a checkout change other than the date", flush=True)
     begin_resume(guest)
     guest.send("CONTINUE")
     guest.expect(

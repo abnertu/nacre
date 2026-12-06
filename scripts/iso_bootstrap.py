@@ -303,13 +303,10 @@ def provision(disk: str, sequence: int, request: Request, archive: Path) -> None
     """Install a fresh GPT system after the caller confirms the target."""
     from hardware import cpu_microcode
 
-    if not request.repo:
-        # Yesterday in UTC: the newest date that the archive has completed. The
-        # base and the first deployment then install the same package versions.
-        yesterday = datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(
-            days=1
-        )
-        request = replace(request, snapshot=yesterday.isoformat())
+    # Yesterday in UTC: the newest date that the archive has completed. The
+    # base and the first deployment then install the same package versions.
+    yesterday = datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(days=1)
+    request = replace(request, snapshot=yesterday.isoformat())
     rank_mirrors()
     root = Path(tempfile.mkdtemp(prefix="nix-config-install-", dir="/mnt"))
     mounted = False
@@ -434,6 +431,35 @@ def clone_machine(request: Request, machine: Path, home: Path) -> None:
         clone.rename(machine)
 
 
+SNAPSHOT_LINE = re.compile(r'(\s*arch\.snapshot\s*=\s*")(\d{4}-\d{2}-\d{2})(";\s*)')
+
+
+def restored_configuration(machine: Path, request: Request) -> tuple[str, str] | None:
+    """The committed and the expected configuration.nix of a restore.
+
+    The expected file moves a single literal, older `arch.snapshot` to the
+    date that the base came from. Any other revision keeps its declaration.
+    """
+    shown = subprocess.run(
+        ["git", "-C", machine, "show", f"{request.revision}:configuration.nix"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if shown.returncode:
+        return None
+    lines = shown.stdout.splitlines(keepends=True)
+    found = [index for index, line in enumerate(lines) if SNAPSHOT_LINE.fullmatch(line)]
+    if len(found) != 1 or not request.snapshot:
+        return None
+    match = SNAPSHOT_LINE.fullmatch(lines[found[0]])
+    assert match
+    if match[2] >= request.snapshot:
+        return None
+    lines[found[0]] = f"{match[1]}{request.snapshot}{match[3]}"
+    return shown.stdout, "".join(lines)
+
+
 def check_machine(machine: Path, request: Request, home: Path) -> None:
     target = str(machine)
     if request.repo:
@@ -441,9 +467,21 @@ def check_machine(machine: Path, request: Request, home: Path) -> None:
             raise BootstrapError(
                 "the checkout differs from the selected machine revision"
             )
-        if subprocess.run(
-            ["git", "-C", machine, "diff", "--quiet", "HEAD", "--"], check=False
-        ).returncode:
+        config = machine / "configuration.nix"
+        restored = restored_configuration(machine, request)
+        if restored and not config.is_symlink() and config.is_file():
+            committed, expected = restored
+            if config.read_text() == committed:
+                config.write_text(expected)
+        changed = read(
+            "git", "-C", machine, "diff", "--name-only", "HEAD", "--"
+        ).splitlines()
+        if changed and not (
+            restored
+            and changed == ["configuration.nix"]
+            and not config.is_symlink()
+            and config.read_text() == restored[1]
+        ):
             raise BootstrapError(
                 "restore the committed machine files before continuing"
             )
@@ -590,9 +628,8 @@ def complete_setup(request: Request, home: Path) -> None:
     cli = [
         "env",
         "NACRE_NO_UPDATE_LOCK_FILE=1",
-        f"NACRE_BOOTSTRAP_REVISION={request.revision}",
         # The first deployment keeps the date that the base came from.
-        *(["NACRE_KEEP_SNAPSHOT=1"] if request.snapshot else []),
+        "NACRE_KEEP_SNAPSHOT=1",
         *launcher,
         "--dir",
         str(machine),
@@ -608,6 +645,12 @@ def complete_setup(request: Request, home: Path) -> None:
             require_running_kernel()
         raise
     check_machine(machine, request, home)
+    if request.repo and read("git", "-C", machine, "diff", "--name-only", "HEAD", "--"):
+        print(
+            f"The first deployment moved arch.snapshot to {request.snapshot}, "
+            "the date of the base installation. Commit configuration.nix on a "
+            "branch, then run nacre switch."
+        )
     if (home / ".zprofile").is_file():
         run("sudo", "usermod", "--shell", "/usr/bin/zsh", request.user)
     run("sudo", "touch", complete)

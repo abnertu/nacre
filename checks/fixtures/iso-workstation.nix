@@ -4,6 +4,7 @@
   hardware.initramfs.images = [ "/boot/initramfs-linux.img" ];
   boot.grub.kernelParams = [ "nacre_fixture=restored" ];
   networking.hotspot.enable = false;
+  arch.mirrors = [ "https://geo.mirror.pkgbuild.com/$repo/os/$arch" ];
   programs.sunshine.enable = false;
   environment.etc."nacre-iso-fixture".text = "restored native policy\n";
   packages = {
