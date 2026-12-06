@@ -1,0 +1,20 @@
+diff --git a/src/renderer/data/podman.ts b/src/renderer/data/podman.ts
+--- a/src/renderer/data/podman.ts
++++ b/src/renderer/data/podman.ts
+@@ -43,1 +43,1 @@
+-            devices: ["/dev/kvm", "/dev/bus/usb"],
++            devices: ["/dev/kvm"],
+diff --git a/src/renderer/lib/winboat.ts b/src/renderer/lib/winboat.ts
+--- a/src/renderer/lib/winboat.ts
++++ b/src/renderer/lib/winboat.ts
+@@ -488,1 +488,2 @@
+             await this.containerMgr!.container("start");
++            logger.info("Successfully started WinBoat container");
+@@ -492,4 +493,4 @@
+             throw e;
+-        }
+-        logger.info("Successfully started WinBoat container");
+-        this.containerActionLoading.value = false;
++        } finally {
++            this.containerActionLoading.value = false;
++        }

@@ -34,7 +34,10 @@ let
     '';
   });
   podmanCompose = pkgs.podman-compose.overrideAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./podman-credentials.patch ];
+    patches = (old.patches or [ ]) ++ [
+      ./podman-credentials.patch
+      ./podman-usb.patch
+    ];
   });
   # This version matches the Windows image in WinBoat's Podman template.
   dockurAnswerSource = pkgs.fetchurl {
@@ -53,6 +56,7 @@ in
     patches = (old.patches or [ ]) ++ [
       ./guest-credentials.patch
       ./enable-remoteapp-xim.patch
+      ./guest-start.patch
     ];
     postPatch = (old.postPatch or "") + ''
       substituteInPlace src/renderer/utils/getFreeRDP.ts \

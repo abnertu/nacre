@@ -42,6 +42,7 @@ On Arch, run `nacre upgrade system` if you also enabled the desktop, KVM, or Pod
 Otherwise, run `nacre switch`.
 Open WinBoat from the application menu.
 Select Podman in the [WinBoat setup](https://www.winboat.app/).
+Keep USB passthrough disabled with Podman.
 Choose a new directory for Windows data.
 Install Windows through WinBoat.
 Install each Windows app inside the virtual machine.
