@@ -697,8 +697,20 @@ class ArchTerminalTests(Fixture):
         ):
             self.terminal(lambda: self.instance.deploy(replace=True))
         child = int((self.fake / "child").read_text())
-        with self.assertRaises(ProcessLookupError):
-            sync.os.kill(child, 0)
+        # The orphaned child stays a zombie until its new parent reaps it.
+        deadline = time.monotonic() + 5
+        state = ""
+        while time.monotonic() < deadline:
+            try:
+                stat = Path(f"/proc/{child}/stat").read_text()
+            except FileNotFoundError:
+                break
+            state = stat.rsplit(")", 1)[1].split()[0]
+            if state in ("Z", "X"):
+                break
+            time.sleep(0.05)
+        else:
+            self.fail(f"timed-out child {child} survived in state {state}")
         self.assertTrue(self.instance.pending.exists())
         self.instance.deploy(recover=True)
         self.assertEqual(self.settings.read_bytes(), original)
