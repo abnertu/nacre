@@ -312,6 +312,16 @@ class NacreTests(unittest.TestCase):
                 self.assertIn(f'arch.snapshot = "{after}";', configuration.read_text())
                 self.assertIn("deploy --update", self.recorded())
 
+    def test_iso_bootstrap_keeps_the_date_of_its_base_installation(self):
+        configuration = self.flake / "configuration.nix"
+        configuration.write_text('{\n  arch.snapshot = "2020-01-01";\n}\n')
+        result = self.run_nacre(
+            "upgrade", "system", NACRE_ROOT=str(self.root), NACRE_KEEP_SNAPSHOT="1"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('arch.snapshot = "2020-01-01";', configuration.read_text())
+        self.assertIn("deploy --update", self.recorded())
+
     def system_generations(self, profile):
         """System generations 3, 5 and 7 of `profile`; 7 is current."""
         profiles = self.root / "nix/var/nix/profiles"
