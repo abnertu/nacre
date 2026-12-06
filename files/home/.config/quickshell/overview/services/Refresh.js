@@ -60,7 +60,13 @@ function workspaceMoveAddresses(window, clients) {
         && client.floating && client.pid === window.pid && client.class === window.class
         && client.workspace.id === window.workspace.id && /^0x[0-9a-f]+$/i.test(client.address)
         && Array.isArray(client.at) && client.at.length === 2);
-    const thickness = 11;
+    // The edge width follows the desktop scale: the thinnest side of a peer,
+    // 11 pixels at 100 %. A peer without a thin side has no edges to move.
+    const sides = peers.filter(client => client.address !== window.address)
+        .map(client => Math.min(client.size[0], client.size[1]))
+        .filter(length => length > 0 && length <= 32 && length < Math.min(...window.size));
+    if (sides.length === 0) return addresses;
+    const thickness = Math.min(...sides);
     const owners = peers.filter(client => client.size.every(length => length > thickness));
     if (!owners.some(client => client.address === window.address)) return addresses;
 

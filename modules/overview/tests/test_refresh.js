@@ -57,3 +57,12 @@ assert.deepEqual(
     ['0x100'],
 );
 assert.deepEqual(Array.from(policy.workspaceMoveAddresses(dialog, windows)), ['0x103']);
+
+// At another desktop scale, FreeRDP exports thicker edges; they move as well.
+const scaledEdge = {...main, address: '0x111', at: [84, 200], size: [16, 800]};
+const scaledCorner = {...main, address: '0x112', at: [569, 1000], size: [16, 16]};
+assert.deepEqual(
+    Array.from(policy.workspaceMoveAddresses(main, [main, scaledEdge, scaledCorner, dialog])),
+    ['0x100', '0x111', '0x112'],
+);
+console.log('RemoteApp resize edges move with their window at 11 and 16 pixels.');
