@@ -14,7 +14,7 @@ Nacre manages Arch Linux and NixOS machines from one typed policy. NixOS support
 
 ![Current machine version, status and build](docs/assets/demo.gif)
 
-Recorded from the current machine. Personal identifiers are redacted; timing is edited for readability.
+Recorded with [VHS](https://github.com/charmbracelet/vhs) from the current machine. Personal identifiers are redacted.
 See the [recording sources](docs/assets/demo/README.md).
 
 ## Install

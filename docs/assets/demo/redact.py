@@ -120,6 +120,10 @@ class Redactor:
             values[machine] = "[machine]"
         self.values = sorted(values.items(), key=lambda pair: -len(pair[0]))
 
+    def identifiers(self) -> list[str]:
+        """The runtime values that a recording must never show."""
+        return [value for value, _ in self.values if value]
+
     def clean(self, text: str, *, color: bool = False) -> str:
         """Reject unsupported control sequences instead of leaking raw output."""
         if len(text) > 2_000_000:
