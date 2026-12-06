@@ -65,6 +65,23 @@ A trailing slash reserves a directory. environment.etc cannot name them.
 - Type: `list of string`
 - Default: `[ ]`
 
+### `arch.mirrors`
+
+Arch mirrors, in order of preference. With `arch.snapshot`, they serve package files
+as `CacheServer` and the archive of that date serves the databases.
+Without it, they become the `Server` list. Empty leaves the mirrorlist alone
+unless `arch.snapshot` is set.
+
+- Type: `list of https mirror URL with $repo and $arch`
+- Default: `[ ]`
+- Example:
+
+  ```nix
+  [
+    "https://mirror.example.org/archlinux/$repo/os/$arch"
+  ]
+  ```
+
 ### `arch.snapshot`
 
 Arch Linux Archive date whose repository packages `nacre upgrade system` installs,

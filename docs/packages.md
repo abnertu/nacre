@@ -74,6 +74,25 @@ arch.snapshot = "2026-12-01";
 - The archive has no AUR or LizardByte packages. Their packages follow their sources.
 - Null follows the configured mirrors.
 
+## Mirrors
+
+`arch.mirrors` lists Arch mirrors in order of preference:
+
+```nix
+arch.mirrors = [
+  "https://mirror.example.org/archlinux/$repo/os/$arch"
+];
+```
+
+- Each URL uses `https` and contains `$repo` and `$arch`.
+- With `arch.snapshot`, each mirror becomes a `CacheServer`. The archive of the date stays the only `Server`.
+- pacman downloads databases from the archive only. It downloads each package file from the first mirror that has it, else from the archive.
+- pacman checks each package file against the archive database and its signature, so a mirror cannot change the locked versions.
+- Without `arch.snapshot`, the mirrors become the `Server` list.
+- With neither option, Nacre leaves `/etc/pacman.d/mirrorlist` alone.
+- When the options go away, Nacre restores the original mirrorlist.
+- `arch.mirrors` is Arch-only.
+
 ## Limits
 
 - `nacre upgrade system` removes a withdrawn native package that Nacre installed. `nacre plan` lists the removal first.

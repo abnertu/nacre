@@ -5,6 +5,18 @@
 let
   inherit (lib) mkOption types optionals;
   baseline = lib.mkOverride 1100;
+  # A pacman mirror URL: https, one token, with the $repo and $arch variables.
+  mirrorUrl =
+    types.addCheck types.str (
+      url:
+      lib.hasPrefix "https://" url
+      && builtins.match "[^[:space:]]+" url != null
+      && lib.hasInfix "$repo" url
+      && lib.hasInfix "$arch" url
+    )
+    // {
+      description = "https mirror URL with $repo and $arch";
+    };
   resolved = builtins.attrValues config.resolvedPackages;
   # The Arch names of one manager among the installed native packages.
   installed =
@@ -104,6 +116,17 @@ in
         Arch Linux Archive date whose repository packages `nacre upgrade system` installs,
         downgrades included. `nacre upgrade system` moves it to yesterday first.
         Null follows the configured mirrors. AUR and LizardByte packages are never locked.
+      '';
+    };
+    mirrors = mkOption {
+      type = types.listOf mirrorUrl;
+      default = [ ];
+      example = [ "https://mirror.example.org/archlinux/$repo/os/$arch" ];
+      description = ''
+        Arch mirrors, in order of preference. With `arch.snapshot`, they serve package files
+        as `CacheServer` and the archive of that date serves the databases.
+        Without it, they become the `Server` list. Empty leaves the mirrorlist alone
+        unless `arch.snapshot` is set.
       '';
     };
     pacman = mkOption {
@@ -229,13 +252,18 @@ in
   # Applies only to Arch machines; other platforms realize the same options.
   config = lib.mkIf (config.deployment.platform == "arch") {
     environment.etc = {
-      # The archive of the locked date serves every official repository.
-      "pacman.d/mirrorlist" = lib.mkIf (config.arch.snapshot != null) {
+      # The archive of the locked date serves every database; mirrors only
+      # cache package files, which pacman checks against those databases.
+      "pacman.d/mirrorlist" = lib.mkIf (config.arch.snapshot != null || config.arch.mirrors != [ ]) {
         text =
           let
+            lines = kind: lib.concatMapStrings (url: "${kind} = ${url}\n") config.arch.mirrors;
             date = lib.replaceStrings [ "-" ] [ "/" ] config.arch.snapshot;
           in
-          "Server = https://archive.archlinux.org/repos/${date}/$repo/os/$arch\n";
+          if config.arch.snapshot == null then
+            lines "Server"
+          else
+            lines "CacheServer" + "Server = https://archive.archlinux.org/repos/${date}/$repo/os/$arch\n";
         adopt = baseline true;
       };
       # Derived from typed options at normal priority: change those options instead.

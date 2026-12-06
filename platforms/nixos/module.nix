@@ -37,6 +37,7 @@ let
     "systemd.user.enabledUnits" = config.systemd.user.enabledUnits != [ ];
     # flake.lock pins the NixOS packages.
     "arch.snapshot" = config.arch.snapshot != null;
+    "arch.mirrors" = config.arch.mirrors != [ ];
   };
   # A packaged unit must name a declared package. An Arch-only package uses
   # the unit that NixOS supplies, as a unit without a package does.
