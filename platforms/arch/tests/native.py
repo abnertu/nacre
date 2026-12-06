@@ -153,6 +153,9 @@ elif command == "pacman":
             shutil.rmtree(root / "usr/lib/modules")
         save()
 elif command == "yay":
+    if "--config" in args:
+        state["yay_config"] = Path(args[args.index("--config") + 1]).read_text()
+        save()
     if "--needed" in args:
         installed = args[args.index("--") + 1 :]
         state["missing"] = [p for p in state.get("missing", []) if p not in installed]

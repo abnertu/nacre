@@ -429,6 +429,21 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertEqual(len(self.transactions(download=True)), 2)
         self.assertEqual(self.transactions(download=False), [])
 
+    def test_locked_update_installs_aur_dependencies_from_the_archive(self):
+        self.state["missing"] = ["extra"]
+        self.save()
+        self.invoke("--update")
+        yay = next(call for call in self.commands() if call[0] == "yay")
+        self.assertNotIn("--config", yay)
+
+        self.config["snapshot"] = "2026-12-01"
+        self.write_config()
+        self.state["missing"] = ["extra"]
+        self.save()
+        self.invoke("--update")
+        self.assertNotIn("CacheServer", self.state["yay_config"])
+        self.assertIn("Server = https://archive.example", self.state["yay_config"])
+
     def test_failed_transaction_and_unlocked_update_are_not_retried(self):
         self.invoke("--update")
         self.assertEqual(self.transactions(download=True), [])

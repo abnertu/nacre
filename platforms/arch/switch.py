@@ -618,7 +618,10 @@ class Switch:
         aur = self.held_upgrade(c["aur"])
         # Nothing after "--": no AUR package left to install or upgrade.
         if aur[-1] != "--":
-            self.native("yay", "--sync", "--needed", "--noconfirm", *aur)
+            # yay installs repository dependencies outside the download pass;
+            # with a locked date, the archive alone serves them.
+            archive = ["--config", str(self.archive_config())] if locked else []
+            self.native("yay", *archive, "--sync", "--needed", "--noconfirm", *aur)
         self.require("core", "patchedwithdraw")
         for patched in self.unbuilt_patched():
             self.build_patched(patched)
@@ -644,18 +647,30 @@ class Switch:
         ):
             return
         self.say("A mirror failed; downloading the rest from the archive date")
-        config = self.native("pacman-conf", capture=True).stdout
-        archive = self.work / "archive-pacman.conf"
-        archive.write_text(
-            "".join(
-                line
-                for line in config.splitlines(keepends=True)
-                if not line.startswith("CacheServer")
-            )
-        )
         self.root_command(
-            "pacman", "--config", str(archive), "--downloadonly", *transaction
+            "pacman",
+            "--config",
+            str(self.archive_config()),
+            "--downloadonly",
+            *transaction,
         )
+
+    def archive_config(self) -> Path:
+        """The pacman configuration without the mirrors, so the archive serves each file.
+
+        It keeps the databases, cache and signature levels of the system configuration.
+        """
+        archive = self.work / "archive-pacman.conf"
+        if not archive.exists():
+            config = self.native("pacman-conf", capture=True).stdout
+            archive.write_text(
+                "".join(
+                    line
+                    for line in config.splitlines(keepends=True)
+                    if not line.startswith("CacheServer")
+                )
+            )
+        return archive
 
     def build_patched(self, patched: Patched) -> None:
         """Build a patched package as the login user, then install it over the repository one.

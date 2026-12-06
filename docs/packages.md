@@ -91,7 +91,8 @@ arch.mirrors = [
 - pacman checks each package file against the archive database and its signature, so a mirror cannot change the locked versions.
 - pacman fetches a signature only from the server of its package. A mirror that has the package without its signature stops the transaction.
 - So `nacre upgrade system` downloads the packages first. When that download fails, it downloads again from the archive alone, then installs. The ISO installation does the same.
-- A manual `pacman -S` and the repository dependencies of AUR packages get no retry. Run `nacre upgrade system`, or remove the failing mirror.
+- With `arch.snapshot`, the repository dependencies of AUR packages download from the archive, not from the mirrors.
+- A manual `pacman -S` gets no retry. Run `nacre upgrade system`, or remove the failing mirror.
 - Without `arch.snapshot`, the mirrors become the `Server` list.
 - With neither option, Nacre leaves `/etc/pacman.d/mirrorlist` alone.
 - When the options go away, Nacre restores the original mirrorlist.
