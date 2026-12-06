@@ -78,7 +78,8 @@ jobs:
         run: python3 scripts/tests/test_install_probes.py --repo "$GITHUB_WORKSPACE"
 
       # The VM checks build in test_vm_check. The evaluation still covers every flake output.
-      - name: Evaluate Flake Outputs and Build Checks Without VMs
+      # `flake check --no-build` writes nothing to the store, so it runs after the build has realised the import-from-derivation sources.
+      - name: Build Checks Without VMs and Evaluate Flake Outputs
         id: check
         shell: bash # adds pipefail, so tee cannot mask a failed check
         env:
@@ -86,8 +87,8 @@ jobs:
         run: |
           mapfile -t installables < <(jq -r '.[] | ".#checks.x86_64-linux." + .' <<<"$CHECKS")
           {
-            nix flake check --no-update-lock-file --no-build &&
-              nix build --no-update-lock-file --no-link --print-build-logs --keep-going "${installables[@]}"
+            nix build --no-update-lock-file --no-link --print-build-logs --keep-going "${installables[@]}" &&
+              nix flake check --no-update-lock-file --no-build
           } 2>&1 | tee "$RUNNER_TEMP/check.log"
 
       # Annotations are readable without downloading the job log.
