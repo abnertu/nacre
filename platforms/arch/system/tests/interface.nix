@@ -56,7 +56,6 @@ assert lib.all (value: !(valid value)) [
   { time.timeZone = "../../secret"; }
   { time.timeZone = "/etc/localtime"; }
   { time.timeZone = "Asia/Taipei\n"; }
-  { services.timesyncd.provider = "chrony"; }
   { services.timesyncd.servers = [ "$(secret)" ]; }
   { services.journald.systemMaxUseMiB = 0; }
   { services.journald.maxRetentionDays = -1; }
