@@ -648,6 +648,16 @@ class Core(BaseAdapter[CoreRequest]):
             self.purge_repository(cast(Repository, record))
             self.drop_state(key)
 
+    def nacre_created(self, entry: EtcEntry, current: FileState) -> bool:
+        """Whether an unrecorded file is Nacre's own, so withdrawal removes it.
+
+        A nix-config file is Nacre's by name. On a lost-receipt host, a file
+        identical to its declaration is Nacre's too.
+        """
+        return "nix-config" in Path(entry["path"]).name or (
+            self.lost_receipt and current[0] == self.desired_content(entry)
+        )
+
     def write_entry(self, entry: EtcEntry) -> None:
         key = file_key(entry["name"])
         record = self.records.get(key)
@@ -662,13 +672,7 @@ class Core(BaseAdapter[CoreRequest]):
         )
         if record is not None:
             original = record["original"]
-        elif (
-            current is None
-            or "nix-config" in Path(entry["path"]).name
-            # On a lost-receipt host, a file identical to its declaration is
-            # Nacre's own: withdrawal removes it instead of restoring it.
-            or (self.lost_receipt and current[0] == self.desired_content(entry))
-        ):
+        elif current is None or self.nacre_created(entry, current):
             original = None
         else:
             original = self.save_original(entry["path"], current)
@@ -795,11 +799,11 @@ class Core(BaseAdapter[CoreRequest]):
         if current is None:
             return Change("+", path)
         if record is None:
-            # The same rule as write_entry, which records these as Nacre's.
-            created = "nix-config" in Path(path).name or (
-                self.lost_receipt and current[0] == self.desired_content(entry)
+            note = (
+                "adopt as Nacre's"
+                if self.nacre_created(entry, current)
+                else "adopt, save original"
             )
-            note = "adopt as Nacre's" if created else "adopt, save original"
         elif self.matches(entry, files):
             return Change("=", path)
         elif not self.recorded(record, current):
