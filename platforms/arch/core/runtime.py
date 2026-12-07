@@ -986,15 +986,7 @@ class Core(BaseAdapter[CoreRequest]):
         self.converge_unit(name)
         # A socket restart that stopped after its stops still has units to start.
         if not running and self.saved_triggered(name) is None:
-            if unit["triggers"] is not None:
-                self.receipt["triggers"][name] = unit["triggers"]
-                self.save_receipt()
-            if unit["reloads"] is not None:
-                self.receipt["reloads"][name] = unit["reloads"]
-                self.save_receipt()
-            self.clear(restart_action(name))
-            self.clear(reload_action(name))
-            self.clear(upgrade_action(name))
+            self.settle(unit)
 
     def restart_units(self) -> None:
         """Restart or reload running units whose file, triggers or package changed.
@@ -1890,10 +1882,7 @@ class Core(BaseAdapter[CoreRequest]):
             return changes
         if self.pending(restart_action(name)):
             changes.append(Change("~", f"{self.restart_label(name)} (pending)"))
-        elif (
-            unit["triggers"] is not None
-            and self.receipt["triggers"].get(name) != unit["triggers"]
-        ):
+        elif self.changed("triggers", name, unit["triggers"]):
             changes.append(
                 Change("~", f"{self.restart_label(name)} (triggers changed)")
             )
@@ -1906,10 +1895,7 @@ class Core(BaseAdapter[CoreRequest]):
             )
         elif self.pending(reload_action(name)):
             changes.append(Change("~", f"reload {name} (pending)"))
-        elif (
-            unit["reloads"] is not None
-            and self.receipt["reloads"].get(name) != unit["reloads"]
-        ):
+        elif self.changed("reloads", name, unit["reloads"]):
             changes.append(Change("~", f"reload {name} (reload triggers changed)"))
         return changes
 
