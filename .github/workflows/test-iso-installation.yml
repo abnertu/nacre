@@ -40,6 +40,12 @@ on:
 permissions:
   contents: read
 
+# Pull requests replace their previous run; every run on main and every
+# called run keeps its own group, so none is lost.
+concurrency:
+  group: iso-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test_iso:
     name: Boot ${{ matrix.case }} Disposable Arch Workstation

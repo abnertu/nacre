@@ -23,6 +23,18 @@ check-fast:
       .#checks.x86_64-linux.system-settings-interface \
       .#checks.x86_64-linux.docs-reference
 
+# Evaluate the machine policy that the installer writes for each probe.
+check-install:
+    python3 {{ quote(justfile_directory() + "/scripts/tests/test_install_probes.py") }} --repo {{ quote(justfile_directory()) }}
+
+# Lint and load the Hyprland configuration; needs Hyprland and the Lua tools.
+check-hyprland:
+    just --justfile {{ quote(justfile_directory() + "/modules/hyprland/justfile") }} check
+
+# Build the patched Noctalia package with makepkg in an Arch container.
+check-noctalia ccache=(env("XDG_CACHE_HOME", env("HOME") + "/.cache") + "/nacre/ccache"):
+    python3 {{ quote(justfile_directory() + "/scripts/build_patched_noctalia.py") }} --repo {{ quote(justfile_directory()) }} --ccache {{ quote(ccache) }}
+
 # Regenerate the references under docs/reference.
 docs:
     #!/usr/bin/env bash

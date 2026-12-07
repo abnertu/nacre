@@ -1,48 +1,67 @@
 name: Test Deployment Lifecycle
 
 # Deploys the container-test configuration into a disposable systemd Arch
-# container on the hosted runner. It is slow, so it runs only when deployment
-# sources change on main, weekly, or on request.
+# container on the hosted runner, for each change to what that deployment reads.
 on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * 1"
   push:
     branches: [main]
-    paths:
+    paths: &paths
       - flake.lock
       - flake.nix
+      - Justfile
       - lib/**
       - modules/**
       - platforms/**
+      - profiles/**
+      - roles/**
       - scripts/**
       - templates/**
       - checks/container/**
+      - checks/fixtures/**
+      - checks/parity/**
       - .github/workflows/test-deployment-lifecycle.yml
-  schedule:
-    - cron: "17 3 * * 1"
-  workflow_dispatch:
+  pull_request:
+    paths: *paths
 
 permissions:
   contents: read
 
+# Pull requests replace their previous run; every run on main and every
+# called run keeps its own group, so none is lost.
 concurrency:
-  group: container-test-${{ github.ref }}
-  cancel-in-progress: true
+  group: container-test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test_deployment_lifecycle:
     name: Test Bootstrap, Convergence, Uninstall and Installation
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      # Deletes the replaced package cache entry on main.
+      actions: write
+    env:
+      SAVE_CACHE: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
     steps:
       - name: Check Out Source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # The full desktop package set needs more space than the image leaves.
-      - name: Free Disk Space
+      # The temporary disk holds the store and the container: freeing the root disk took minutes.
+      - name: Put the Nix Store and Podman Storage on the Temporary Disk
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache
-          df -h /
+          sudo mkdir -p /mnt/nix /nix
+          sudo mount --bind /mnt/nix /nix
+          sudo install -d -o "$USER" /mnt/containers
+          mkdir -p ~/.config/containers
+          printf '[storage]\ndriver = "overlay"\ngraphroot = "/mnt/containers/storage"\n' >~/.config/containers/storage.conf
+          df -h / /mnt
 
       - name: Install Nix
         uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
@@ -73,8 +92,21 @@ jobs:
       - name: Exercise Deployment Lifecycle in Disposable Arch
         run: nix run --no-update-lock-file .#just -- container-test
 
+      # Keeps one version of each package, so the archive does not grow.
+      - name: Prune Package Caches
+        if: env.SAVE_CACHE == 'true'
+        run: |
+          podman run --rm -v nacre-container-pacman:/pacman -v nacre-container-yay:/yay \
+            docker.io/archlinux/archlinux:latest bash -euc '
+              pacman -Sy --noconfirm --needed pacman-contrib >/dev/null
+              paccache -rk1 -c /pacman
+              for directory in /yay/*/; do
+                [[ -d $directory ]] && paccache -rk1 -c "$directory"
+              done
+              du -sh /pacman /yay'
+
       - name: Export Package Caches
-        if: always()
+        if: env.SAVE_CACHE == 'true'
         run: |
           mkdir -p "$RUNNER_TEMP/volumes"
           for volume in nacre-container-pacman nacre-container-yay; do
@@ -82,8 +114,19 @@ jobs:
           done
 
       - name: Save Package Caches
-        if: always()
+        if: env.SAVE_CACHE == 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/volumes
           key: container-packages-${{ github.run_id }}
+
+      - name: Delete Replaced Package Caches
+        if: env.SAVE_CACHE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: container-packages-${{ github.run_id }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key container-packages- --json key --jq '.[].key' |
+            while read -r key; do
+              [[ $key == "$KEEP" ]] || gh cache delete --repo "$GITHUB_REPOSITORY" "$key"
+            done

@@ -66,11 +66,14 @@ jobs:
           git switch -C "$branch"
           git commit -m "chore(flake): update inputs" -m "$(sed -n '/Updated input/,$p' update.log)" flake.lock
           git push --force origin "$branch"
-          body="Weekly \`nix flake update\`. The Validate and Test Deployment Lifecycle workflows run on this branch; review the input changes and their results, then merge to adopt them."
+          body="Weekly \`nix flake update\`. Validate, Test Deployment Lifecycle, Test ISO Installation and Build Patched Noctalia run on this branch; review the input changes and their results, then merge to adopt them."
           if gh pr view "$branch" --json state --jq .state 2>/dev/null | grep -q OPEN; then
             gh pr edit "$branch" --body "$body"
           else
             gh pr create --head "$branch" --title "chore(flake): update inputs" --body "$body"
           fi
-          gh workflow run validate-deployment.yml --ref "$branch"
+          # Every workflow whose paths include flake.lock.
+          gh workflow run validate.yml --ref "$branch"
           gh workflow run test-deployment-lifecycle.yml --ref "$branch"
+          gh workflow run test-iso-installation.yml --ref "$branch"
+          gh workflow run build-patched-noctalia.yml --ref "$branch"

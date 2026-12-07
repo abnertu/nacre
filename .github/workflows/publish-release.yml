@@ -1,20 +1,41 @@
 name: Publish Release
 
+# A tag publishes only after every workflow passes on its commit. A manual
+# dispatch runs the same gates as a dry run and publishes nothing.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  validate:
+    name: Validate Before Publication
+    uses: ./.github/workflows/validate.yml
+  verify_lifecycle:
+    name: Verify Deployment Lifecycle Before Publication
+    uses: ./.github/workflows/test-deployment-lifecycle.yml
+    permissions:
+      contents: read
+      actions: write
   verify_iso:
     name: Verify Installation Before Publication
     uses: ./.github/workflows/test-iso-installation.yml
+  verify_patched_noctalia:
+    name: Verify Patched Noctalia Before Publication
+    uses: ./.github/workflows/build-patched-noctalia.yml
+    permissions:
+      contents: read
+      actions: write
   publish_release:
     name: Verify Version and Publish GitHub Release
-    needs: verify_iso
+    needs: [validate, verify_lifecycle, verify_iso, verify_patched_noctalia]
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 15
     steps:
       - name: Check Out Release History

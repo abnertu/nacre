@@ -146,10 +146,89 @@
           { arch.extensions.fixture.purge = true; }
         ];
       };
+      # The checks, by the job that runs them: CI reads these groups.
+      vmChecks = {
+        runner-native = import ./modules/gitlab-runner/tests/native-vm.nix { inherit inputs; };
+        sunshine-profiles = import ./modules/sunshine/tests {
+          inherit pkgs;
+          inherit (inputs) home-manager;
+        };
+        nixos-lifecycle = import ./platforms/nixos/tests/lifecycle.nix { inherit inputs pkgs; };
+        nixos-desktop = import ./platforms/nixos/tests/desktop.nix { inherit inputs pkgs; };
+      };
+      packageChecks = {
+        # Its build runs the FreeRDP, answer-file and podman-compose tests.
+        winboat-package = (import ./modules/winboat/overlay.nix { inherit inputs; } pkgs pkgs).winboat;
+      };
+      otherChecks = {
+        configuration = import ./checks/configuration.nix { inherit lib pkgs inputs; };
+        runner-public-files = import ./modules/gitlab-runner/tests/public-files.nix { inherit lib pkgs; };
+        runner-integration = runnerFixture.check;
+        capabilities = import ./checks/capabilities.nix { inherit lib pkgs inputs; };
+        firewall-ruleset = import ./checks/firewall.nix { inherit lib pkgs inputs; };
+        gvfs-module-parts = import ./checks/gvfs-module-parts.nix { inherit lib pkgs inputs; };
+        source-format = import ./checks/format.nix { inherit lib pkgs; };
+        # A committed reference that differs from its generator is stale.
+        docs-reference = pkgs.runCommand "docs-reference" { } ''
+          if ! diff -ru ${./docs/reference} ${docs}/reference; then
+            echo "docs/reference is stale; run just docs" >&2
+            exit 1
+          fi
+          touch "$out"
+        '';
+        source-lint = import ./checks/lint.nix { inherit lib pkgs; };
+        option-descriptions = import ./checks/option-descriptions.nix {
+          inherit lib pkgs;
+          nacreOptions = configuration.options;
+          homeOptions = home.options;
+        };
+        python-types = import ./checks/python-types.nix {
+          inherit lib pkgs;
+          inherit nixAdapter;
+        };
+        arch-home = home.activationPackage;
+        nixos-policy = import ./checks/nixos.nix { inherit lib pkgs inputs; };
+        nixos-system = nixosMachine.nixosConfigurations.nixfixture.config.system.build.toplevel;
+        nixos-deployment = nixosMachine.packages.${system}.deployment;
+      }
+      // (import ./checks {
+        inherit lib pkgs;
+        inherit (machine.lib) deploymentName;
+        archDeployment = machinePackages.deployment;
+        packageManifest = pkgs.writeText "package-manifest.json" (
+          builtins.toJSON machine.lib.packageManifest
+        );
+        homeGeneration = home.activationPackage;
+      })
+      // (import ./platforms/arch/checks.nix {
+        inherit pkgs adapterPython inputs;
+        inherit (machinePackages)
+          arch-switch
+          llama-prepare
+          hotspot-prepare
+          ;
+        extensionPurgeSwitch = extensionPurge.packages.${system}.arch-switch;
+        runnerManifest = runnerFixture.enabled.packages.${system}.arch-switch.manifests.gitlab-runner;
+      })
+      // (import ./lib/home/checks.nix {
+        inherit
+          pkgs
+          inputs
+          adapterPython
+          home
+          ;
+      });
+      checks = vmChecks // packageChecks // otherChecks;
     in
     lib.recursiveUpdate machine {
       lib = {
         inherit mkFlake;
+        # CI builds each group in its own job.
+        checkGroups = builtins.mapAttrs (_: builtins.attrNames) {
+          vm = vmChecks;
+          package = packageChecks;
+          other = otherChecks;
+        };
         container = rec {
           inherit (containerConfiguration.deployment) username;
           hostname = containerConfiguration.networking.hostname.name;
@@ -193,74 +272,7 @@
         ];
       };
 
-      checks.${system} = {
-        configuration = import ./checks/configuration.nix { inherit lib pkgs inputs; };
-        runner-public-files = import ./modules/gitlab-runner/tests/public-files.nix { inherit lib pkgs; };
-        runner-integration = runnerFixture.check;
-        runner-native = import ./modules/gitlab-runner/tests/native-vm.nix { inherit inputs; };
-        sunshine-profiles = import ./modules/sunshine/tests {
-          inherit pkgs;
-          inherit (inputs) home-manager;
-        };
-        capabilities = import ./checks/capabilities.nix { inherit lib pkgs inputs; };
-        firewall-ruleset = import ./checks/firewall.nix { inherit lib pkgs inputs; };
-        gvfs-module-parts = import ./checks/gvfs-module-parts.nix { inherit lib pkgs inputs; };
-        source-format = import ./checks/format.nix { inherit lib pkgs; };
-        # A committed reference that differs from its generator is stale.
-        docs-reference = pkgs.runCommand "docs-reference" { } ''
-          if ! diff -ru ${./docs/reference} ${docs}/reference; then
-            echo "docs/reference is stale; run just docs" >&2
-            exit 1
-          fi
-          touch "$out"
-        '';
-        source-lint = import ./checks/lint.nix { inherit lib pkgs; };
-        option-descriptions = import ./checks/option-descriptions.nix {
-          inherit lib pkgs;
-          nacreOptions = configuration.options;
-          homeOptions = home.options;
-        };
-        python-types = import ./checks/python-types.nix {
-          inherit lib pkgs;
-          inherit nixAdapter;
-        };
-        arch-home = home.activationPackage;
-        nixos-policy = import ./checks/nixos.nix { inherit lib pkgs inputs; };
-        nixos-system = nixosMachine.nixosConfigurations.nixfixture.config.system.build.toplevel;
-        nixos-deployment = nixosMachine.packages.${system}.deployment;
-        nixos-lifecycle = import ./platforms/nixos/tests/lifecycle.nix { inherit inputs pkgs; };
-        nixos-desktop = import ./platforms/nixos/tests/desktop.nix { inherit inputs pkgs; };
-        # Its build runs the FreeRDP, answer-file and podman-compose tests.
-        winboat-package = (import ./modules/winboat/overlay.nix { inherit inputs; } pkgs pkgs).winboat;
-      }
-      // (import ./checks {
-        inherit lib pkgs;
-        inherit (machinePackages) arch-switch;
-        inherit (machine.lib) deploymentName;
-        archDeployment = machinePackages.deployment;
-        packageManifest = pkgs.writeText "package-manifest.json" (
-          builtins.toJSON machine.lib.packageManifest
-        );
-        homeGeneration = home.activationPackage;
-      })
-      // (import ./platforms/arch/checks.nix {
-        inherit pkgs adapterPython inputs;
-        inherit (machinePackages)
-          arch-switch
-          llama-prepare
-          hotspot-prepare
-          ;
-        extensionPurgeSwitch = extensionPurge.packages.${system}.arch-switch;
-        runnerManifest = runnerFixture.enabled.packages.${system}.arch-switch.manifests.gitlab-runner;
-      })
-      // (import ./lib/home/checks.nix {
-        inherit
-          pkgs
-          inputs
-          adapterPython
-          home
-          ;
-      });
+      checks.${system} = checks;
 
       formatter.${system} = pkgs.nixfmt;
     };
