@@ -19,7 +19,6 @@ class Console(TypedDict):
 
 
 class TimeSync(TypedDict):
-    provider: str
     servers: list[str]
 
 

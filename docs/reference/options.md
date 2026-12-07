@@ -428,13 +428,6 @@ Interface that the forwarded traffic goes out on. Null allows each one.
 - Type: `null or string matching the pattern [a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}|[a-zA-Z0-9][a-zA-Z0-9_.-]{0,13}\*`
 - Default: `null`
 
-### `networking.firewall.incoming`
-
-Fixed default policy for incoming traffic.
-
-- Type: `value "deny" (singular enum)`
-- Default: `"deny"`
-
 ### `networking.firewall.interfaceRules`
 
 Incoming ports to allow on one interface.
@@ -502,20 +495,6 @@ The prefixes are `[nacre in] ` and `[nacre fwd] `.
 
 - Type: `one of "off", "refused"`
 - Default: `"refused"`
-
-### `networking.firewall.outgoing`
-
-Fixed default policy for outgoing traffic.
-
-- Type: `value "allow" (singular enum)`
-- Default: `"allow"`
-
-### `networking.firewall.routed`
-
-Fixed default policy for forwarded traffic.
-
-- Type: `value "deny" (singular enum)`
-- Default: `"deny"`
 
 ### `networking.firewall.rules`
 
@@ -1831,13 +1810,6 @@ Whether to enable management of the systemd-timesyncd time synchronization.
 - Type: `boolean`
 - Default: `true`
 - Example: `true`
-
-### `services.timesyncd.provider`
-
-Time synchronization service. The only supported one is systemd-timesyncd.
-
-- Type: `value "systemd-timesyncd" (singular enum)`
-- Default: `"systemd-timesyncd"`
 
 ### `services.timesyncd.servers`
 

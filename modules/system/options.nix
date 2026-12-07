@@ -120,11 +120,6 @@ in
 
   services = {
     timesyncd = section "systemd-timesyncd time synchronization" true {
-      provider = mkOption {
-        type = enum [ "systemd-timesyncd" ];
-        default = "systemd-timesyncd";
-        description = "Time synchronization service. The only supported one is systemd-timesyncd.";
-      };
       servers = mkOption {
         type = types.listOf (types.strMatching "[A-Za-z0-9][A-Za-z0-9.:-]*");
         default = [ ];
