@@ -65,10 +65,6 @@ class FileCapability(TypedDict):
     package: str
 
 
-class Purge(TypedDict):
-    blocks: list[Block]
-
-
 class Extension(TypedDict):
     """A feature or machine adapter, as its last deployment ran it."""
 
@@ -106,7 +102,6 @@ class CoreManifest(TypedDict):
     sysctl: dict[str, str]
     sysctlModules: dict[str, str]
     fileCapabilities: list[FileCapability]
-    purge: Purge
     extensions: list[Extension]
     systemUsers: list[SystemUser]
     systemGroups: list[str]

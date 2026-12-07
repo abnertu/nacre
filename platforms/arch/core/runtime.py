@@ -1985,7 +1985,8 @@ class Core(BaseAdapter[CoreRequest]):
             self.withdraw(record)
         self.withdraw_groups(purge=True)
         self.withdraw_runtime(purge=True)
-        for block in self.desired["purge"]["blocks"]:
+        # Uninstall removes the initramfs block too, then rebuilds the images.
+        for block in self.desired["blocks"]:
             self.purge_block(block)
         self.regenerate_grub()
         if self.pending("units"):

@@ -123,9 +123,6 @@ MANIFEST = {
             "package": "sunshine",
         }
     ],
-    "purge": {
-        "blocks": [INITRAMFS_BLOCK, NIX_BLOCK],
-    },
     "extensions": [],
     "systemUsers": [],
     "systemGroups": [],

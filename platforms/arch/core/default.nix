@@ -101,10 +101,6 @@ let
     inherit (config.security) fileCapabilities;
     inherit extensions;
     inherit (arch) systemUsers systemGroups;
-    purge = {
-      # Uninstall removes the initramfs block too, then rebuilds the images.
-      blocks = lib.optional initramfs.enable initramfsBlock ++ [ nixBlock ];
-    };
   };
 in
 {
