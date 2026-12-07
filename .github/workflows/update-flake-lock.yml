@@ -2,8 +2,8 @@ name: Update Flake Lock
 
 # Proposes a reviewed lock update; merging the pull request is the intentional
 # adoption step. Pull requests opened with GITHUB_TOKEN start no workflows, but
-# workflow_dispatch does, so this job dispatches the checks and the container
-# deployment on the pull request branch, where their results show on it.
+# workflow_dispatch does, so this job dispatches each workflow that reads
+# flake.lock on the pull request branch, where their results show on it.
 on:
   schedule:
     - cron: "41 2 * * 1"

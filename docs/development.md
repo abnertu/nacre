@@ -22,20 +22,20 @@ Run `just docs` after a change to an option declaration, `nacre --help`, the pac
 
 The test disables hardware and kernel features that the container cannot use.
 
-Each step prints its duration. Pacman and yay caches persist in the `nacre-container-pacman` and `nacre-container-yay` volumes. `--keep` keeps the test container.
+Each step prints its duration. Pacman and yay caches persist in the `nacre-container-pacman` and `nacre-container-yay` volumes, pruned to one version of each package. `--keep` keeps the test container.
 
 `just check-noctalia` builds, tests and installs the patched Noctalia package with makepkg in an Arch container. It keeps a ccache in `~/.cache/nacre/ccache` unless you give another directory.
 
 ## Workflows
 
-| Workflow | Runs | Covers |
+| Workflow | Runs on | Covers |
 | --- | --- | --- |
-| Validate | each push and pull request | flake checks, NixOS VM checks, installer policy, Hyprland |
-| Test Deployment Lifecycle | deployment changes, weekly | `just container-test` |
-| Test ISO Installation | installer changes | fresh and restore ISO installations |
-| Build Patched Noctalia | Noctalia and lock changes, weekly | `just check-noctalia` |
-| Publish Release | a `v*` tag, or a dry run on request | all four workflows above, then the release |
-| Update Flake Lock | weekly | a lock update pull request, with each workflow above |
+| Validate | pushes to `main`, pull requests, request | flake checks, NixOS VM checks, installer policy, Hyprland |
+| Test Deployment Lifecycle | deployment changes in pushes to `main` and pull requests, weekly, request | `just container-test` |
+| Test ISO Installation | installer changes in pushes to `main` and pull requests, request | fresh and restore ISO installations |
+| Build Patched Noctalia | Noctalia and lock changes in pushes to `main` and pull requests, weekly, request | `just check-noctalia` |
+| Publish Release | a `v*` tag; a request runs the gates only | all four workflows above, then the release |
+| Update Flake Lock | weekly, request | a lock update pull request, with each workflow above |
 
 ## Native Runner test
 

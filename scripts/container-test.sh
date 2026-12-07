@@ -489,5 +489,14 @@ podman exec "$name" nix-store --verify --check-contents >"$work/verify.log" 2>&1
     fail 'store verification failed'
   }
 
+# The test container mounts both cache volumes; one version per package keeps them small.
+step 'Prune the package caches'
+podman exec "$name" bash -euo pipefail -c '
+  pacman -S --noconfirm --needed pacman-contrib >/dev/null
+  paccache -rk1 -c /var/cache/pacman/pkg
+  for directory in /var/cache/nacre-yay/*/; do
+    if [[ -d $directory ]]; then paccache -rk1 -c "$directory"; fi
+  done'
+
 step_done
 printf '\ncontainer-test: passed\n'

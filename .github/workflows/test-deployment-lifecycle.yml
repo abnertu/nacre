@@ -46,7 +46,7 @@ jobs:
       # Deletes the replaced package cache entry on main.
       actions: write
     env:
-      SAVE_CACHE: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+      SAVE_CACHE: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
     steps:
       - name: Check Out Source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,19 +92,6 @@ jobs:
       - name: Exercise Deployment Lifecycle in Disposable Arch
         run: nix run --no-update-lock-file .#just -- container-test
 
-      # Keeps one version of each package, so the archive does not grow.
-      - name: Prune Package Caches
-        if: env.SAVE_CACHE == 'true'
-        run: |
-          podman run --rm -v nacre-container-pacman:/pacman -v nacre-container-yay:/yay \
-            docker.io/archlinux/archlinux:latest bash -euc '
-              pacman -Sy --noconfirm --needed pacman-contrib >/dev/null
-              paccache -rk1 -c /pacman
-              for directory in /yay/*/; do
-                [[ -d $directory ]] && paccache -rk1 -c "$directory"
-              done
-              du -sh /pacman /yay'
-
       - name: Export Package Caches
         if: env.SAVE_CACHE == 'true'
         run: |
@@ -125,6 +112,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           KEEP: container-packages-${{ github.run_id }}
+        shell: bash # adds pipefail, so a failed listing fails the step
         run: |
           gh cache list --repo "$GITHUB_REPOSITORY" --key container-packages- --json key --jq '.[].key' |
             while read -r key; do
