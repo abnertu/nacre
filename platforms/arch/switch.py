@@ -18,7 +18,7 @@ import sys
 import tempfile
 from collections.abc import Callable, Generator
 from pathlib import Path
-from typing import NoReturn, NotRequired, TypedDict
+from typing import NoReturn, TypedDict
 
 from nix_adapter import Progress
 from nix_adapter.plan import STYLES
@@ -57,7 +57,7 @@ class Extension(TypedDict):
     label: str
     requires: list[str]
     notReady: str
-    purge: NotRequired[bool]
+    purge: bool
 
 
 class Patched(TypedDict):
@@ -526,7 +526,7 @@ class Switch:
             self.require("system", "purgecheck")
             # Retirement is explicit: readiness cannot skip an opted-in hook.
             for extension in self.config["extensions"]:
-                if extension.get("purge", False):
+                if extension["purge"]:
                     self.require(extension["name"], "purge")
             # Removed extensions retire with their recorded adapters, before built-ins.
             self.require("core", "retire")

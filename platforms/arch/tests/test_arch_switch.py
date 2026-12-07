@@ -90,6 +90,7 @@ class ArchSwitchTests(unittest.TestCase):
                     "label": "fixture-service",
                     "requires": ["ai"],
                     "notReady": "fixture service is not prepared",
+                    "purge": False,
                 }
             ],
             "userServices": ["openrazer-daemon.service"],
