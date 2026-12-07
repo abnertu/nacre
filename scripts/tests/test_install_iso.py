@@ -2,6 +2,7 @@
 """Drive the ISO launcher against disposable disk images and synthetic devices."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -183,6 +184,73 @@ else:
         )
         (self.root / "sys/firmware/efi/efivars").rmdir()
         self.refused("UEFI", "--plan")
+
+
+class RestoreCheckTests(unittest.TestCase):
+    """nacre-continue moves only the date of a restored checkout."""
+
+    def check(self, committed: bytes, expected: bytes) -> None:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from iso_bootstrap import Request, check_machine
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            machine = root / "machine"
+            machine.mkdir()
+            fake = root / "bin"
+            fake.mkdir()
+            nix = fake / "nix"
+            nix.write_text(
+                "#!/bin/sh\n"
+                'if [ "$1" = eval ]; then '
+                'echo \'{"user":"fixture","home":"/home/fixture"}\'; fi\n'
+            )
+            nix.chmod(0o755)
+            (machine / "configuration.nix").write_bytes(committed)
+            (machine / "flake.lock").write_text("{}\n")
+            git = [
+                "git",
+                "-C",
+                str(machine),
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+            ]
+            subprocess.run([*git, "init", "--quiet"], check=True)
+            subprocess.run([*git, "add", "."], check=True)
+            subprocess.run([*git, "commit", "--quiet", "-m", "machine"], check=True)
+            revision = subprocess.run(
+                [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+            ).stdout.strip()
+            request = Request(
+                user="fixture",
+                hostname="restored",
+                timezone="UTC",
+                locale="en_US.UTF-8",
+                repo="https://example.invalid/machine.git",
+                revision=revision,
+                snapshot="2026-12-06",
+            )
+            path = os.environ["PATH"]
+            os.environ["PATH"] = f"{fake}:{path}"
+            try:
+                check_machine(machine, request, Path("/home/fixture"))
+            finally:
+                os.environ["PATH"] = path
+            self.assertEqual((machine / "configuration.nix").read_bytes(), expected)
+
+    def test_moves_a_date_with_a_trailing_comment(self):
+        self.check(
+            b'{\n  arch.snapshot = "2026-01-01"; # pinned\n}\n',
+            b'{\n  arch.snapshot = "2026-12-06"; # pinned\n}\n',
+        )
+
+    def test_keeps_crlf_line_endings(self):
+        self.check(
+            b'{\r\n  arch.snapshot = "2026-01-01";\r\n}\r\n',
+            b'{\r\n  arch.snapshot = "2026-12-06";\r\n}\r\n',
+        )
 
 
 if __name__ == "__main__":

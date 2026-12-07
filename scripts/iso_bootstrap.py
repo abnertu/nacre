@@ -76,7 +76,7 @@ class Request:
     locale: str
     repo: str
     revision: str
-    # The Arch Linux Archive date of a fresh installation's packages.
+    # The Arch Linux Archive date of the base packages; provision sets it.
     snapshot: str = ""
 
     def verify(self, root: Path) -> None:
@@ -247,14 +247,11 @@ def pacman_config(
     archive: str = ARCHIVE,
     mirrors: bool = True,
 ) -> Generator[list[str]]:
-    """pacstrap options that install from the archive date, or none for live mirrors.
+    """pacstrap options that install from the archive date.
 
     The live mirrors serve package files as cache servers; only the archive
     date serves databases, so the versions stay those of that date.
     """
-    if not snapshot:
-        yield []
-        return
     from mirrors import live_mirrors
 
     server = archive_mirrorlist(
@@ -344,8 +341,6 @@ def provision(disk: str, sequence: int, request: Request, archive: Path) -> None
             with pacman_config(request.snapshot) as options:
                 run("pacstrap", *options, "-K", root, *packages)
         except subprocess.CalledProcessError:
-            if not request.snapshot:
-                raise
             # A mirror can serve a package without its signature, which pacman
             # fetches only from that mirror. The archive date serves the rest.
             print("A mirror failed; installing the rest from the archive date")
@@ -404,14 +399,13 @@ def write_handoff(root: Path, request: Request, archive: Path) -> None:
     state = root / STATE.relative_to("/")
     state.mkdir(parents=True)
     (state / "request.json").write_text(json.dumps(asdict(request)) + "\n")
-    if request.snapshot:
-        # pacstrap copied the live mirrorlist. Keep it for the first plan, and
-        # install the prerequisites from the archive date until then.
-        mirrorlist = root / MIRRORLIST.relative_to("/")
-        shutil.copyfile(mirrorlist, state / SAVED_MIRRORLIST.name)
-        mirrorlist.write_text(
-            archive_mirrorlist(request.snapshot, live_mirrors(mirrorlist))
-        )
+    # pacstrap copied the live mirrorlist. Keep it for the first plan, and
+    # install the prerequisites from the archive date until then.
+    mirrorlist = root / MIRRORLIST.relative_to("/")
+    shutil.copyfile(mirrorlist, state / SAVED_MIRRORLIST.name)
+    mirrorlist.write_text(
+        archive_mirrorlist(request.snapshot, live_mirrors(mirrorlist))
+    )
     shutil.copyfile(archive, state / "launcher.pyz")
     with zipfile.ZipFile(archive) as bundle:
         (state / "install.sh").write_bytes(bundle.read("installed.sh"))
@@ -443,7 +437,10 @@ def clone_machine(request: Request, machine: Path, home: Path) -> None:
         clone.rename(machine)
 
 
-SNAPSHOT_LINE = re.compile(r'(\s*arch\.snapshot\s*=\s*")(\d{4}-\d{2}-\d{2})(";\s*)')
+# A trailing comment stays, as the CLI's date update keeps it.
+SNAPSHOT_LINE = re.compile(
+    r'([ \t]*arch\.snapshot[ \t]*=[ \t]*")(\d{4}-\d{2}-\d{2})(";[ \t]*(?:#[^\r\n]*)?\r?\n?)'
+)
 
 
 def restored_configuration(machine: Path, request: Request) -> tuple[str, str] | None:
@@ -452,24 +449,25 @@ def restored_configuration(machine: Path, request: Request) -> tuple[str, str] |
     The expected file moves a single literal, older `arch.snapshot` to the
     date that the base came from. Any other revision keeps its declaration.
     """
+    # Bytes keep the committed line endings, so only the date can differ.
     shown = subprocess.run(
         ["git", "-C", machine, "show", f"{request.revision}:configuration.nix"],
         capture_output=True,
-        text=True,
         check=False,
     )
     if shown.returncode:
         return None
-    lines = shown.stdout.splitlines(keepends=True)
+    committed = shown.stdout.decode()
+    lines = committed.splitlines(keepends=True)
     found = [index for index, line in enumerate(lines) if SNAPSHOT_LINE.fullmatch(line)]
-    if len(found) != 1 or not request.snapshot:
+    if len(found) != 1:
         return None
     match = SNAPSHOT_LINE.fullmatch(lines[found[0]])
     assert match
     if match[2] >= request.snapshot:
         return None
     lines[found[0]] = f"{match[1]}{request.snapshot}{match[3]}"
-    return shown.stdout, "".join(lines)
+    return committed, "".join(lines)
 
 
 def check_machine(machine: Path, request: Request, home: Path) -> None:
@@ -483,8 +481,8 @@ def check_machine(machine: Path, request: Request, home: Path) -> None:
         restored = restored_configuration(machine, request)
         if restored and not config.is_symlink() and config.is_file():
             committed, expected = restored
-            if config.read_text() == committed:
-                config.write_text(expected)
+            if config.read_bytes().decode() == committed:
+                config.write_bytes(expected.encode())
         changed = read(
             "git", "-C", machine, "diff", "--name-only", "HEAD", "--"
         ).splitlines()
@@ -492,7 +490,7 @@ def check_machine(machine: Path, request: Request, home: Path) -> None:
             restored
             and changed == ["configuration.nix"]
             and not config.is_symlink()
-            and config.read_text() == restored[1]
+            and config.read_bytes().decode() == restored[1]
         ):
             raise BootstrapError(
                 "restore the committed machine files before continuing"
@@ -594,16 +592,13 @@ def new_machine(machine: Path, request: Request, launcher: list[str], ref: str) 
             "--locale",
             request.locale,
         )
-        if request.snapshot:
-            config = target / "configuration.nix"
-            seeded, count = SNAPSHOT.subn(
-                rf"\g<1>{request.snapshot}\g<3>", config.read_text()
-            )
-            if count != 1:
-                raise BootstrapError(
-                    "the new configuration has no single arch.snapshot"
-                )
-            config.write_text(seeded)
+        config = target / "configuration.nix"
+        seeded, count = SNAPSHOT.subn(
+            rf"\g<1>{request.snapshot}\g<3>", config.read_text()
+        )
+        if count != 1:
+            raise BootstrapError("the new configuration has no single arch.snapshot")
+        config.write_text(seeded)
         run("nix", "flake", "lock", target)
         run("git", "-C", target, "add", "--", "flake.lock", "configuration.nix")
         target.rename(machine)

@@ -50,6 +50,7 @@
       {
         nativeBuildInputs = [
           pkgs.bash
+          pkgs.git
           pkgs.python3
         ];
       }

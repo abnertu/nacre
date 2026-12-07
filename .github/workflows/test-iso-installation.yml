@@ -42,13 +42,17 @@ permissions:
 
 jobs:
   test_iso:
-    name: Boot ${{ matrix.mode }} Disposable Arch Workstation
+    name: Boot ${{ matrix.case }} Disposable Arch Workstation
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        mode: [fresh, restore]
+        include:
+          - case: Fresh
+            mode: fresh
+          - case: Restore
+            mode: restore
     outputs:
       install_sha256: ${{ steps.release_asset.outputs.sha256 }}
     steps:

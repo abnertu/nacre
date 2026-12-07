@@ -495,7 +495,7 @@ def resume(guest, revision, lock_hash):
             raise RuntimeError(f"Expected the commit hint\n{log_tail(transcript)}")
         guest.shell(
             'test "$(git -C ~/.config/nacre diff --name-only HEAD)" = configuration.nix && '
-            "git -C ~/.config/nacre diff --unified=0 HEAD | grep -E '^[-+] ' > /tmp/fixture-diff && "
+            "git -C ~/.config/nacre diff --unified=0 HEAD | grep -Ev '^(---|\\+\\+\\+) ' | grep -E '^[-+]' > /tmp/fixture-diff && "
             "test $(wc -l < /tmp/fixture-diff) = 2 && "
             "! grep -Ev '^[-+] +arch\\.snapshot = \"[0-9-]+\";$' /tmp/fixture-diff && "
             "date=$(sed -n 's/^+ *arch\\.snapshot = \"\\([0-9-]*\\)\";$/\\1/p' /tmp/fixture-diff | tr - /) && "
