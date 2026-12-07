@@ -36,9 +36,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
-current_step='' last_log=''
+current_step='' last_log='' step_started=0
+# Close the current step with its duration.
+step_done() {
+  [[ -z $current_step ]] || printf '<== %s (%ds)\n' "$current_step" $((SECONDS - step_started))
+}
 step() {
-  current_step=$1
+  step_done
+  current_step=$1 step_started=$SECONDS
   printf '\n==> %s\n' "$1"
 }
 # On GitHub Actions, also raise an error annotation with the failing log's
@@ -142,7 +147,14 @@ deploy_from() {
   local generation=$1 log=$2
   shift 2
   local status=0
-  as_user "$generation/bin/$binary" "$@" >"$work/$log" 2>&1 || status=$?
+  if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    # Actions folds each deployment into a group of the live log.
+    printf '::group::%s\n' "$log"
+    as_user "$generation/bin/$binary" "$@" 2>&1 | tee "$work/$log" || status=${PIPESTATUS[0]}
+    printf '::endgroup::\n'
+  else
+    as_user "$generation/bin/$binary" "$@" >"$work/$log" 2>&1 || status=$?
+  fi
   return "$status"
 }
 show() {
@@ -199,6 +211,12 @@ svc=$(podman exec "$name" getent passwd nacre-svc) || fail 'systemd-sysusers did
 (($(cut -d: -f3 <<<"$svc") < 1000)) || fail 'nacre-svc has no system UID'
 [[ $(podman exec "$name" stat -c %G /etc/nacre-container-svc.conf) == nacre-svc ]] ||
   fail 'the /etc file of the system group has another group'
+# The update builds the declared patched tree in place of the repository one.
+[[ $(podman exec "$name" pacman -Q tree) == 'tree 0.0.1-1' ]] ||
+  fail 'the update did not install the patched tree build'
+[[ $(podman exec "$name" cat /usr/share/tree/nacre-source) == nacre-fixture-1 ]] ||
+  fail 'the patched tree build has no declared source marker'
+podman exec "$name" tree --version >/dev/null || fail 'the patched tree build does not run'
 
 [[ $(as_user cat .config/vesktop/settings.json) == "$vesktop_settings" ]] ||
   fail 'the first deployment replaced existing Vesktop preferences'
@@ -256,6 +274,18 @@ fi
   fail 'the repeat deployment replaced Vesktop preferences'
 [[ $(as_user cat .config/vesktop/settings/settings.json) == "$vencord_settings" ]] ||
   fail 'the repeat deployment replaced Vencord preferences'
+
+step 'A second update builds no patched package again'
+installed=$(podman exec "$name" pacman -Qi tree | grep '^Install Date')
+deploy update-again.log --update || {
+  show update-again.log
+  fail 'the second update failed'
+}
+if grep -Fq 'Making package: tree' "$work/update-again.log" ||
+  [[ $(podman exec "$name" pacman -Qi tree | grep '^Install Date') != "$installed" ]]; then
+  show update-again.log
+  fail 'the second update built the patched tree again'
+fi
 
 step 'Plan agrees that nothing is left to change'
 deploy plan.log --plan || {
@@ -459,4 +489,5 @@ podman exec "$name" nix-store --verify --check-contents >"$work/verify.log" 2>&1
     fail 'store verification failed'
   }
 
+step_done
 printf '\ncontainer-test: passed\n'

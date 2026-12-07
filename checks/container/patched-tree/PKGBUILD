@@ -1,0 +1,21 @@
+# A stand-in for a patched repository package: it builds in seconds, and its
+# fixed version stays put while the container follows the live mirrors.
+pkgname=tree
+pkgver=0.0.1
+pkgrel=1
+pkgdesc='Nacre container fixture: a patched tree'
+arch=('x86_64')
+license=('MIT')
+source=()
+
+check() {
+  true
+}
+
+package() {
+  install -d "$pkgdir/usr/bin"
+  printf '#!/bin/sh\necho "tree v%s (Nacre fixture)"\n' "$pkgver" >"$pkgdir/usr/bin/tree"
+  chmod 755 "$pkgdir/usr/bin/tree"
+  printf '%s\n' nacre-fixture-1 >nacre-source
+  install -Dm 644 nacre-source "$pkgdir/usr/share/tree/nacre-source"
+}

@@ -454,7 +454,7 @@ def resume(guest, revision, lock_hash):
         )
         print("Seeded arch.mirrors from the live mirrors", flush=True)
         # The patched Noctalia build takes half an hour on the guest's cores;
-        # the deployment lifecycle test builds it.
+        # the Build Patched Noctalia workflow builds it.
         guest.shell(
             "sed -i '0,/^{$/s//{\\n  desktop.noctalia.patch = false;/' ~/.config/nacre/configuration.nix && "
             "grep -Fqx '  desktop.noctalia.patch = false;' ~/.config/nacre/configuration.nix"

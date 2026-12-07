@@ -13,6 +13,7 @@ Run `just docs` after a change to an option declaration, `nacre --help`, the pac
 `just container-test` runs the checked-in install script and [container configuration](../checks/container/configuration.nix) in a disposable systemd Arch container. It verifies these behaviors:
 
 - Missing-package rejection and update.
+- A patched package build from a fixture PKGBUILD, and no rebuild on a second update.
 - Quiet repeat convergence and an unchanged plan.
 - A withdrawal generation that removes declared files, a unit, a drop-in and a sysctl value.
 - Uninstall, and a second uninstall that changes nothing.
@@ -21,7 +22,20 @@ Run `just docs` after a change to an option declaration, `nacre --help`, the pac
 
 The test disables hardware and kernel features that the container cannot use.
 
-Pacman and yay caches persist in the `nacre-container-pacman` and `nacre-container-yay` volumes. `--keep` keeps the test container. The Test Deployment Lifecycle workflow runs on deployment changes to `main`, each week and on request.
+Each step prints its duration. Pacman and yay caches persist in the `nacre-container-pacman` and `nacre-container-yay` volumes. `--keep` keeps the test container.
+
+`just check-noctalia` builds, tests and installs the patched Noctalia package with makepkg in an Arch container. It keeps a ccache in `~/.cache/nacre/ccache` unless you give another directory.
+
+## Workflows
+
+| Workflow | Runs | Covers |
+| --- | --- | --- |
+| Validate | each push and pull request | flake checks, NixOS VM checks, installer policy, Hyprland |
+| Test Deployment Lifecycle | deployment changes, weekly | `just container-test` |
+| Test ISO Installation | installer changes | fresh and restore ISO installations |
+| Build Patched Noctalia | Noctalia and lock changes, weekly | `just check-noctalia` |
+| Publish Release | a `v*` tag, or a dry run on request | all four workflows above, then the release |
+| Update Flake Lock | weekly | a lock update pull request, with each workflow above |
 
 ## Native Runner test
 

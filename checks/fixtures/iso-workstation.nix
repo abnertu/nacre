@@ -4,7 +4,7 @@
   hardware.initramfs.images = [ "/boot/initramfs-linux.img" ];
   boot.grub.kernelParams = [ "nacre_fixture=restored" ];
   networking.hotspot.enable = false;
-  # The deployment lifecycle test builds the patched package.
+  # The Build Patched Noctalia workflow builds the patched package.
   desktop.noctalia.patch = false;
   arch.mirrors = [ "https://geo.mirror.pkgbuild.com/$repo/os/$arch" ];
   programs.sunshine.enable = false;

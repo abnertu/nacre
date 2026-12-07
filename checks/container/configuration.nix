@@ -2,6 +2,9 @@
 { config, lib, ... }:
 {
   networking.hotspot.enable = false;
+  # The lifecycle test exercises the patched-package mechanism with a patched
+  # tree (package.nix); Build Patched Noctalia builds the real package.
+  desktop.noctalia.patch = false;
   # The image is newer than any locked date; follow the mirrors instead.
   arch.snapshot = lib.mkForce null;
   hardware.bluetooth.enable = false;
