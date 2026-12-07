@@ -2,6 +2,7 @@
 """Exercise the actual orchestration without host access or privilege."""
 
 import fcntl
+import importlib.util
 import json
 import os
 import subprocess
@@ -16,6 +17,16 @@ SOURCE = Path(sys.argv.pop()).resolve()
 FAKE = Path(__file__).with_name("native.py")
 CORE = ["python", "/fixture/core-adapter", "/fixture/core-manifest"]
 SYSTEM = ["python", "/fixture/system-adapter", "/fixture/system-manifest"]
+
+
+def core_kinds() -> tuple[str, ...]:
+    """The record kinds of the core adapter in CORE_SOURCE."""
+    path = Path(os.environ["CORE_SOURCE"]) / "receipts.py"
+    spec = importlib.util.spec_from_file_location("core_receipts", path)
+    assert spec is not None and spec.loader is not None
+    receipts = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(receipts)
+    return receipts.KINDS
 
 
 class ArchSwitchTests(unittest.TestCase):
@@ -581,13 +592,11 @@ class ArchSwitchTests(unittest.TestCase):
             [call[3] for call in self.commands() if call[0] == "python"], ["forget"]
         )
         self.assertEqual(self.state["forget_adapter"], "/fixture/core-adapter")
-        self.invoke("--forget", "sysctl:net.ipv4.ip_forward")
-        self.assertEqual(self.state["forget_adapter"], "/fixture/core-adapter")
-        self.invoke("--forget", "extension:babu")
-        self.assertEqual(self.state["forget_adapter"], "/fixture/core-adapter")
-        for record in ("account:svc", "system-group:svc"):
-            self.invoke("--forget", record)
-            self.assertEqual(self.state["forget_adapter"], "/fixture/core-adapter")
+        # switch.py keeps its own copy of the kinds; each core kind must reach core.
+        for kind in core_kinds():
+            with self.subTest(kind=kind):
+                self.invoke("--forget", f"{kind}:fixture")
+                self.assertEqual(self.state["forget_adapter"], "/fixture/core-adapter")
         ai = self.root / "ai-manifest.json"
         ai.write_text(json.dumps({"llama": False}))
         self.config["adapters"]["ai"]["manifest"] = str(ai)

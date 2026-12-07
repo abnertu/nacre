@@ -125,7 +125,7 @@ in
   arch-switch-tests =
     pkgs.runCommand "arch-switch-tests" { nativeBuildInputs = [ adapterPython ]; }
       ''
-        python ${./tests}/test_arch_switch.py ${./switch.py}
+        CORE_SOURCE=${./core} python ${./tests}/test_arch_switch.py ${./switch.py}
         python ${./tests}/test_optional_lifecycle.py ${arch-switch} ${extensionPurgeSwitch} ${./switch.py}
         touch "$out"
       '';
