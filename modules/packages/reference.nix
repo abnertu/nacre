@@ -37,9 +37,7 @@ let
   };
   entries =
     kind: owner: list:
-    map (
-      entry: row entry.name owner kind (if entry.source == null then "native" else entry.source)
-    ) list;
+    map (entry: row entry.name owner kind entry.source) list;
   inventoryRows = lib.concatLists (
     lib.mapAttrsToList (
       owner: inventory:

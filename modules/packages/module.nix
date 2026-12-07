@@ -59,9 +59,9 @@ let
           description = "The logical package name.";
         };
         source = mkOption {
-          type = types.nullOr source;
-          default = null;
-          description = "The default source. Null means native.";
+          type = source;
+          default = "native";
+          description = "The default source.";
         };
       };
     }
@@ -101,14 +101,14 @@ let
         inherit (entry) name;
         inherit (inventory) enable profile;
         required = true;
-        source = if entry.source == null then "native" else entry.source;
+        inherit (entry) source;
       }) inventory.required
       ++ map (entry: {
         inherit owner;
         inherit (entry) name;
         inherit (inventory) enable profile;
         required = false;
-        source = if entry.source == null then "native" else entry.source;
+        inherit (entry) source;
       }) inventory.defaults
     ) inventories
   );
