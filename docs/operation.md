@@ -21,6 +21,19 @@ A routine `switch` installs nothing. It exits 3 when packages are missing. Then 
 
 `build` prints the deployment artifact path, also after a cached build.
 
+## Withdraw a resource
+
+1. Remove the declaration, or set its option to `false`.
+2. Run `nacre plan`. Each withdrawal line has the form `~ <resource> (withdrawn, <action>)`.
+3. Run `nacre switch`.
+
+![Revert the declaration, plan, switch, probe both and plan again](assets/demo-withdraw.gif)
+
+The recording reverts a commit that declared one file and one service. The switch removes both, and the next plan is empty.
+The [recording sources](assets/demo/README.md) state how it was made.
+
+A withdrawn resource returns to its state before Nacre. [Native files](native-files.md) and [Packages](packages.md) give the rules for each kind.
+
 ## Upgrade Nacre
 
 `nacre upgrade self` changes only the `nacre` input of the machine flake. It follows the channel of that input:
