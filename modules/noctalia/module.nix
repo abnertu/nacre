@@ -9,6 +9,7 @@
 }:
 let
   cfg = config.desktop.noctalia;
+  archPatch = config.deployment.platform == "arch" && config.desktop.enable && cfg.patch;
   pkgs = inputs.nixpkgs.legacyPackages.${config.nixpkgs.hostPlatform};
   unstable = inputs.nixpkgs-unstable.legacyPackages.${config.nixpkgs.hostPlatform};
   # The Noctalia version that the patch targets.
@@ -92,21 +93,6 @@ in
     patch = lib.mkEnableOption "the Nacre patch of the Noctalia taskbar and workspaces" // {
       default = true;
     };
-    build = lib.mkOption {
-      type = lib.types.submodule {
-        options = lib.genAttrs [ "version" "release" "sourceMarker" "pkgbuild" ] (
-          _: lib.mkOption { type = lib.types.str; }
-        );
-      };
-      readOnly = true;
-      internal = true;
-      description = "The patched Noctalia's version, Arch release, source marker and PKGBUILD directory.";
-      default = {
-        inherit version release;
-        sourceMarker = builtins.baseNameOf source;
-        pkgbuild = "${pkgbuild}";
-      };
-    };
   };
 
   config = {
@@ -117,7 +103,27 @@ in
       enable = config.desktop.enable;
       required = [ "noctalia" ];
     };
-    # The NixOS package; on Arch the platform builds desktop.noctalia.build.
+    # On Arch, `nacre upgrade system` builds the patched package. makepkg checks
+    # the build tools first.
+    packageInventory.noctalia-build = {
+      enable = archPatch;
+      required = [
+        "base-devel"
+        "meson"
+        "nlohmann-json"
+        "pipewire"
+        "stb"
+        "ttf-dejavu"
+        "wayland-protocols"
+      ];
+    };
+    arch.patched = lib.optional archPatch {
+      name = "noctalia";
+      version = "${version}-${release}";
+      marker = builtins.baseNameOf source;
+      pkgbuild = "${pkgbuild}";
+    };
+    # The NixOS package.
     nixos.modules = lib.optional config.desktop.enable {
       nixpkgs.overlays = [
         (_: _: {

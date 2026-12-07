@@ -1,7 +1,7 @@
 """Build the patched Noctalia package as `nacre upgrade system` does, in an Arch container.
 
 The container installs the Arch packages that `nacre upgrade system`
-installs before the build: the `patched-build` inventory and the repository
+installs before the build: the `noctalia-build` inventory and the repository
 `noctalia`, which brings the runtime dependencies. makepkg then runs without
 --syncdeps, so a dependency that a machine would lack fails the run. The rendered makepkg.conf gains only ccache. The run installs the
 package and runs `noctalia --version`. A failed build or check fails the run.
@@ -17,15 +17,17 @@ IMAGE = "docker.io/archlinux/archlinux:latest"
 NAME = "nacre-patched-noctalia"
 BUILDER = "builder"
 # The fixture machine enables the desktop and the patch.
-BUILD = "#lib.configuration.desktop.noctalia.build.pkgbuild"
+PATCHED = "#lib.configuration.arch.patched"
 RESOLVED = "#lib.configuration.resolvedPackages"
 # The filter of lib.configuration.arch.pacman, for the owners whose packages a
 # machine has before the patched build.
 SELECT = """ps: map (p: p.arch.name) (builtins.filter (p:
   p.install && p.source == "native" && p.arch.manager == "pacman"
-  && builtins.any (o: builtins.elem o [ "patched-build" "noctalia" ]) p.owners
+  && builtins.any (o: builtins.elem o [ "noctalia-build" "noctalia" ]) p.owners
 ) (builtins.attrValues ps))"""
-CONTEXT = "p: builtins.head (builtins.attrNames (builtins.getContext p))"
+# The derivation of the noctalia entry's PKGBUILD directory.
+CONTEXT = """ps: builtins.head (builtins.attrNames (builtins.getContext
+  (builtins.head (builtins.filter (p: p.name == "noctalia") ps)).pkgbuild))"""
 # The production configuration, with only the compiler cache turned on.
 CCACHE_CONF = """\
 source /pkgbuild/makepkg.conf
@@ -71,7 +73,7 @@ def podman(*command: str) -> None:
 def pkgbuild(repo: Path) -> Path:
     """The rendered PKGBUILD directory, built from the fixture's derivation."""
     derivation = run(
-        "nix", "eval", "--raw", f"{repo}{BUILD}", "--apply", CONTEXT
+        "nix", "eval", "--raw", f"{repo}{PATCHED}", "--apply", CONTEXT
     ).strip()
     return Path(
         run(

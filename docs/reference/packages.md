@@ -17,7 +17,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `amdgpu_top` | amd-graphics | default | native | `amdgpu_top` |  |  |
 | `baobab` | desktop | default | native | `baobab` | yes |  |
 | `base-devel` | base | required | native | `base-devel` |  |  |
-| `base-devel` | patched-build | required | native | `base-devel` |  |  |
+| `base-devel` | noctalia-build | required | native | `base-devel` |  |  |
 | `bat` | profile-base | default | nix | `bat` |  |  |
 | `bc` | profile-base | default | nix | `bc` |  |  |
 | `bibata-cursor-theme` | desktop | default | native | `bibata-cursor-theme-bin` (AUR) | yes |  |
@@ -94,7 +94,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `loupe` | desktop | default | native | `loupe` | yes |  |
 | `lsd` | profile-base | required | nix | `lsd` |  |  |
 | `lua` | desktop | required | native | `lua` |  |  |
-| `meson` | patched-build | required | native | `meson` |  |  |
+| `meson` | noctalia-build | required | native | `meson` |  |  |
 | `mpv` | desktop | default | native | `mpv` | yes |  |
 | `mpv-mpris` | desktop | default | native | `mpv-mpris` | yes |  |
 | `mpvpaper` | desktop | default | native | `mpvpaper` (AUR) | yes |  |
@@ -108,7 +108,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `nftables` | firewall | required | native | `nftables` |  |  |
 | `nftables` | virt-manager | required | native | `nftables` |  |  |
 | `nix-output-monitor` | profile-dev | default | nix | - |  | yes |
-| `nlohmann-json` | patched-build | required | native | `nlohmann-json` |  |  |
+| `nlohmann-json` | noctalia-build | required | native | `nlohmann-json` |  |  |
 | `nm-connection-editor` | networkmanager | default | native | `nm-connection-editor` | yes |  |
 | `noctalia` | noctalia | required | native | `noctalia` | yes |  |
 | `nodejs` | profile-dev | default | nix | `npm` |  |  |
@@ -130,7 +130,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `passt` | podman | required | native | `passt` |  |  |
 | `pavucontrol` | desktop | default | native | `pavucontrol` | yes |  |
 | `pipewire` | desktop | required | native | `pipewire` | yes |  |
-| `pipewire` | patched-build | required | native | `pipewire` | yes |  |
+| `pipewire` | noctalia-build | required | native | `pipewire` | yes |  |
 | `pipewire-alsa` | desktop | default | native | `pipewire-alsa` | yes |  |
 | `pipewire-audio` | desktop | default | native | `pipewire-audio` | yes |  |
 | `pipewire-pulse` | desktop | required | native | `pipewire-pulse` | yes |  |
@@ -158,7 +158,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `shadow` | podman | required | native | `shadow` |  |  |
 | `slirp4netns` | gitlab-runner | required | native | `slirp4netns` |  |  |
 | `slurp` | desktop | required | native | `slurp` |  |  |
-| `stb` | patched-build | required | native | `stb` |  |  |
+| `stb` | noctalia-build | required | native | `stb` |  |  |
 | `sunshine` | sunshine | required | native | `sunshine` (LizardByte) | yes |  |
 | `swappy` | desktop | required | native | `swappy` | yes |  |
 | `systemd` | base | required | native | `systemd` |  |  |
@@ -168,7 +168,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `thunar-volman` | desktop | default | native | `thunar-volman` | yes |  |
 | `tldr` | profile-base | default | nix | `tldr` |  |  |
 | `tree-sitter` | neovim | default | nix | `tree-sitter-cli` |  |  |
-| `ttf-dejavu` | patched-build | required | native | `ttf-dejavu` | yes |  |
+| `ttf-dejavu` | noctalia-build | required | native | `ttf-dejavu` | yes |  |
 | `ttf-droid` | desktop | default | native | `ttf-droid` | yes |  |
 | `ttf-fantasque-nerd` | desktop | default | native | `ttf-fantasque-nerd` | yes |  |
 | `ttf-fira-code` | desktop | default | native | `ttf-fira-code` | yes |  |
@@ -188,7 +188,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `vlc` | workstation-tools | default | native | `vlc` | yes |  |
 | `vulkan-radeon` | amd-graphics | required | native | `vulkan-radeon` |  |  |
 | `vulkan-tools` | base | default | native | `vulkan-tools` |  |  |
-| `wayland-protocols` | patched-build | required | native | `wayland-protocols` |  |  |
+| `wayland-protocols` | noctalia-build | required | native | `wayland-protocols` |  |  |
 | `wget` | profile-base | default | nix | `wget` |  |  |
 | `winboat` | winboat | required | nix | `winboat` |  |  |
 | `wine` | wine | default | native | `wine` | yes |  |
