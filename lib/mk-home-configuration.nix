@@ -10,6 +10,7 @@
   packages ? [ ],
 }:
 let
+  nixPackage = import ./nix-package.nix lib;
   inherit (inputs.nixpkgs) lib;
   inherit (config.deployment) platform;
   user = import ./home/account.nix { inherit lib config username; };
@@ -32,8 +33,7 @@ let
     && entry.source == "nix"
     && (entry.profiles == null || lib.any (name: builtins.elem name profiles) entry.profiles)
   ) (builtins.attrValues config.resolvedPackages);
-  installedPackages =
-    packages ++ map (entry: lib.getAttrFromPath (lib.splitString "." entry.nix) pkgs) registryEntries;
+  installedPackages = packages ++ map (nixPackage pkgs) registryEntries;
   profileModules = lib.concatMap (
     name:
     if builtins.hasAttr name profileRegistry then

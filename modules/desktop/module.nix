@@ -7,6 +7,7 @@
   ...
 }:
 let
+  nixPackage = import ../../lib/nix-package.nix lib;
   baseline = (import ../../lib/baseline.nix lib).value;
   desktop = config.desktop.enable;
   nixos = config.deployment.platform == "nixos";
@@ -42,6 +43,7 @@ let
     "smb"
     "wsdd"
   ];
+  gvfsPackages = [ "gvfs" ] ++ map (backend: "gvfs-${backend}") gvfsBackends;
   hasBackend =
     backend: installed "gvfs-${backend}" || (backend == "goa" && installed "gvfs-onedrive");
   withdrawnBackends = lib.filter (backend: !hasBackend backend) gvfsBackends;
@@ -146,17 +148,8 @@ in
           "thunar-volman"
           "mpv"
           "mpv-mpris"
-          "gvfs"
-          "gvfs-afc"
-          "gvfs-dnssd"
-          "gvfs-goa"
-          "gvfs-gphoto2"
-          "gvfs-mtp"
-          "gvfs-nfs"
-          "gvfs-onedrive"
-          "gvfs-smb"
-          "gvfs-wsdd"
         ]
+        ++ gvfsPackages
         ++ fcitx5Addons
       )
     );
@@ -189,9 +182,7 @@ in
             type = "fcitx5";
             fcitx5 = {
               waylandFrontend = true;
-              addons = map (
-                name: lib.getAttrFromPath (lib.splitString "." config.resolvedPackages.${name}.nix) unstable
-              ) fcitx5Addons;
+              addons = map (name: nixPackage unstable config.resolvedPackages.${name}) fcitx5Addons;
             };
           };
           # nixpkgs has Noto Sans CJK TC, not the Noto Sans TC family that the
@@ -305,16 +296,6 @@ in
           "fcitx5-configtool"
           "ffmpegthumbnailer"
           "freerdp"
-          "gvfs"
-          "gvfs-afc"
-          "gvfs-dnssd"
-          "gvfs-goa"
-          "gvfs-gphoto2"
-          "gvfs-mtp"
-          "gvfs-nfs"
-          "gvfs-onedrive"
-          "gvfs-smb"
-          "gvfs-wsdd"
           "hypridle"
           "hyprlock"
           "hyprsunset"
@@ -351,7 +332,8 @@ in
           "noto-fonts-tc-vf"
           "ttf-victor-mono"
           "zen-browser"
-        ];
+        ]
+        ++ gvfsPackages;
       };
       workstation-tools = {
         enable =

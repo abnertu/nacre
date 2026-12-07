@@ -2,6 +2,7 @@
 { checked }:
 { lib, pkgs, ... }:
 let
+  nixPackage = import ../../lib/nix-package.nix lib;
   units = lib.filterAttrs (_: unit: unit.enable) checked.systemd.units;
   resolved = builtins.attrValues checked.resolvedPackages;
   # The nixpkgs derivation of a packaged unit's Arch package, if any.
@@ -12,7 +13,7 @@ let
         entry: unit.package != null && !entry.archOnly && entry.arch.name or null == unit.package
       ) null resolved;
     in
-    if entry == null then null else lib.getAttrFromPath (lib.splitString "." entry.nix) pkgs;
+    if entry == null then null else nixPackage pkgs entry;
   # The target that enables a packaged unit, by its suffix.
   target =
     name:

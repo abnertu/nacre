@@ -12,6 +12,7 @@
   ...
 }:
 let
+  nixPackage = import ../../lib/nix-package.nix lib;
   # Native packages come from nixpkgs too; Arch-only packages have none, and
   # a feature's NixOS module installs the packages that it owns.
   owned = lib.genAttrs checked.nixos.modulePackages (_: true);
@@ -19,9 +20,7 @@ let
     entry: entry.install && entry.source == "native" && !entry.archOnly && !(owned ? ${entry.name})
   ) (builtins.attrValues checked.resolvedPackages);
   loaded = checked.nixos.modulePackages;
-  systemPackages = map (
-    entry: lib.getAttrFromPath (lib.splitString "." entry.nix) pkgs
-  ) nativePackages;
+  systemPackages = map (nixPackage pkgs) nativePackages;
 in
 {
   imports = [
