@@ -92,7 +92,6 @@ let
       {
         action = "nix-daemon";
         unit = "nix-daemon.service";
-        onlyIfActive = false;
       }
     ];
     inherit (config.boot) kernelModules;

@@ -125,7 +125,6 @@ class Core(BaseAdapter[CoreRequest]):
         # The bytes of each source store file, read once.
         self.sources: dict[str, bytes] = {}
 
-    # Pending markers keep their historic names so interrupted runs resume.
     @property
     def phases(self) -> dict[str, Callable[[], None]]:
         """The extra phases arch-switch runs around package installation."""
@@ -239,7 +238,7 @@ class Core(BaseAdapter[CoreRequest]):
         if "# BEGIN nix-config settings" in lines and RECEIPT_LINE not in lines:
             raise Conflict(
                 "this host was deployed by an older Nacre without receipts; "
-                "run `nacre uninstall` with that version (`nacre purge` before 0.18), then deploy this one"
+                "run `nacre uninstall` with that version, then deploy this one"
             )
 
     def state(self, name: str) -> FileState | None:
@@ -1445,10 +1444,7 @@ class Core(BaseAdapter[CoreRequest]):
         for restart in d["restarts"]:
             if not self.pending(restart["action"]):
                 continue
-            if not restart["onlyIfActive"] or self.systemctl_ok(
-                "is-active", "--quiet", restart["unit"]
-            ):
-                self.systemd.restart(restart["unit"])
+            self.systemd.restart(restart["unit"])
             self.clear(restart["action"])
             self.actions += 1
         # Compare runtime values too: unchanged files must not conceal drift.

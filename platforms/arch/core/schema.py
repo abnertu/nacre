@@ -57,7 +57,6 @@ class Repository(TypedDict):
 class Restart(TypedDict):
     action: str
     unit: str
-    onlyIfActive: bool
 
 
 class FileCapability(TypedDict):

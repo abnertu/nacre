@@ -110,7 +110,7 @@ MANIFEST = {
     "packages": [],
     "patched": [],
     "restarts": [
-        {"action": "nix-daemon", "unit": "nix-daemon.service", "onlyIfActive": False},
+        {"action": "nix-daemon", "unit": "nix-daemon.service"},
     ],
     "kernelModules": ["br_netfilter"],
     "grubKernelParams": [],
