@@ -576,14 +576,9 @@ def new_machine(machine: Path, request: Request, launcher: list[str], ref: str) 
             request.timezone,
             "--locale",
             request.locale,
+            "--snapshot",
+            request.snapshot,
         )
-        config = target / "configuration.nix"
-        seeded, count = SNAPSHOT.subn(
-            rf"\g<1>{request.snapshot}\g<3>", config.read_text()
-        )
-        if count != 1:
-            raise BootstrapError("the new configuration has no single arch.snapshot")
-        config.write_text(seeded)
         run("nix", "flake", "lock", target)
         run("git", "-C", target, "add", "--", "flake.lock", "configuration.nix")
         target.rename(machine)

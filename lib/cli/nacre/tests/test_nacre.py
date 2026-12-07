@@ -812,11 +812,14 @@ class NacreTests(unittest.TestCase):
                 ]
             )
         )
-        result = self.run_nacre("install", "--role", "minimal", "--yes", **env)
+        result = self.run_nacre(
+            "install", "--role", "minimal", "--snapshot", "2026-01-02", "--yes", **env
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         written = (self.flake / "configuration.nix").read_text()
         for expected in (
             'role = "minimal";',
+            'arch.snapshot = "2026-01-02";',
             'networking.hostname.name = "box";',
             'time.timeZone = "Asia/Taipei";',
             "users.users.alice = {",
@@ -1250,6 +1253,7 @@ class NacreTests(unittest.TestCase):
         cases = (
             ({}, ("--user", "bob")),
             ({}, ("--hostname", "Bad.Name")),
+            ({}, ("--snapshot", "2026-13-01")),
             ({"wheel": "someone"}, ()),
             ({}, ("--role", "runner")),
             ({}, ("--runner-config", "/synthetic/frontend.toml")),

@@ -16,6 +16,14 @@ NAME = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 SNAPSHOT = re.compile(r'^(\s*arch\.snapshot\s*=\s*")(\d{4}-\d{2}-\d{2})(";)', re.M)
 
 
+def valid_date(text: str) -> bool:
+    """Whether `text` is a calendar date in the form YYYY-MM-DD."""
+    try:
+        return datetime.date.fromisoformat(text).isoformat() == text
+    except ValueError:
+        return False
+
+
 def newest_snapshot() -> str:
     """Yesterday in UTC: the newest date that the Arch Linux Archive has completed."""
     return (

@@ -17,7 +17,7 @@ from .common import Refusal, Usage, query
 from .deploy import deploy
 from .machine import Machine
 from .mirrors import live_mirrors
-from .rules import NAME, newest_snapshot
+from .rules import NAME, newest_snapshot, valid_date
 from .upgrade import pin_newest
 
 # The machine flake template: flake.nix and configuration.nix. Packaging
@@ -30,6 +30,7 @@ VALUE_OPTIONS = (
     "--role",
     "--timezone",
     "--locale",
+    "--snapshot",
     "--runner-config",
     "--repo",
     "--nacre-input",
@@ -59,6 +60,7 @@ class Installer:
             "timezone": query("timedatectl", "show", "--property=Timezone", "--value")
             or "UTC",
             "locale": os.environ.get("LANG", "en_US.UTF-8").replace(".utf8", ".UTF-8"),
+            "snapshot": newest_snapshot(),
         }
         self.yes = self.force = self.checkout_only = False
         self.repo = ""
@@ -380,6 +382,7 @@ class Installer:
             ),
             (re.fullmatch(r"[A-Za-z0-9_+/-]+", v["timezone"]), "invalid time zone"),
             (re.fullmatch(r"[A-Za-z0-9_@.-]+", v["locale"]), "invalid locale"),
+            (valid_date(v["snapshot"]), f"invalid archive date: {v['snapshot']}"),
         )
         for ok, message in checks:
             if not ok:
@@ -422,7 +425,7 @@ class Installer:
             "@description@": description,
             "@graphics@": "amd" if hardware.amd_graphics(self.root) else "generic",
             "@username@": v["user"],
-            "@snapshot@": newest_snapshot(),
+            "@snapshot@": v["snapshot"],
         }
         for placeholder, value in replacements.items():
             template = template.replace(placeholder, value)

@@ -10,6 +10,7 @@ Setup
                            --user NAME --hostname NAME --role minimal|workstation|runner
                            --runner-config FILE (repeat for each runner instance)
                            --timezone ZONE --locale LOCALE --yes --force --checkout-only
+                           --snapshot DATE locks the Arch Linux Archive date (default: yesterday, UTC)
                            --checkout-only creates the machine checkout without planning or deploying
                            --nacre-input REF selects the Nacre input with --checkout-only
   install --repo URL [--yes]
