@@ -8,12 +8,9 @@ let
       inherit pkgs;
       extraSpecialArgs = {
         user.modules = [ ];
-        nacreConfig = {
-          desktop.enable = true;
-          programs.sunshine = {
-            enable = true;
-            inherit desktopOnly;
-          };
+        nacreConfig.programs.sunshine = {
+          active = true;
+          inherit desktopOnly;
         };
       };
       modules = [

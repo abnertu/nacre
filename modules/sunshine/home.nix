@@ -8,7 +8,7 @@
 }:
 let
   baseline = (import ../../lib/baseline.nix lib).tree;
-  active = nacreConfig.desktop.enable && nacreConfig.programs.sunshine.enable;
+  inherit (nacreConfig.programs.sunshine) active;
   desktopSession = active && builtins.elem "graphical-session" user.modules;
   unit = "app-dev.lizardbyte.app.Sunshine.service";
   dropIn = "systemd/user/${unit}.d/60-nix-config-profile.conf";
