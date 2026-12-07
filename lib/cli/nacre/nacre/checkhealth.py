@@ -269,7 +269,8 @@ def check_patched(machine: Machine) -> Finding:
 
 def removal(native: str) -> str:
     """The command that removes the native copy, or the packages that need it."""
-    info = query("pacman", "-Qi", native) or ""
+    # pacman translates its labels unless LC_ALL=C.
+    info = query("env", "LC_ALL=C", "pacman", "-Qi", native) or ""
     required: list[str] = []
     for line in info.splitlines():
         if line.startswith("Required By"):

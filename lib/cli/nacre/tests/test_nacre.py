@@ -528,12 +528,14 @@ class NacreTests(unittest.TestCase):
         (pacman / "all").write_text("\n".join([*explicit, "bat"]) + "\n")
         self.script(
             self.root / "bin/pacman",
+            # pacman translates its labels unless LC_ALL=C.
+            '[ "$LC_ALL" = C ] && label="Required By" || label="被需要"\n'
             f'case "$*" in\n'
             f"  -Qqe) cat {pacman / 'e'} ;;\n"
             f"  -Qqm) cat {pacman / 'm'} ;;\n"
             f"  -Qq) cat {pacman / 'all'} ;;\n"
-            '  "-Qi onlyoffice-bin") echo "Required By     : fixture-suite  fixture-viewer" ;;\n'
-            '  "-Qi "*) echo "Required By     : None" ;;\n'
+            '  "-Qi onlyoffice-bin") echo "$label     : fixture-suite  fixture-viewer" ;;\n'
+            '  "-Qi "*) echo "$label     : None" ;;\n'
             "  *) exit 1 ;;\n"
             "esac",
         )
