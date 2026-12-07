@@ -35,10 +35,7 @@ in
   config.services.gitlabRunner.package = import ./configured-controller.nix {
     inherit lib pkgs;
     inherit (public) root configFiles;
-    controller =
-      (inputs.gitlab-runner
-        or (throw "Runner controller input is unavailable; complete compatible controller input adoption")
-      ).packages.${pkgs.stdenv.hostPlatform.system}.runnerctl;
+    controller = inputs.gitlab-runner.packages.${pkgs.stdenv.hostPlatform.system}.runnerctl;
   };
 
   # Package inventory of logical names. modules/packages/catalog.nix maps them
