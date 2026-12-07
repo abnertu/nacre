@@ -3,7 +3,8 @@
 NixOS activation runs this before units restart, so systemd-sysctl and
 systemd-modules-load apply the declared values afterwards. A withdrawn
 sysctl key gets its value before Nacre back; a module that Nacre loaded is
-unloaded when nothing uses it. Usage: runtime.py MANIFEST [--dry-run].
+unloaded when nothing uses it. Usage: runtime.py MANIFEST. Under
+NIXOS_ACTION=dry-activate it changes nothing.
 """
 
 from __future__ import annotations
@@ -133,13 +134,10 @@ def reconcile(manifest: Manifest, dry_run: bool) -> None:
 
 
 def main() -> None:
-    arguments = sys.argv[1:]
-    dry_run = "--dry-run" in arguments
-    paths = [argument for argument in arguments if argument != "--dry-run"]
-    if len(paths) != 1:
-        sys.exit("usage: runtime.py MANIFEST [--dry-run]")
-    manifest = cast(Manifest, json.loads(Path(paths[0]).read_text()))
-    reconcile(manifest, dry_run)
+    if len(sys.argv) != 2:
+        sys.exit("usage: runtime.py MANIFEST")
+    manifest = cast(Manifest, json.loads(Path(sys.argv[1]).read_text()))
+    reconcile(manifest, os.environ.get("NIXOS_ACTION") == "dry-activate")
 
 
 if __name__ == "__main__":

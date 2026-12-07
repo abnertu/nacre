@@ -123,8 +123,7 @@ in
         );
       in
       ''
-        PATH=${pkgs.kmod}/bin:$PATH ${pkgs.python3}/bin/python3 -I ${./runtime.py} ${manifest} \
-          $([ "''${NIXOS_ACTION:-}" = dry-activate ] && echo --dry-run)
+        PATH=${pkgs.kmod}/bin:$PATH ${pkgs.python3}/bin/python3 -I ${./runtime.py} ${manifest}
       '';
   };
   boot.kernelModules = checked.boot.kernelModules;
