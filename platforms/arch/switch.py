@@ -12,7 +12,6 @@ import contextlib
 import fcntl
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -332,33 +331,29 @@ class Switch:
             "--sync",
             "--sysupgrade",
             "--print",
+            "--print-format",
+            "%n",
             "--needed",
             *self.held_upgrade(self.config["pacman"]),
             capture=True,
             check=False,
         )
         if result.returncode != 0:
-            # pacman prints the conflicting dependencies on stdout, beside URLs.
-            conflicts = [
-                line for line in result.stdout.splitlines() if "://" not in line
-            ]
-            self.report(
-                "Package resolution error", result.stderr + "\n".join(conflicts)
-            )
+            # pacman prints the unsatisfied dependencies on stdout.
+            self.report("Package resolution error", result.stderr + result.stdout)
             raise Failure(
                 "Arch package inventory did not resolve; check for package conflicts"
             )
 
     def resolve_lizardbyte(self) -> None:
         """Find each declared LizardByte package in the repository database."""
-        listing = self.lizardbyte_listing()
+        names = self.lizardbyte_names()
         for package in self.config["lizardbyte"]:
-            pattern = re.compile(rf"{re.escape(package)}-[^/]+/desc")
-            if not any(pattern.fullmatch(line) for line in listing):
+            if package not in names:
                 raise Failure(f"LizardByte package did not resolve: {package}")
 
-    def lizardbyte_listing(self) -> list[str]:
-        """The entries of the LizardByte repository database."""
+    def lizardbyte_names(self) -> set[str]:
+        """The package names in the LizardByte repository database."""
         c = self.config
         server = self.native(
             "pacman-conf",
@@ -388,15 +383,21 @@ class Switch:
                 ],
                 check=False,
             )
+            # Each package has a desc file whose %NAME% field holds its name.
             listing = subprocess.run(
-                [c["tar"], "-tf", str(database)],
+                [c["tar"], "-xOf", str(database), "*/desc"],
                 capture_output=True,
                 text=True,
                 check=False,
             )
         if fetched.returncode != 0 or listing.returncode != 0:
             raise Failure("LizardByte repository database could not be read")
-        return listing.stdout.splitlines()
+        lines = listing.stdout.splitlines()
+        return {
+            lines[index + 1]
+            for index, line in enumerate(lines[:-1])
+            if line == "%NAME%"
+        }
 
     def resolve_aur(self) -> None:
         """Ask yay for each declared AUR package."""

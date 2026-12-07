@@ -497,6 +497,12 @@ class ArchSwitchTests(unittest.TestCase):
         self.invoke("--update", code=1)
         self.assertEqual(len(self.transactions(download=False)), 1)
 
+    def test_lizardbyte_package_resolves_only_by_its_exact_name(self):
+        self.state["lizardbyte_names"] = ["sunshine-bin"]
+        self.save()
+        result = self.invoke("--update", code=1)
+        self.assertIn("LizardByte package did not resolve: sunshine", result.stderr)
+
     def test_resolution_simulates_the_upgrade_and_reports_conflicts(self):
         self.invoke("--update")
         calls = self.commands()
@@ -509,7 +515,6 @@ class ArchSwitchTests(unittest.TestCase):
         self.save()
         result = self.invoke("--update", code=1)
         self.assertIn("breaks dependency required by lib32-glibc", result.stderr)
-        self.assertNotIn("repo.example", result.stderr)
         self.assertFalse(
             any(
                 call[0] in ("pacman", "yay")

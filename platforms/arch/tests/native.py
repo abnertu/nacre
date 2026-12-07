@@ -129,7 +129,6 @@ elif command == "pacman":
         sys.exit(0)
     if "--print" in args:
         if state.get("resolve_conflict"):
-            print("https://repo.example/glibc.pkg.tar.zst")
             print(":: installing glibc breaks dependency required by lib32-glibc")
             print("error: failed to prepare transaction", file=sys.stderr)
             sys.exit(1)
@@ -185,7 +184,13 @@ elif command == "noctalia":
 elif command == "curl":
     pass
 elif command == "bsdtar":
-    print("sunshine-1/desc")
+    # The LizardByte database: one NAME-VERSION/desc entry for each package.
+    names = state.get("lizardbyte_names", ["sunshine"])
+    if args[0] == "-tf":
+        print("\n".join(f"{name}-1-1/desc" for name in names))
+    else:
+        assert args[0] == "-xOf" and args[2:] == ["*/desc"], args
+        print("".join(f"%NAME%\n{name}\n\n%VERSION%\n1-1\n\n" for name in names))
 elif command == "systemctl":
     assert args[0] == "--user", args
     verb, unit = [value for value in args[1:] if value != "--quiet"]
