@@ -53,21 +53,17 @@ jobs:
         with:
           persist-credentials: false
 
-      # The temporary disk holds the store and the container: freeing the root disk took minutes.
-      - name: Put the Nix Store and Podman Storage on the Temporary Disk
+      # The temporary disk holds the container: freeing the root disk took minutes.
+      - name: Put Podman Storage on the Temporary Disk
         run: |
-          sudo mkdir -p /mnt/nix /nix
-          sudo mount --bind /mnt/nix /nix
           sudo install -d -o "$USER" /mnt/containers
           mkdir -p ~/.config/containers
           printf '[storage]\ndriver = "overlay"\ngraphroot = "/mnt/containers/storage"\n' >~/.config/containers/storage.conf
-          df -h / /mnt
 
-      - name: Install Nix
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Install Nix on the Temporary Disk
+        uses: ./.github/actions/install-nix
         with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
+          store-on-temporary-disk: true
 
       - name: Restore Package Caches
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

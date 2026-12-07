@@ -43,7 +43,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Install Nix
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        uses: ./.github/actions/install-nix
       - name: Verify the Tag Matches VERSION
         run: |
           [[ $GITHUB_REF_NAME == "v$(cat VERSION)" ]] || {

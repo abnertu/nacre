@@ -1,0 +1,22 @@
+name: Install Nix
+description: Install Nix with flakes, optionally with the store on the temporary disk.
+inputs:
+  store-on-temporary-disk:
+    description: Bind /mnt/nix to /nix first. Freeing the root disk takes minutes; the temporary disk is free.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Put the Nix Store on the Temporary Disk
+      if: inputs.store-on-temporary-disk == 'true'
+      shell: bash
+      run: |
+        sudo mkdir -p /mnt/nix /nix
+        sudo mount --bind /mnt/nix /nix
+        df -h / /mnt
+
+    - name: Install Nix
+      uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      with:
+        extra_nix_config: |
+          experimental-features = nix-command flakes
