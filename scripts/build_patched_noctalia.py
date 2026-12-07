@@ -1,11 +1,14 @@
 """Build the patched Noctalia package as `nacre upgrade system` does, in an Arch container.
 
-The container runs makepkg on the rendered PKGBUILD with the rendered
-makepkg.conf, with ccache added for repeated CI builds. It installs the
+The container installs the machine's `patched-build` inventory and the
+package's runtime dependencies, then runs makepkg without --syncdeps, as
+`nacre upgrade system` does: a build tool missing from that inventory fails
+the run. The rendered makepkg.conf gains only ccache. The run installs the
 package and runs `noctalia --version`. A failed build or check fails the run.
 """
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -15,15 +18,20 @@ NAME = "nacre-patched-noctalia"
 BUILDER = "builder"
 # The fixture machine enables the desktop and the patch.
 BUILD = "#lib.configuration.desktop.noctalia.build.pkgbuild"
+INVENTORY = "#lib.configuration.packageInventory.patched-build.required"
 CONTEXT = "p: builtins.head (builtins.attrNames (builtins.getContext p))"
-# The production configuration, with only the compiler cache added.
+# The production configuration, with only the compiler cache turned on.
 CCACHE_CONF = """\
 source /pkgbuild/makepkg.conf
-BUILDENV=(!distcc color ccache check !sign)
+BUILDENV=("${BUILDENV[@]/#!ccache/ccache}")
+[[ " ${BUILDENV[*]} " == *" ccache "* ]] || BUILDENV+=(ccache)
 """
 PREPARE = f"""\
 set -euo pipefail
-pacman -Syu --noconfirm --needed base-devel ccache sudo
+# Runtime dependencies come from the desktop inventory on a machine.
+depends=$(source /pkgbuild/PKGBUILD && printf '%s\n' "${{depends[@]}}")
+# shellcheck disable=SC2086 # word splitting is the point
+pacman -Syu --noconfirm --needed ccache sudo $PACKAGES $depends
 useradd --create-home {BUILDER}
 printf '%s\\n' '{BUILDER} ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/{BUILDER}
 install -d -o {BUILDER} /build
@@ -36,7 +44,7 @@ BUILD_COMMAND = """\
 set -euo pipefail
 cd /build
 export CCACHE_DIR=/ccache
-makepkg --config /build/makepkg-ccache.conf --syncdeps --check --cleanbuild --noconfirm
+makepkg --config /build/makepkg-ccache.conf --check --cleanbuild --noconfirm
 ccache --show-stats
 """
 INSTALL = """\
@@ -48,7 +56,8 @@ noctalia --version
 
 
 def run(*command: str) -> str:
-    return subprocess.run(command, check=True, capture_output=True, text=True).stdout
+    """Return stdout; stderr reaches the terminal, so a failure shows its cause."""
+    return subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True).stdout
 
 
 def podman(*command: str) -> None:
@@ -67,8 +76,17 @@ def pkgbuild(repo: Path) -> Path:
     )
 
 
+def inventory(repo: Path) -> str:
+    """The `patched-build` package names, as `nacre upgrade system` installs them."""
+    names = run(
+        "nix", "eval", "--json", f"{repo}{INVENTORY}", "--apply", "map (p: p.name)"
+    )
+    return " ".join(json.loads(names))
+
+
 def build(repo: Path, ccache: Path) -> None:
     directory = pkgbuild(repo)
+    packages = inventory(repo)
     ccache.mkdir(parents=True, exist_ok=True)
     work = ccache.parent / "nacre-patched-noctalia-conf"
     work.mkdir(exist_ok=True)
@@ -84,7 +102,13 @@ def build(repo: Path, ccache: Path) -> None:
     )  # fmt: skip
     try:
         podman(
-            "exec", NAME, "bash", "-c", PREPARE + "cp /makepkg-ccache.conf /build/\n"
+            "exec",
+            "--env",
+            f"PACKAGES={packages}",
+            NAME,
+            "bash",
+            "-c",
+            PREPARE + "cp /makepkg-ccache.conf /build/\n",
         )
         podman("exec", "-u", BUILDER, NAME, "bash", "-c", BUILD_COMMAND)
         podman("exec", NAME, "bash", "-c", INSTALL)
