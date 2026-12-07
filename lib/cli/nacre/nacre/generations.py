@@ -29,16 +29,6 @@ def link(number: int) -> Path:
     return profile().parent / f"home-manager-{number}-link"
 
 
-def generations() -> list[int]:
-    """The numbers of every home generation, oldest first."""
-    numbers: list[int] = []
-    for candidate in profile().parent.glob(profile().name + "-*-link"):
-        match = GENERATION_LINK.fullmatch(candidate.name)
-        if match and candidate.is_symlink():
-            numbers.append(int(match[1]))
-    return sorted(numbers)
-
-
 def current_generation() -> int | None:
     """The active home generation, or None when there is none."""
     try:

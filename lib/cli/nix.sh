@@ -14,10 +14,3 @@ nix_exec() {
   [[ -v nix_progress_args ]] || nix_progress_init
   exec nix "${nix_progress_args[@]}" "$1" --show-trace --print-build-logs "${@:2}"
 }
-
-# As nix_exec, through sudo preserving only the named environment variables.
-nix_exec_root() {
-  [[ -v nix_progress_args ]] || nix_progress_init
-  exec sudo --preserve-env="$1" nix "${nix_progress_args[@]}" \
-    --extra-experimental-features 'nix-command flakes' "$2" --show-trace --print-build-logs "${@:3}"
-}
