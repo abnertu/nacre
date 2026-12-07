@@ -342,10 +342,8 @@ def noctalia_drift(flake: Path, overrides: list[str]) -> tuple[bool, str | None]
     if result.returncode in (0, NOCTALIA_DISABLED):
         return result.returncode == 0, None
     if result.returncode == NOCTALIA_UNCAPTURED:
-        # "Uncaptured Noctalia changes in: <sections>; run ..."
-        return True, result.stdout.strip().replace(
-            "Uncaptured Noctalia changes", "uncaptured GUI changes"
-        )
+        # noctalia-config names the changed sections and the command to run.
+        return True, result.stdout.strip()
     return True, "could not compare; run nacre noctalia capture --dry-run"
 
 

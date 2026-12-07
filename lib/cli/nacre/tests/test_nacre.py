@@ -442,7 +442,7 @@ class NacreTests(unittest.TestCase):
         )
         (snapshot / "noctalia/config.toml").unlink()
         baseline_only = self.run_nacre("checkhealth", **env)
-        self.assertIn("uncaptured GUI changes in: bar", baseline_only.stdout)
+        self.assertIn("Uncaptured Noctalia changes in: bar", baseline_only.stdout)
 
         pending = self.root / "var/lib/nix-config/arch"
         pending.mkdir(parents=True)
@@ -467,7 +467,7 @@ class NacreTests(unittest.TestCase):
             sorted(warnings),
             ["failed", "kernel", "leftover", "noctalia", "pending", "started"],
         )
-        self.assertIn("uncaptured GUI changes in: bar", warnings["noctalia"])
+        self.assertIn("Uncaptured Noctalia changes in: bar", warnings["noctalia"])
         self.assertIn("hotspot", warnings["pending"])
         self.assertIn("7.2.6-arch2-1", warnings["kernel"])
         self.assertIn("broken.service", warnings["failed"])
@@ -1554,7 +1554,7 @@ class NacreTests(unittest.TestCase):
             if line.startswith("warn")
         }
         self.assertEqual(sorted(warnings), ["failed", "kernel", "noctalia", "switch"])
-        self.assertIn("uncaptured GUI changes in: bar", warnings["noctalia"])
+        self.assertIn("Uncaptured Noctalia changes in: bar", warnings["noctalia"])
         self.assertIn("0" * 40, warnings["switch"])
         self.assertIn("uncommitted", warnings["switch"])
         self.assertIn("reboot", warnings["kernel"])
