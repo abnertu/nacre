@@ -20,16 +20,8 @@ packages = {
 };
 ```
 
-Each entry has these fields:
-
-| Field | Effect |
-| --- | --- |
-| `enable` | `false` withdraws a default package. |
-| `manage` | `false` installs nothing and keeps only `hold`. |
-| `source` | `native` selects the distribution. `nix` selects Home Manager. |
-| `hold` | `nacre upgrade system` keeps the installed native package at its version, as pacman's `--ignore` does. |
-| `arch` | A pacman name, or `{ aur = <name>; }`. `aur = true` selects the AUR package of the logical name. |
-| `nix` | An attribute path in nixpkgs. On NixOS, a native package comes from this path too. |
+The [option reference](reference/options.md#packagesnamearch) describes each field of an entry.
+On NixOS, a native package comes from the `nix` path too.
 
 A machine `arch` or `nix` field replaces the catalog mapping completely.
 

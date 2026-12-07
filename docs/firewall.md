@@ -6,14 +6,8 @@ The table denies incoming and forwarded traffic and allows outgoing traffic, exc
 
 ## Options
 
-| Option | Effect |
-| --- | --- |
-| `networking.firewall.enable` | Loads the table. `false` withdraws the unit and the table. |
-| `logging` | `refused` (default) logs refused new connections. `off` logs nothing. |
-| `rules` | Incoming TCP or UDP ports on each interface, over IPv4 and IPv6. |
-| `trustedInterfaces` | Interfaces whose input, and forwarding from and to them, the table accepts. |
-| `interfaceRules` | Incoming ports on one interface, optionally from a source subnet and to a destination address. |
-| `forwardRules` | Forwarding from an input interface, to an output interface, or both, optionally from a source subnet. |
+The [option reference](reference/options.md#networkingfirewallenable) describes each `networking.firewall` option.
+`enable = false` withdraws the unit and the table.
 
 A name that ends in `*` matches each interface with that prefix. A rule that two declarations name loads once. A rule with a subnet or address matches its address family only. A rule without one matches IPv4 and IPv6.
 
