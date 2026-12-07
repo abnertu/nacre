@@ -16,8 +16,8 @@ Install or upgrade Nacre on Arch Linux:
      base-devel, git, nix and just with pacman -Syu.
   2. Configure /etc/nix/nix.conf, start nix-daemon.service, add the login
      user to wheel, and install yay when it is absent.
-  3. Find the checkout: NACRE_DIR, else $XDG_CONFIG_HOME/nacre, else
-     $XDG_CONFIG_HOME/nix (XDG_CONFIG_HOME defaults to ~/.config).
+  3. Find the checkout: NACRE_DIR, else $XDG_CONFIG_HOME/nacre
+     (XDG_CONFIG_HOME defaults to ~/.config).
   4. With a flake there: run the newest release's `nacre upgrade self`.
      Without one: run `nacre install`, or `nacre install --repo $NACRE_REPO`.
 
@@ -45,7 +45,9 @@ if [[ ${1:-} == --iso || -d /run/archiso ]]; then
   else
     launcher=${BASH_SOURCE[0]}
     if [[ $launcher != */* ]]; then launcher=./$launcher; fi
-    exec python3 "${launcher%/*}/install_iso.py" "$@"
+    # A checkout keeps rules.py in the nacre package; the bundle carries it.
+    PYTHONPATH="${launcher%/*}/../lib/cli/nacre/nacre${PYTHONPATH:+:$PYTHONPATH}" \
+      exec python3 "${launcher%/*}/install_iso.py" "$@"
   fi
 fi
 
@@ -163,10 +165,6 @@ if [[ -n ${NACRE_DIR:-} ]]; then
     printf 'error: NACRE_DIR=%s has no flake.nix\n' "$checkout" >&2
     exit 1
   }
-elif [[ -e $config_home/nacre/flake.nix ]]; then
-  checkout=$config_home/nacre
-elif [[ -e $config_home/nix/flake.nix ]]; then
-  checkout=$config_home/nix
 else
   checkout=$config_home/nacre
 fi
