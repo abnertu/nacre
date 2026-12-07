@@ -36,21 +36,6 @@ in
   enable = lib.mkEnableOption "the nftables firewall" // {
     default = true;
   };
-  incoming = mkOption {
-    type = enum [ "deny" ];
-    default = "deny";
-    description = "Fixed default policy for incoming traffic.";
-  };
-  outgoing = mkOption {
-    type = enum [ "allow" ];
-    default = "allow";
-    description = "Fixed default policy for outgoing traffic.";
-  };
-  routed = mkOption {
-    type = enum [ "deny" ];
-    default = "deny";
-    description = "Fixed default policy for forwarded traffic.";
-  };
   logging = mkOption {
     type = enum [
       "off"

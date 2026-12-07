@@ -2,12 +2,13 @@
 
 Nacre generates one nftables table, `inet nacre`, and loads it with one unit. Arch and NixOS load the same ruleset. Other tables stay, such as those of Tailscale, Podman, libvirt and NetworkManager.
 
+The table denies incoming and forwarded traffic and allows outgoing traffic, except where the options below allow it.
+
 ## Options
 
 | Option | Effect |
 | --- | --- |
 | `networking.firewall.enable` | Loads the table. `false` withdraws the unit and the table. |
-| `incoming`, `outgoing`, `routed` | Fixed policies: input `deny`, output `allow`, forwarding `deny`. |
 | `logging` | `refused` (default) logs refused new connections. `off` logs nothing. |
 | `rules` | Incoming TCP or UDP ports on each interface, over IPv4 and IPv6. |
 | `trustedInterfaces` | Interfaces whose input, and forwarding from and to them, the table accepts. |
