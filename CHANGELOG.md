@@ -1,5 +1,141 @@
 # Changelog
 
+## 0.19.0 (2026-12-07)
+
+### Features
+
+- **ssh**: Add services.ssh.remote for key-based remote login
+- **nixos**: Run the Hyprland desktop on NixOS
+- **nixos**: Export the noctalia-config app
+- **noctalia**: Deploy preferences through a system switch on NixOS
+- **cli**: Run nacre noctalia and its drift check on NixOS
+- **desktop**: Install every gvfs backend package by default (breaking)
+- **cli**: Print the package report as JSON with nacre packages --json
+- **profiles**: Install pnpm in the dev profile
+- **packages**: List the packages that a home installs outside Nacre's entries
+- **arch**: Report each converged extension
+- **arch**: Restart services after package or configuration changes
+- **tailscale**: Manage the listener in the shared firewall
+- **desktop**: Include Remmina and FreeRDP
+- **wine**: Add optional Wine tools
+- **desktop**: Add opt-in WinBoat support
+- **arch**: Download packages from declared mirrors
+- **install**: Seed arch.mirrors from the live mirrorlist
+- **install**: Install the ISO base through ranked mirrors
+- **packages**: Keep GUI packages on the distribution (breaking)
+- **noctalia**: Patch the taskbar and render its Arch package
+- **noctalia**: Build the patched package in nacre upgrade system (breaking)
+- **install**: Lock a given archive date with --snapshot
+
+### Fixes
+
+- **core**: Reload a withdrawn unit that keeps running
+- **noctalia**: Detect a running Noctalia behind a Nix wrapper
+- **nixos**: Make every system package's fonts visible to fontconfig
+- **nixos**: List the packages that NixOS modules load in nacre packages
+- **nixos**: Load each declared fcitx5 addon
+- **nixos**: Load the parent of each declared desktop plugin
+- **nixos**: Load Qt 6 plugins built with the desktop stack's Qt
+- **nixos**: Leave out withdrawn fcitx5-configtool and gvfs-mtp
+- **noctalia**: Record the system switch of a NixOS deploy
+- **noctalia**: Show the Arch home build and activation with --verbose
+- **nixos**: Follow the declared gvfs backends and their udev rules
+- **runner**: Adopt gitlab-runnerctl v0.4.4
+- **neovim**: Adopt Orbit with clean LuaLS test diagnostics
+- **runner**: Adopt gitlab-runnerctl v0.4.5
+- **winboat**: Keep RemoteApp frames aligned during unfocused moves
+- **winboat**: Preserve editing keys with the host input method
+- **winboat**: Recover from stale Podman USB mappings
+- **overview**: Move WinBoat resize edges with their window
+- **winboat**: Set the Windows time zone during setup
+- **nixos**: Import the snakeoil SSH keys without a nixpkgs store copy
+- **demo**: Keep native colors in the VHS demo
+- **install**: Install a fresh ISO system from its archive date
+- **winboat**: Read the guest clock as UTC
+- **install**: Read mirrors through one parser and rank them best-effort
+- **install**: Skip the archive host in any letter case
+- **hyprland**: Draw no frame around RemoteApp resize edges
+- **install**: Restore an ISO machine at the base installation's date
+- **arch**: Download again from the archive when a mirror fails
+- **arch**: Install AUR repository dependencies from the archive date
+- **noctalia**: Harden the patched package stage after review
+- **noctalia**: Restore the repository build before the mirrorlist returns
+- **overview**: Move RemoteApp resize edges at any desktop scale
+- **winboat**: Push the guest server again when its patch changes
+- **overview**: Take the edge width only from windows on the frame
+- **iso**: Keep comments and line endings when a restore moves its date
+- **nixos**: Keep the lifecycle test's ssh off the driver's input
+- **noctalia**: Build CI's patched package from the machine's build inventory
+- **ci**: Save caches only from main pushes and fail on cache errors
+- **noctalia**: Install the resolved Arch packages before CI's patched build
+- **ci**: Keep concurrent runs' caches and refresh before pruning
+- **winboat**: Drop the podman-compose test that never runs
+- **checkhealth**: Read pacman's Required By field in the C locale
+- **noctalia**: Hide RemoteApp resize edges by their missing title
+- **install**: Share the name and snapshot rules with the ISO bootstrap
+- **system**: Find another fstrim timer through the JSON timer list
+- **arch**: Resolve LizardByte packages by their exact name
+- **ci**: Check out the full history for the installer evaluation
+
+### Refactoring
+
+- **noctalia**: Own the NixOS package overlay in the Noctalia module
+- **arch**: Remove arch-switch --check and the check-arch recipe (breaking)
+- **arch**: Drop the home-switch flake app (breaking)
+- **cli**: Remove helpers that nothing calls
+- **flake**: Drop lib.configurations (breaking)
+- **noctalia**: Drop unread fields from the build value and type it
+- **core**: Drop preflight's unused installed parameter
+- **core**: Require every section of the core receipt (breaking)
+- **firewall**: Drop the removed provider option's assertion (breaking)
+- **ai**: Remove the renamed skill option aliases (breaking)
+- **cli**: Find the checkout only in ~/.config/nacre (breaking)
+- **home**: Drop fallbacks for account sources that always exist
+- **runner**: Read the controller input directly
+- **core**: Drop the never-set onlyIfActive restart field and stale comments
+- **hotspot**: Pass the declared hotspot to the adapter
+- **checkhealth**: Drop the second missing-command branch
+- **iso**: Check a cloned machine once
+- **system**: Remove the one-value timesyncd provider option (breaking)
+- **firewall**: Remove the fixed incoming, outgoing and routed options (breaking)
+- **packages**: Default an inventory entry's source to native (breaking)
+- **hotspot**: Read drift through the shared property reader
+- **core**: Settle a started unit and plan restarts through one hash rule
+- **core**: Decide once whether an unrecorded file is Nacre's
+- **core**: Purge the declared blocks instead of a copy of them
+- **system**: Read the fstrim drop-ins from nix-adapter's systemd bases
+- **hotspot**: Leave the address and uplink rules to the configuration
+- **hotspot**: Share the connection parser and type with hotspot-prepare
+- **arch**: Test the running kernel's modules in one place
+- **system**: Keep the fixed settings paths in the adapter
+- **cli**: Write and read the last-switch record in one place
+- **cli**: Decide once whether a stream takes colors and progress bars
+- **checkhealth**: Read the repository version of a patched package with --print-format
+- **checkhealth**: List failed units from systemctl's JSON output
+- **checkhealth**: Report Noctalia drift in noctalia-config's own words
+- **nix**: Derive sysctl and nix.conf settings once
+- **noctalia**: Own the patched build on Arch
+- **nix**: Define the baseline priority in one place
+- **nix**: Look up resolved packages and gvfs parts once
+- **networkmanager**: Restart on each conf.d drop-in
+- **ssh**: Reload sshd from the triggers of its files
+- **sunshine**: Derive its active state once
+- **nixos**: Read the dry activation from NIXOS_ACTION
+- **ai**: Evaluate the AI interface once
+- **packages**: Resolve Arch names in one place
+- **graphical-session**: Wait for the tray in a script file
+- **flake**: Read the fixture's option declarations once
+- **platforms**: Build the shared outputs in one file
+- **noctalia**: Patch one source for both platforms
+
+### Documentation
+
+- **packages**: Link the package guide from machines and name the source conflict
+- **demo**: Record the terminal demo with VHS
+- **readme**: Show the current desktop in the preview
+- **operation**: Drop version history from the older-host notes
+- State the withdrawal of a disabled feature and the NixOS roles
+
 ## 0.18.2 (2026-12-02)
 
 ## 0.18.1 (2026-12-02)
