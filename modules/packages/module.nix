@@ -117,28 +117,7 @@ let
   activeOf = lib.groupBy (offer: offer.name) active;
   names = lib.unique (map (offer: offer.name) active ++ builtins.attrNames machine);
 
-  resolveArch =
-    name: value:
-    if value == null then
-      {
-        manager = "pacman";
-        inherit name;
-      }
-    else if builtins.isString value then
-      {
-        manager = "pacman";
-        name = value;
-      }
-    else if value ? aur then
-      {
-        manager = "aur";
-        name = if value.aur == true then name else value.aur;
-      }
-    else
-      {
-        manager = "lizardbyte";
-        name = value.lizardbyte;
-      };
+  resolveArch = import ./resolve-arch.nix;
 
   resolve =
     name:

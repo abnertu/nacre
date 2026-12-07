@@ -10,18 +10,14 @@ let
   archName =
     name:
     let
-      value = catalog.${name}.arch or null;
+      arch = import ./resolve-arch.nix name (catalog.${name}.arch or null);
+      repository = {
+        pacman = "";
+        aur = " (AUR)";
+        lizardbyte = " (LizardByte)";
+      };
     in
-    if (catalog.${name}.nixOnly or false) then
-      "-"
-    else if value == null then
-      "`${name}`"
-    else if builtins.isString value then
-      "`${value}`"
-    else if value ? aur then
-      "`${if value.aur == true then name else value.aur}` (AUR)"
-    else
-      "`${value.lizardbyte}` (LizardByte)";
+    if (catalog.${name}.nixOnly or false) then "-" else "`${arch.name}`${repository.${arch.manager}}";
   flag = value: if value then "yes" else "";
   row = name: owner: kind: source: {
     inherit name owner;
