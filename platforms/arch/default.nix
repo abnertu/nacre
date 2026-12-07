@@ -10,24 +10,17 @@
 }:
 let
   inherit (configuration) config checked;
-  system = config.nixpkgs.hostPlatform;
-  # Every value, even one that reads no policy, fails on an invalid configuration.
-  pkgs = inputs.nixpkgs.legacyPackages.${checked.nixpkgs.hostPlatform};
-  mkHomeConfiguration = import ../../lib/mk-home-configuration.nix { inherit inputs; };
-  hostName = config.networking.hostname.name;
-  deploymentName = "${hostName}-${config.role}";
-  homeConfigurationName = "${config.deployment.username}@${hostName}";
-  homeConfigurations = lib.mapAttrs' (
-    username: _:
-    lib.nameValuePair "${username}@${hostName}" (mkHomeConfiguration {
-      config = checked;
-      inherit username;
-      packages = [ nacre ];
-    })
-  ) config.users.users;
-  inherit (checked.deployment) username;
-  nacre = import ../../lib/cli/nacre { inherit lib pkgs; };
-  adapterPython = inputs.nix-adapter.packages.${system}.adapterPython;
+  common = import ../common.nix { inherit inputs lib configuration; };
+  inherit (common)
+    pkgs
+    system
+    deploymentName
+    homeConfigurationName
+    homeConfigurations
+    adapterPython
+    homeRows
+    app
+    ;
   aiConfig = checked.ai.resolved;
   ai = import ../../modules/ai {
     inherit lib;
@@ -80,24 +73,8 @@ let
       home-switch
       ;
   };
-  noctaliaEnabled =
-    config.desktop.enable
-    && (config.users.users.${config.deployment.username}.modules.noctalia-config.enable or false);
-  noctalia-config = import ../../modules/noctalia/preferences/package.nix {
-    inherit pkgs adapterPython username;
-    homeConfiguration = homeConfigurationName;
-    systemBin = config.desktop.paths.bin;
-    inherit (config.deployment) platform;
-  };
   runnerDeclared = config.services.gitlabRunner.configFiles != [ ];
   runnerctl = checked.services.gitlabRunner.package;
-  # Each declared package with its manager and the homes that its Nix entry
-  # reaches; the homes add Nacre's own packages and their other packages.
-  homeRows = import ../../lib/home-package-rows.nix {
-    inherit lib homeConfigurations hostName;
-    inherit (config.users) users;
-    inherit (checked) resolvedPackages;
-  };
   inherit (homeRows) homesOf;
   registryRows = map (entry: {
     inherit (entry)
@@ -111,44 +88,36 @@ let
     owner = if entry.owners == [ ] then "machine" else lib.concatStringsSep ", " entry.owners;
     homes = if entry.source == "nix" then homesOf entry.name else [ ];
   }) (lib.filter (entry: entry.install || entry.hold) (builtins.attrValues checked.resolvedPackages));
-  app = package: description: {
-    type = "app";
-    program = lib.getExe package;
-    meta = { inherit description; };
-  };
 in
 {
   inherit deploymentName homeConfigurations;
   packageManifest = registryRows ++ homeRows.ownRows ++ homeRows.homeRows;
 
-  packages.${system} = {
-    inherit
-      arch-switch
-      home-switch
-      llama-prepare
-      hotspot-prepare
-      nacre
-      deployment
-      ;
-    ${deploymentName} = deployment;
-    default = nacre;
-  }
-  // lib.optionalAttrs noctaliaEnabled { inherit noctalia-config; }
-  // lib.optionalAttrs runnerDeclared { inherit runnerctl; };
+  packages.${system} =
+    common.packages deployment
+    // {
+      inherit
+        arch-switch
+        home-switch
+        llama-prepare
+        hotspot-prepare
+        ;
+    }
+    // lib.optionalAttrs runnerDeclared { inherit runnerctl; };
 
-  apps.${system} = {
-    nacre = app nacre "Install, plan, switch and inspect this machine";
-    deployment = app deployment "Build and activate ${deploymentName}";
-    ${deploymentName} = app deployment "Build and activate ${deploymentName}";
-    llama-prepare = app llama-prepare "Prepare the pinned llama.cpp build and models";
-    hotspot-prepare = app hotspot-prepare "Create the declared hotspot connection";
-  }
-  // lib.optionalAttrs noctaliaEnabled {
-    noctalia-config = app noctalia-config "Capture or deploy reviewed Noctalia preferences";
-  }
-  // lib.optionalAttrs runnerDeclared {
-    runnerctl = app runnerctl "Manage the declared GitLab Runner instances";
-  };
+  apps.${system} =
+    common.apps {
+      inherit deployment;
+      nacreDescription = "Install, plan, switch and inspect this machine";
+      deploymentDescription = "Build and activate ${deploymentName}";
+    }
+    // {
+      llama-prepare = app llama-prepare "Prepare the pinned llama.cpp build and models";
+      hotspot-prepare = app hotspot-prepare "Create the declared hotspot connection";
+    }
+    // lib.optionalAttrs runnerDeclared {
+      runnerctl = app runnerctl "Manage the declared GitLab Runner instances";
+    };
 
   checks.${system} = lib.optionalAttrs runnerDeclared {
     gitlab-runner-config = pkgs.runCommand "gitlab-runner-config" { } ''

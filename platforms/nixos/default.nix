@@ -10,21 +10,16 @@
   self,
 }:
 let
-  inherit (configuration) config checked;
-  system = config.nixpkgs.hostPlatform;
-  pkgs = inputs.nixpkgs.legacyPackages.${checked.nixpkgs.hostPlatform};
-  mkHomeConfiguration = import ../../lib/mk-home-configuration.nix { inherit inputs; };
-  hostName = config.networking.hostname.name;
-  deploymentName = "${hostName}-${config.role}";
-  nacre = import ../../lib/cli/nacre { inherit lib pkgs; };
-  homeConfigurations = lib.mapAttrs' (
-    username: _:
-    lib.nameValuePair "${username}@${hostName}" (mkHomeConfiguration {
-      config = checked;
-      inherit username;
-      packages = [ nacre ];
-    })
-  ) config.users.users;
+  inherit (configuration) checked;
+  common = import ../common.nix { inherit inputs lib configuration; };
+  inherit (common)
+    pkgs
+    system
+    hostName
+    deploymentName
+    homeConfigurations
+    homeRows
+    ;
   # The realization as one NixOS module, shared by nixosConfigurations and the
   # VM test.
   nixosModule = import ./system.nix {
@@ -37,11 +32,6 @@ let
   deployment = import ./deployment.nix {
     inherit pkgs deploymentName;
     inherit (nixosSystem.config.system.build) toplevel;
-  };
-  homeRows = import ../../lib/home-package-rows.nix {
-    inherit lib homeConfigurations hostName;
-    inherit (config.users) users;
-    inherit (checked) resolvedPackages;
   };
   inherit (homeRows) homesOf;
   owned = lib.genAttrs checked.nixos.modulePackages (_: true);
@@ -66,22 +56,6 @@ let
           entry: entry.install && (owned ? ${entry.name} || !(entry.source == "native" && entry.archOnly))
         ) (builtins.attrValues checked.resolvedPackages)
       );
-  # As on Arch: the reviewed Noctalia preferences of the deployment user.
-  username = config.deployment.username;
-  noctaliaEnabled =
-    config.desktop.enable && (config.users.users.${username}.modules.noctalia-config.enable or false);
-  noctalia-config = import ../../modules/noctalia/preferences/package.nix {
-    inherit pkgs username;
-    adapterPython = inputs.nix-adapter.packages.${system}.adapterPython;
-    homeConfiguration = "${username}@${hostName}";
-    systemBin = config.desktop.paths.bin;
-    inherit (config.deployment) platform;
-  };
-  app = package: description: {
-    type = "app";
-    program = lib.getExe package;
-    meta = { inherit description; };
-  };
 in
 {
   inherit deploymentName homeConfigurations nixosModule;
@@ -90,20 +64,12 @@ in
   # for the homes that its entry reaches.
   packageManifest = registryRows ++ homeRows.ownRows ++ homeRows.homeRows;
 
-  packages.${system} = {
-    inherit nacre deployment;
-    ${deploymentName} = deployment;
-    default = nacre;
-  }
-  // lib.optionalAttrs noctaliaEnabled { inherit noctalia-config; };
+  packages.${system} = common.packages deployment;
 
-  apps.${system} = {
-    nacre = app nacre "Plan, switch and inspect this machine";
-    deployment = app deployment "Switch to ${deploymentName}";
-    ${deploymentName} = app deployment "Switch to ${deploymentName}";
-  }
-  // lib.optionalAttrs noctaliaEnabled {
-    noctalia-config = app noctalia-config "Capture or deploy reviewed Noctalia preferences";
+  apps.${system} = common.apps {
+    inherit deployment;
+    nacreDescription = "Plan, switch and inspect this machine";
+    deploymentDescription = "Switch to ${deploymentName}";
   };
 
   checks.${system} = { };
