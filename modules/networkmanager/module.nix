@@ -26,18 +26,19 @@ let
     config.resolvedPackages ? ${name}
     && config.resolvedPackages.${name}.install
     && config.resolvedPackages.${name}.source == "native";
-  # A change of either configuration file restarts NetworkManager.
-  restartTriggers = lib.filter (text: text != null) [
-    config.environment.etc."NetworkManager/conf.d/main.conf".trigger
-    (config.environment.etc."NetworkManager/conf.d/99-tailscale.conf".trigger or null)
-  ];
+  # A change of the main file or of a feature's drop-in restarts NetworkManager.
+  main = "NetworkManager/conf.d/main.conf";
+  dropIns = lib.filter (name: lib.hasPrefix "NetworkManager/conf.d/" name && name != main) (
+    builtins.attrNames config.environment.etc
+  );
+  restartTriggers = map (name: config.environment.etc.${name}.trigger) ([ main ] ++ dropIns);
 in
 {
   options.networking.networkmanager.enable = lib.mkEnableOption "NetworkManager" // {
     default = true;
   };
   config = {
-    environment.etc."NetworkManager/conf.d/main.conf" = lib.mkIf enable {
+    environment.etc.${main} = lib.mkIf enable {
       source = baseline ./NetworkManager-main.conf;
       adopt = baseline true;
     };
