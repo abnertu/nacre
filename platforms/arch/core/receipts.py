@@ -137,14 +137,13 @@ def load_receipt(files: Files) -> Receipt | None:
     if (
         not isinstance(value, dict)
         or cast("dict[str, object]", value).get("version") != VERSION
-        or not isinstance(cast("dict[str, object]", value).get("records"), dict)
+        or any(
+            not isinstance(cast("dict[str, object]", value).get(key), dict)
+            for key in ("records", "triggers", "reloads", "state")
+        )
     ):
         raise Conflict(f"receipt {RECEIPT} has an unknown format")
-    receipt = cast(Receipt, value)
-    receipt.setdefault("triggers", {})
-    receipt.setdefault("reloads", {})
-    receipt.setdefault("state", {})
-    return receipt
+    return cast(Receipt, value)
 
 
 def save_json(files: Files, name: str, value: object) -> None:
