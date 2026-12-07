@@ -217,11 +217,7 @@ class Hotspot:
         """Declared properties that differ, as field: (actual, expected)."""
         result: dict[str, tuple[str, str]] = {}
         for field, expected in hotspot_properties(self.desired).items():
-            actual = self.read(field)
-            if field == "ipv4.shared-dhcp-lease-time":
-                actual = actual.split()[0]
-            if actual == "--":
-                actual = ""
+            actual = read_property(self.system, self.uuid, field)
             if actual != expected:
                 result[field] = (actual, expected)
         return result
