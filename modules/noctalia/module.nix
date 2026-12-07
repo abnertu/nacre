@@ -16,7 +16,7 @@ let
   # The Arch package release that the patched package follows. Bump
   # patchRevision with each change of the patch or the source.
   archRelease = "2";
-  patchRevision = 1;
+  patchRevision = 2;
   source = unstable.applyPatches {
     name = "noctalia-${version}-patched-source";
     inherit (unstable.noctalia) src;
