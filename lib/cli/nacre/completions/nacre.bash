@@ -36,8 +36,8 @@ _nacre() {
           mapfile -t COMPREPLY < <(compgen -f -- "$cur")
           return
           ;;
-        --user | --hostname | --timezone | --locale | --repo | --nacre-input) return ;;
-        *) words='--user --hostname --role --runner-config --timezone --locale --repo --yes --force --checkout-only --nacre-input' ;;
+        --user | --hostname | --timezone | --locale | --repo | --snapshot | --nacre-input) return ;;
+        *) words='--user --hostname --role --runner-config --timezone --locale --repo --snapshot --yes --force --checkout-only --nacre-input' ;;
       esac
       ;;
     upgrade)

@@ -34,6 +34,7 @@ The generated machine flake follows the release channel of the ISO launcher.
 
 A new machine installs its packages from yesterday's Arch Linux Archive date, in UTC.
 Its `arch.snapshot` starts at that date. The first deployment keeps that date, so it changes no package version.
+To lock another date, pass `--snapshot YYYY-MM-DD` to `nacre install`. The date must be a valid calendar date.
 Before it installs the base, the installer keeps the five fastest of the 20 most recently synced `https` mirrors, through `reflector`. When `reflector` fails, it keeps the live mirrorlist.
 These mirrors serve package files, and the archive date serves the databases.
 Before the first plan, `nacre-continue` restores the live mirrorlist that the base installation copied.

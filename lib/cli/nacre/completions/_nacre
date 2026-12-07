@@ -55,6 +55,7 @@ _nacre() {
             '--timezone[time zone]:zone:_time_zone' \
             '--locale[locale]:locale:_locales' \
             '--repo[clone this machine repository]:url:' \
+            '--snapshot[lock this Arch Linux Archive date]:date (YYYY-MM-DD):' \
             '--yes[apply without asking]' \
             '--force[overwrite uncommitted configuration.nix]' \
             '--checkout-only[write the checkout without deployment]' \
