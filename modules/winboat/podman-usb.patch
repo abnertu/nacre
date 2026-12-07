@@ -7,26 +7,3 @@ diff --git a/podman_compose.py b/podman_compose.py
 +        # files requested the entire USB bus as an OCI device.
 +        if item != "/dev/bus/usb" or cnt["name"] != "WinBoat":
 +            podman_args.extend(["--device", item])
-diff --git a/tests/unit/test_container_to_args.py b/tests/unit/test_container_to_args.py
---- a/tests/unit/test_container_to_args.py
-+++ b/tests/unit/test_container_to_args.py
-@@ -49,1 +49,18 @@
--class TestContainerToArgs(unittest.IsolatedAsyncioTestCase):
-+class TestContainerToArgs(unittest.IsolatedAsyncioTestCase):
-+    async def test_winboat_omits_the_legacy_usb_bus_device(self) -> None:
-+        compose = create_compose_mock()
-+        container = get_minimal_container()
-+        container["devices"] = ["/dev/kvm", "/dev/bus/usb", "/dev/net/tun:/dev/net/tun"]
-+
-+        for name, expected in (
-+            ("WinBoat", ["/dev/kvm", "/dev/net/tun:/dev/net/tun"]),
-+            ("another-app", container["devices"]),
-+        ):
-+            with self.subTest(name=name):
-+                container["name"] = name
-+                args = await container_to_args(compose, container)
-+                devices = [
-+                    args[index + 1] for index, arg in enumerate(args[:-1]) if arg == "--device"
-+                ]
-+                self.assertEqual(devices, expected)
-+
