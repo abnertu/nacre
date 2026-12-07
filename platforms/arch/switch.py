@@ -25,8 +25,7 @@ from nix_adapter import Progress
 from nix_adapter.plan import STYLES
 
 USAGE = (
-    "usage: arch-switch [--check | --plan | --update | --uninstall | --forget RECORD]"
-    " [--verbose]"
+    "usage: arch-switch [--plan | --update | --uninstall | --forget RECORD] [--verbose]"
 )
 # Record kinds of the core adapter (core/receipts.py); the others are system's.
 CORE_KINDS = (
@@ -495,13 +494,6 @@ class Switch:
                     self.plan_line("~", f"enable user service {service}")
             task.update(1)
 
-    def check(self) -> None:
-        """Check that the package inventories resolve; change nothing."""
-        with self.progress.task("Check package inventories", total=1) as task:
-            self.resolve_inventory()
-            self.say("Arch, LizardByte, and AUR package inventories resolve")
-            task.update(1)
-
     def forget(self, record: str) -> None:
         """Drop one receipt record; the native state stays.
 
@@ -777,7 +769,7 @@ def parse(args: list[str]) -> tuple[str, bool, str | None]:
     Print usage and exit 0 on `--help`; raise `Failure` (exit 2) on any
     unknown or conflicting argument.
     """
-    modes = {"--check", "--plan", "--update", "--uninstall", "--forget"}
+    modes = {"--plan", "--update", "--uninstall", "--forget"}
     if "--help" in args:
         print(USAGE)
         raise SystemExit(0)
@@ -801,8 +793,6 @@ def run_mode(switch: Switch, mode: str, record: str | None) -> None:
     """Run one arch-switch mode; the changing modes hold the deployment lock."""
     if mode == "plan":
         switch.plan()
-    elif mode == "check":
-        switch.check()
     else:
         with switch.lock():
             if mode == "uninstall":

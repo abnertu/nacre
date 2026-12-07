@@ -43,13 +43,6 @@ docs:
     mkdir -p docs/reference
     install -m 644 "$out"/reference/*.md docs/reference/
 
-# Query remote Arch, LizardByte, and AUR inventories.
-check-arch:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    source {{ quote(justfile_directory() + "/lib/cli/nix.sh") }}
-    nix_exec run .#arch-switch -- --check
-
 # Build a deployment without activation.
 build deployment="deployment":
     #!/usr/bin/env bash

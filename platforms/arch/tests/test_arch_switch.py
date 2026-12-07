@@ -543,7 +543,7 @@ class ArchSwitchTests(unittest.TestCase):
 
     def test_cli_rejects_invalid_modes_before_any_command(self):
         for args in (
-            ("--check", "--update"),
+            ("--check",),
             ("--update", "--uninstall"),
             ("--plan", "--update"),
             ("--unknown",),
@@ -561,15 +561,6 @@ class ArchSwitchTests(unittest.TestCase):
                 self.assertTrue(all(call[0] == "id" for call in self.commands()))
                 self.state = {"groups": ["wheel"]}
                 self.save()
-
-    def test_check_only_queries_inventories(self):
-        self.invoke("--check")
-        self.assertTrue(
-            all(
-                call[0] in ("id", "pacman-conf", "pacman", "yay", "curl", "bsdtar")
-                for call in self.commands()
-            )
-        )
 
     def test_lock_prevents_concurrent_deployment(self):
         with (self.root / "run/user/1000/nacre-arch.lock").open("w") as lock:

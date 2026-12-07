@@ -143,7 +143,6 @@ in
     nacre = app nacre "Install, plan, switch and inspect this machine";
     deployment = app deployment "Build and activate ${deploymentName}";
     ${deploymentName} = app deployment "Build and activate ${deploymentName}";
-    arch-switch = app arch-switch "Converge Arch-native policy";
     home-switch = app home-switch "Activate ${homeConfigurationName} through Home Manager";
     llama-prepare = app llama-prepare "Prepare the pinned llama.cpp build and models";
     hotspot-prepare = app hotspot-prepare "Create the declared hotspot connection";
