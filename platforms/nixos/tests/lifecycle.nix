@@ -158,9 +158,12 @@ pkgs.testers.runNixOSTest {
           machine.wait_for_unit("sshd.service")
           machine.wait_for_open_port(2222)
           client.succeed("install -m 600 ${sshKeys.snakeOilPrivateKey} /root/id_ecdsa")
+          # -n keeps ssh off the driver's command stream, which it would otherwise
+          # read as its own input and hang on; timeout turns any other hang into a failure.
           ssh = (
-              "ssh -i /root/id_ecdsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
-              " -o BatchMode=yes -p 2222 fixture@${machineIP}"
+              "timeout 60 ssh -n -i /root/id_ecdsa -o StrictHostKeyChecking=no"
+              " -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=10"
+              " -p 2222 fixture@${machineIP}"
           )
           assert client.succeed(f"{ssh} id -un").strip() == "fixture"
           offered = client.fail(f"{ssh} -o PreferredAuthentications=none true 2>&1")
