@@ -961,10 +961,6 @@ assert lib.all ({ module, message }: etcFailed module == [ message ]) [
     message = "services.ssh.remote.authorizedKeys.\"nobody\" must name a declared login user";
   }
   {
-    module.networking.firewall.provider = "ufw";
-    message = "networking.firewall.provider is removed: Nacre loads its own nftables ruleset in place of UFW; see docs/firewall.md";
-  }
-  {
     module.networking.firewall.forwardRules = [ { from = "10.0.0.0/8"; } ];
     message = "a firewall forward rule needs an input or an output interface";
   }

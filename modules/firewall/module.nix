@@ -2,7 +2,6 @@
 # same on Arch and NixOS. Features add their rules through the options.
 {
   config,
-  options,
   lib,
   ...
 }:
@@ -40,14 +39,6 @@ let
 in
 {
   options.networking.firewall = import ./options.nix { inherit lib; } // {
-    # Removed in 0.15. An assertion, not mkRemovedOptionModule, whose value
-    # throws when the whole configuration is evaluated.
-    provider = lib.mkOption {
-      type = lib.types.unspecified;
-      default = null;
-      visible = false;
-      description = "Removed: Nacre loads its own nftables ruleset in place of UFW.";
-    };
     ruleset = lib.mkOption {
       type = lib.types.str;
       readOnly = true;
@@ -68,12 +59,6 @@ in
         inherit (rulesets) ruleset;
         fallbackRuleset = rulesets.fallback;
       };
-      assertions = [
-        {
-          assertion = options.networking.firewall.provider.highestPrio >= 1500;
-          message = "networking.firewall.provider is removed: Nacre loads its own nftables ruleset in place of UFW; see docs/firewall.md";
-        }
-      ];
     }
     (lib.mkIf cfg.enable {
       assertions = [
