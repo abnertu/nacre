@@ -6,12 +6,6 @@ let
 in
 {
   imports = [
-    (import ./skill-aliases.nix {
-      prefix = [
-        "programs"
-        "ai"
-      ];
-    })
   ];
   options.programs.ai = import ./options.nix { inherit lib; };
   # Package inventory of logical names. modules/packages/catalog.nix maps them

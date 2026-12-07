@@ -172,14 +172,6 @@ Alternatively, disable the corresponding built-in bundles before retaining custo
 Conflicts include equal set keys and duplicate skill names under different keys.
 Exclusions do not resolve these conflicts.
 
-The previous switch paths remain aliases:
-
-| Previous path under `programs.ai` | Canonical path under `programs.ai` |
-| --- | --- |
-| `skillsPresets.enable` | `skills.agents.enable` |
-| `claude.skills.enable` | `skills.claude.enable` |
-| `skills.gh.enable` | `skills.builtins.gh.enable` |
-
 Review upstream changes before updating sources.
 Update Nacre's built-in sources in the Nacre checkout:
 

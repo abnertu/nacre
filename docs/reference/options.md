@@ -785,13 +785,6 @@ Whether to enable Claude Code.
 - Default: `true`
 - Example: `true`
 
-### `programs.ai.claude.skills.enable`
-
-Alias of `programs.ai.skills.claude.enable`.
-
-- Type: `boolean`
-- Default: none
-
 ### `programs.ai.claudeDesktop.enable`
 
 Whether to enable Claude Desktop.
@@ -1369,13 +1362,6 @@ Skill names omitted from both targets. Nacre ignores unmatched names, including 
   ]
   ```
 
-### `programs.ai.skills.gh.enable`
-
-Alias of `programs.ai.skills.builtins.gh.enable`.
-
-- Type: `boolean`
-- Default: none
-
 ### `programs.ai.skills.sets`
 
 Agent skill sets of this machine, keyed by set name. Each skill name may appear in one set.
@@ -1421,13 +1407,6 @@ Skills of the set: each name and its directory inside the source, which holds a 
 Source tree of the set, such as a flake input.
 
 - Type: `absolute path`
-- Default: none
-
-### `programs.ai.skillsPresets.enable`
-
-Alias of `programs.ai.skills.agents.enable`.
-
-- Type: `boolean`
 - Default: none
 
 ### `programs.sunshine.desktopOnly`

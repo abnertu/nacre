@@ -62,67 +62,6 @@ let
   sourceFiles = raw: (sourceFixtures.home [ { programs.ai = raw; } ] "fixture").config.home.file;
   forcedSourceFiles = raw: builtins.deepSeq (skillFiles (sourceFiles raw)) true;
 
-  aliases = [
-    {
-      old = [
-        "skillsPresets"
-        "enable"
-      ];
-      canonical = [
-        "skills"
-        "agents"
-        "enable"
-      ];
-    }
-    {
-      old = [
-        "claude"
-        "skills"
-        "enable"
-      ];
-      canonical = [
-        "skills"
-        "claude"
-        "enable"
-      ];
-    }
-    {
-      old = [
-        "skills"
-        "gh"
-        "enable"
-      ];
-      canonical = [
-        "skills"
-        "builtins"
-        "gh"
-        "enable"
-      ];
-    }
-  ];
-  # Exercise both evaluator entry points; forwarded definitions must still conflict.
-  aliasWorks =
-    alias:
-    let
-      raw = lib.setAttrByPath alias.old false;
-      conflict = lib.recursiveUpdate raw (lib.setAttrByPath alias.canonical true);
-      machine = value: (fixtures.evaluate [ { programs.ai = value; } ]).config.programs.ai;
-      standalone =
-        value:
-        import ../modules/ai/interface.nix {
-          inherit lib;
-          raw = value;
-        };
-      works =
-        evaluate:
-        let
-          evaluated = evaluate raw;
-        in
-        !(lib.getAttrFromPath alias.canonical evaluated)
-        && !(lib.getAttrFromPath alias.old evaluated)
-        && !(builtins.tryEval (builtins.deepSeq (evaluate conflict) true)).success;
-    in
-    works machine && works standalone;
 in
 # Every built-in selection exists in its locked source; failures name the skill.
 assert forced { };
@@ -163,5 +102,4 @@ assert forcedSourceFiles {
   skills.agents.enable = false;
   skills.claude.enable = false;
 };
-assert lib.all aliasWorks aliases;
 true

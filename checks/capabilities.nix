@@ -198,11 +198,11 @@ let
   duplicateSkill = builtins.tryEval (builtins.deepSeq duplicateSkillRegistry.selected true);
   agentSkillsOnly = ai {
     enable = true;
-    claude.skills.enable = false;
+    skills.claude.enable = false;
   };
   claudeSkillsOnly = ai {
     enable = true;
-    skillsPresets.enable = false;
+    skills.agents.enable = false;
   };
   skillsDisabledWithoutSources = import ../modules/ai {
     inherit lib;
@@ -210,8 +210,8 @@ let
       inherit lib;
       raw = lib.recursiveUpdate aiDefaults {
         enable = true;
-        skillsPresets.enable = false;
-        claude.skills.enable = false;
+        skills.agents.enable = false;
+        skills.claude.enable = false;
         codex.localProfile.enable = false;
       };
     };
@@ -219,12 +219,12 @@ let
   upstreamSkill = "sample-upstream";
   skillSetFiles = raw: (ai ({ enable = true; } // raw)).homeModule.home.file;
   allSkillSets = skillSetFiles { };
-  ghSkillsOff = skillSetFiles { skills.gh.enable = false; };
+  ghSkillsOff = skillSetFiles { skills.builtins.gh.enable = false; };
   customGh = {
     skills.sets = lib.mkForce { gh = skillSets.personal; };
   };
   conflictingGhSet = builtins.tryEval (builtins.deepSeq (skillSetFiles customGh) true);
-  customGhFiles = skillSetFiles (lib.recursiveUpdate customGh { skills.gh.enable = false; });
+  customGhFiles = skillSetFiles (lib.recursiveUpdate customGh { skills.builtins.gh.enable = false; });
   upstreamOnly = skillSetFiles { skills.sets = lib.mkForce { inherit (skillSets) upstream; }; };
 in
 assert import ./skills.nix { inherit lib inputs; };
@@ -249,8 +249,8 @@ assert !(llamaOff.homeModule.home.file ? ".codex/llama-cpp.config.toml");
 assert
   (ai {
     enable = true;
-    skillsPresets.enable = false;
-    claude.skills.enable = false;
+    skills.agents.enable = false;
+    skills.claude.enable = false;
     codex.localProfile.enable = false;
   }).homeModule.home.file == { };
 assert !(builtins.elem "kvm" (virtualization { enable = false; }).groups);
