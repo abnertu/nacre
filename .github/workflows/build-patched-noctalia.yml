@@ -1,0 +1,79 @@
+name: Build Patched Noctalia
+# Builds the patched Noctalia package as `nacre upgrade system` does on Arch:
+# makepkg --check on the rendered PKGBUILD in an Arch container.
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 3 * * 1"
+  push:
+    branches: [main]
+    paths: &paths
+      - flake.lock
+      - Justfile
+      - modules/noctalia/**
+      - platforms/arch/**
+      - scripts/build_patched_noctalia.py
+      - .github/workflows/build-patched-noctalia.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+# Pull requests replace their previous run; every run on main and every
+# called run keeps its own group, so none is lost.
+concurrency:
+  group: build-patched-noctalia-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build_patched_noctalia:
+    name: Build and Test Patched Noctalia on Arch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      # Deletes the replaced compiler cache entry on main.
+      actions: write
+    env:
+      SAVE_CACHE: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    steps:
+      - name: Check Out Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Restore the Compiler Cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-noctalia-${{ github.run_id }}
+          restore-keys: ccache-noctalia-
+
+      - name: Build, Install and Run the Package
+        run: nix run --no-update-lock-file .#just -- check-noctalia "$RUNNER_TEMP/ccache"
+
+      - name: Save the Compiler Cache
+        if: env.SAVE_CACHE == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-noctalia-${{ github.run_id }}
+
+      - name: Delete Replaced Compiler Caches
+        if: env.SAVE_CACHE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEEP: ccache-noctalia-${{ github.run_id }}
+        run: |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key ccache-noctalia- --json key --jq '.[].key' |
+            while read -r key; do
+              [[ $key == "$KEEP" ]] || gh cache delete --repo "$GITHUB_REPOSITORY" "$key"
+            done
