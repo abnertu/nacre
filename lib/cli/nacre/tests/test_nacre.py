@@ -1253,6 +1253,8 @@ class NacreTests(unittest.TestCase):
         cases = (
             ({}, ("--user", "bob")),
             ({}, ("--hostname", "Bad.Name")),
+            # useradd and hostnamectl accept at most 32 characters.
+            ({}, ("--hostname", "h" * 33)),
             ({}, ("--snapshot", "2026-13-01")),
             ({"wheel": "someone"}, ()),
             ({}, ("--role", "runner")),
