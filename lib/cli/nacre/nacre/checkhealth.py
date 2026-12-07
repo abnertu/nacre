@@ -243,15 +243,8 @@ def check_patched(machine: Machine) -> Finding:
             continue
         # The patched build follows one repository release, such as 5.6.0-2 for 5.6.0-2.1.
         follows = version.rpartition(".")[0]
-        info = query("env", "LC_ALL=C", "pacman", "-Si", name) or ""
-        repository = next(
-            (
-                line.split(":", 1)[1].strip()
-                for line in info.splitlines()
-                if line.startswith("Version")
-            ),
-            follows,
-        )
+        # -dd leaves out the dependencies that a sync of `name` would add.
+        repository = query("pacman", "-Sddp", "--print-format", "%v", name) or follows
         if repository != follows:
             problems.append(
                 f"{name}: the repository has {repository}, the patch follows {follows}; "

@@ -716,7 +716,7 @@ class NacreTests(unittest.TestCase):
             self.root / "bin/pacman",
             f'case "$*" in\n'
             f'  "-Q noctalia") sed -n 1p {status} ;;\n'
-            f'  "-Si noctalia") sed -n 2p {status} ;;\n'
+            f'  "-Sddp --print-format %v noctalia") sed -n 2p {status} ;;\n'
             "  *) exit 1 ;;\n"
             "esac",
         )
@@ -731,7 +731,7 @@ class NacreTests(unittest.TestCase):
                 installed=installed, source=source, repository=repository
             ):
                 marker.write_text(source + "\n")
-                status.write_text(f"{installed}\nVersion         : {repository}\n")
+                status.write_text(f"{installed}\n{repository}\n")
                 result = self.run_nacre("checkhealth", **env)
                 found = [
                     line
