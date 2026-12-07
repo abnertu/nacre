@@ -227,9 +227,13 @@ class Switch:
                 prepared.append(extension["name"])
         return prepared
 
+    def kernel_replaced(self) -> bool:
+        """Whether the running kernel has no installed modules, so it needs a reboot."""
+        return not (self.root / "usr/lib/modules" / self.kernel).is_dir()
+
     def check_kernel(self) -> None:
         """Raise `Failure` (exit 75) if the running kernel has no installed modules."""
-        if not (self.root / "usr/lib/modules" / self.kernel).is_dir():
+        if self.kernel_replaced():
             raise Failure(
                 f"kernel modules do not match running kernel {self.kernel}; "
                 "reboot, then rerun the deployment",
@@ -473,7 +477,7 @@ class Switch:
                         "~",
                         f"{upgrades} repository package upgrades available (installed by nacre upgrade system)",
                     )
-            if not (self.root / "usr/lib/modules" / self.kernel).is_dir():
+            if self.kernel_replaced():
                 self.plan_line(
                     "!",
                     f"kernel modules do not match running kernel {self.kernel}; reboot first",
