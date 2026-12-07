@@ -331,15 +331,12 @@ def noctalia_drift(flake: Path, overrides: list[str]) -> tuple[bool, str | None]
         ):
             return True, "noctalia-config is not installed; run nacre switch"
         return False, None
-    try:
-        result = subprocess.run(
-            ["noctalia-config", "capture", "--check", "--repo", str(flake), *overrides],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
-        return True, "noctalia-config is not installed; run nacre switch"
+    result = subprocess.run(
+        ["noctalia-config", "capture", "--check", "--repo", str(flake), *overrides],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     if result.returncode in (0, NOCTALIA_DISABLED):
         return result.returncode == 0, None
     if result.returncode == NOCTALIA_UNCAPTURED:
