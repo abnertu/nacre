@@ -111,10 +111,16 @@ jobs:
         if: env.SAVE_CACHE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          KEEP: container-packages-${{ github.run_id }}
+          PREFIX: container-packages-
         shell: bash # adds pipefail, so a failed listing fails the step
+        # Deletes only entries of older runs, so concurrent runs keep each other's.
+        # A concurrent run can delete the same entry first; only a remaining entry fails.
         run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --key container-packages- --json key --jq '.[].key' |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key "$PREFIX" --json key --jq '.[].key' |
             while read -r key; do
-              [[ $key == "$KEEP" ]] || gh cache delete --repo "$GITHUB_REPOSITORY" "$key"
+              (( ${key#"$PREFIX"} < GITHUB_RUN_ID )) || continue
+              if ! gh cache delete --repo "$GITHUB_REPOSITORY" "$key"; then
+                remaining=$(gh cache list --repo "$GITHUB_REPOSITORY" --key "$key" --json key --jq '.[].key')
+                if grep -qx -- "$key" <<<"$remaining"; then exit 1; fi
+              fi
             done
