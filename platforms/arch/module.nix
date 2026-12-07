@@ -300,9 +300,7 @@ in
       };
       "sysctl.d/99-nix-config.conf" = {
         text = lib.concatStrings (
-          lib.mapAttrsToList (key: value: "${key} = ${toString value}\n") (
-            lib.filterAttrs (_: value: value != null) config.boot.kernel.sysctl
-          )
+          lib.mapAttrsToList (key: value: "${key} = ${toString value}\n") config.boot.kernel.sysctl
         );
         adopt = baseline true;
       };

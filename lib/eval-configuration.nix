@@ -24,11 +24,6 @@ let
         {
           # Lazy, as in NixOS: only a value that builds something reads it.
           _module.args.pkgs = inputs.nixpkgs.legacyPackages.${config.nixpkgs.hostPlatform};
-          # Throughput defaults; features add the keys they need. Override individual keys.
-          boot.kernel.sysctl = lib.mapAttrs (_: lib.mkDefault) {
-            "net.core.default_qdisc" = "fq";
-            "net.ipv4.tcp_congestion_control" = "bbr";
-          };
         }
       )
     ]
@@ -55,7 +50,7 @@ let
     inherit (cfg.boot) kernelModules;
     sysctl = cfg.boot.kernel.sysctl;
     grubKernelParams = cfg.boot.grub.kernelParams;
-    nixSettings = cfg.nix.settings;
+    nixSettings = cfg.nix.deployedSettings;
     ai = import ../modules/ai/interface.nix {
       inherit lib;
       raw = cfg.programs.ai;

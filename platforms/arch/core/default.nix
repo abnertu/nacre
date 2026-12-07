@@ -13,8 +13,7 @@ let
   deploymentUser = config.users.users.${username};
   inherit (config.hardware) initramfs;
   grubKernelParams = config.boot.grub.kernelParams;
-  nixSettings = config.nix.settings;
-  sysctl = lib.filterAttrs (_: value: value != null) config.boot.kernel.sysctl;
+  nixSettings = config.nix.deployedSettings;
   files = ../files;
   read = name: builtins.readFile (files + "/${name}");
   grub = import ./grub.nix {
@@ -39,30 +38,19 @@ let
     text =
       "# nix-config receipts 1\n"
       + lib.concatStrings (
-        lib.mapAttrsToList
-          (
-            key: value:
-            let
-              rendered =
-                if builtins.isList value then
-                  lib.concatStringsSep " " value
-                else if builtins.isBool value then
-                  lib.boolToString value
-                else
-                  toString value;
-            in
-            "${key} = ${rendered}\n"
-          )
-          (
-            nixSettings
-            // {
-              trusted-users = [
-                "root"
-                "@wheel"
-                username
-              ];
-            }
-          )
+        lib.mapAttrsToList (
+          key: value:
+          let
+            rendered =
+              if builtins.isList value then
+                lib.concatStringsSep " " value
+              else if builtins.isBool value then
+                lib.boolToString value
+              else
+                toString value;
+          in
+          "${key} = ${rendered}\n"
+        ) nixSettings
       );
     action = "nix-daemon";
     create = true;
@@ -96,7 +84,7 @@ let
     ];
     inherit (config.boot) kernelModules;
     inherit grubKernelParams;
-    sysctl = lib.mapAttrs (_: toString) sysctl;
+    sysctl = lib.mapAttrs (_: toString) config.boot.kernel.sysctl;
     inherit (config.boot.kernel) sysctlModules;
     inherit (config.security) fileCapabilities;
     inherit extensions;

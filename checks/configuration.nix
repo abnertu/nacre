@@ -226,10 +226,11 @@ let
     extra:
     let
       inherit (evaluate [ (disabledModule // extra) ]) checked;
-      sysctl = lib.filterAttrs (_: value: value != null) checked.boot.kernel.sysctl;
     in
     {
-      keys = lib.filter (key: builtins.elem key forwarding) (builtins.attrNames sysctl);
+      keys = lib.filter (key: builtins.elem key forwarding) (
+        builtins.attrNames checked.boot.kernel.sysctl
+      );
       modules = checked.boot.kernelModules;
     };
   # Each output value of a machine fails when one assertion fails.

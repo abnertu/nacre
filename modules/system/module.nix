@@ -30,9 +30,27 @@ in
       internal = true;
       description = "The managed native settings. An unmanaged setting is null.";
     };
+    nix.deployedSettings = lib.mkOption {
+      type = lib.types.attrs;
+      readOnly = true;
+      internal = true;
+      description = "`nix.settings` with `trusted-users` set to root, `@wheel` and the deployment user.";
+    };
   };
 
   config = {
+    nix.deployedSettings = config.nix.settings // {
+      trusted-users = [
+        "root"
+        "@wheel"
+        config.deployment.username
+      ];
+    };
+    # Throughput defaults; features add the keys they need. Override individual keys.
+    boot.kernel.sysctl = lib.mapAttrs (_: lib.mkDefault) {
+      "net.core.default_qdisc" = "fq";
+      "net.ipv4.tcp_congestion_control" = "bbr";
+    };
     system.settings = {
       hostname.enable = config.networking.hostname.enable;
       # The system adapter refuses nftables.service while the firewall runs.

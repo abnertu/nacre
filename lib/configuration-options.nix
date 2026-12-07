@@ -139,6 +139,8 @@ in
     kernel.sysctl = mkOption {
       type = types.attrsOf (types.nullOr (types.either types.str types.int));
       default = { };
+      # A null value withdraws a lower-priority definition and leaves no key.
+      apply = lib.filterAttrs (_: value: value != null);
       example = {
         "vm.swappiness" = 10;
       };

@@ -107,7 +107,7 @@ in
     )
   ) etcEntries;
 
-  boot.kernel.sysctl = lib.filterAttrs (_: value: value != null) checked.boot.kernel.sysctl;
+  boot.kernel.sysctl = checked.boot.kernel.sysctl;
   # As on Arch: a withdrawn sysctl key returns to its value before Nacre, and
   # a module that Nacre loaded is unloaded when unused. Runs before units restart.
   system.activationScripts.nacreRuntime = {
@@ -116,9 +116,7 @@ in
       let
         manifest = pkgs.writeText "nacre-runtime.json" (
           builtins.toJSON {
-            sysctl = lib.mapAttrs (_: toString) (
-              lib.filterAttrs (_: value: value != null) checked.boot.kernel.sysctl
-            );
+            sysctl = lib.mapAttrs (_: toString) checked.boot.kernel.sysctl;
             inherit (checked.boot) kernelModules;
           }
         );
@@ -131,12 +129,6 @@ in
   boot.kernelModules = checked.boot.kernelModules;
   boot.initrd.kernelModules = lib.mkIf checked.hardware.initramfs.enable checked.hardware.initramfs.modules;
 
-  nix.settings = checked.nix.settings // {
-    trusted-users = [
-      "root"
-      "@wheel"
-      checked.deployment.username
-    ];
-  };
+  nix.settings = checked.nix.deployedSettings;
 
 }
