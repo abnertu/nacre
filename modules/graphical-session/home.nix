@@ -28,9 +28,13 @@ let
     ];
     Wants = [ "noctalia.service" ];
   };
-  waitForStatusNotifierWatcher = ''
-    ${bin "bash"} -c 'deadline=$$((SECONDS + 10)); while (( SECONDS < deadline )); do ${bin "busctl"} --user --timeout=1s get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems >/dev/null 2>&1 && exit 0; ${bin "sleep"} 0.1; done; exit 0'
-  '';
+  waitForStatusNotifierWatcher = lib.escapeShellArgs [
+    (bin "bash")
+    "${./wait-for-tray.sh}"
+    (bin "busctl")
+    (bin "sleep")
+    "10"
+  ];
   # Vicinae can run without a tray; timeout deliberately permits degraded startup.
   restartableService = {
     Restart = "on-failure";

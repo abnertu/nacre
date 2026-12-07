@@ -2,7 +2,6 @@
 """Assert systemd relationships on generated units, including repeated keys."""
 
 import json
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,10 +29,9 @@ def unit(name):
 
 class SessionTests(unittest.TestCase):
     def test_launcher_wait_bounds_slow_calls_and_degrades(self):
-        launcher = unit("vicinae")
-        script = (
-            launcher["ExecStartPre"][0].split(" -c '", 1)[1][:-1].replace("$$", "$")
-        )
+        _bash, script, _busctl, _sleep, _seconds = unit("vicinae")["ExecStartPre"][
+            0
+        ].split()
         with tempfile.TemporaryDirectory() as directory:
             fake = Path(directory) / "busctl"
             for mode in ("ready", "unavailable", "hung"):
@@ -50,13 +48,12 @@ class SessionTests(unittest.TestCase):
                     "raise SystemExit(1)\n"
                 )
                 fake.chmod(0o755)
-                candidate = (
-                    script.replace("/usr/bin/busctl", str(fake))
-                    .replace("/usr/bin/sleep", shutil.which("sleep"))
-                    .replace("SECONDS + 10", "SECONDS + 1")
-                )
                 started = time.monotonic()
-                subprocess.run(["bash", "-c", candidate], check=True, timeout=3)
+                subprocess.run(
+                    ["bash", script, str(fake), "sleep", "1"],
+                    check=True,
+                    timeout=3,
+                )
                 self.assertLess(time.monotonic() - started, 2.5)
 
     def test_launcher_releases_watcher_before_shell_stops(self):
