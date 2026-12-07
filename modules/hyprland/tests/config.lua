@@ -57,7 +57,6 @@ local function declaration(path)
   })
 end
 
--- luacheck: globals hl
 hl = declaration("hl")
 
 ---@param expected string

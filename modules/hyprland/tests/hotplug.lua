@@ -2,7 +2,6 @@
 local root = debug.getinfo(1, "S").source:sub(2):match("(.+)/tests/[^/]+$") or "."
 package.path = root .. "/config/lua/?.lua;" .. root .. "/config/lua/?/init.lua;" .. package.path
 local events, timers, commands = {}, {}, {}
--- luacheck: globals hl
 hl = {
   on = function(event, callback)
     local subscription = { active = true, callback = callback }

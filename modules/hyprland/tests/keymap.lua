@@ -63,7 +63,6 @@ end
 
 local binds = keymap.collect(stub)
 -- Function binds read the global `hl` when they run.
--- luacheck: globals hl
 hl = stub
 
 for _, bind in ipairs(binds) do

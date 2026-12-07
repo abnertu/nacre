@@ -17,7 +17,6 @@ local stub = {
   end,
 }
 local entries = keymap.collect(stub)
--- luacheck: globals hl
 hl = stub
 
 for _, entry in ipairs(entries) do
