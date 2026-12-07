@@ -26,11 +26,13 @@ let
     config.resolvedPackages ? ${name}
     && config.resolvedPackages.${name}.install
     && config.resolvedPackages.${name}.source == "native";
-  # A change of the main file or of a feature's drop-in restarts NetworkManager.
+  # A change of the main file or of an enabled drop-in restarts NetworkManager.
+  # Enabling or disabling a drop-in changes the list, so it restarts too.
   main = "NetworkManager/conf.d/main.conf";
-  dropIns = lib.filter (name: lib.hasPrefix "NetworkManager/conf.d/" name && name != main) (
-    builtins.attrNames config.environment.etc
-  );
+  dropIns = lib.filter (
+    name:
+    lib.hasPrefix "NetworkManager/conf.d/" name && name != main && config.environment.etc.${name}.enable
+  ) (builtins.attrNames config.environment.etc);
   restartTriggers = map (name: config.environment.etc.${name}.trigger) ([ main ] ++ dropIns);
 in
 {
