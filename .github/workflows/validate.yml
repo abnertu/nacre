@@ -114,7 +114,7 @@ jobs:
         uses: ./.github/actions/install-nix
         with:
           store-on-temporary-disk: true
-            system-features = nixos-test benchmark big-parallel kvm
+          extra-config: system-features = nixos-test benchmark big-parallel kvm
 
       - name: Enable KVM for the Test VM
         run: |

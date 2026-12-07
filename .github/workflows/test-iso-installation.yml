@@ -22,6 +22,7 @@ on:
       - checks/fixtures/iso-*
       - Justfile
       - .github/workflows/test-iso-installation.yml
+      - .github/actions/install-nix/**
   pull_request:
     paths:
       - flake.lock
@@ -36,6 +37,7 @@ on:
       - checks/fixtures/iso-*
       - Justfile
       - .github/workflows/test-iso-installation.yml
+      - .github/actions/install-nix/**
 
 permissions:
   contents: read

@@ -17,6 +17,7 @@ on:
       - platforms/arch/**
       - scripts/build_patched_noctalia.py
       - .github/workflows/build-patched-noctalia.yml
+      - .github/actions/install-nix/**
   pull_request:
     paths: *paths
 

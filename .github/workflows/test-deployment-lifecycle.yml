@@ -24,6 +24,7 @@ on:
       - checks/fixtures/**
       - checks/parity/**
       - .github/workflows/test-deployment-lifecycle.yml
+      - .github/actions/install-nix/**
   pull_request:
     paths: *paths
 
