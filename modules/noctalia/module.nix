@@ -93,13 +93,16 @@ in
       default = true;
     };
     build = lib.mkOption {
-      type = lib.types.attrs;
+      type = lib.types.submodule {
+        options = lib.genAttrs [ "version" "release" "sourceMarker" "pkgbuild" ] (
+          _: lib.mkOption { type = lib.types.str; }
+        );
+      };
       readOnly = true;
       internal = true;
-      description = "The patched Noctalia: version, source and, on Arch, its PKGBUILD.";
+      description = "The patched Noctalia's version, Arch release, source marker and PKGBUILD directory.";
       default = {
-        inherit version release source;
-        package = "noctalia ${version}-${release}";
+        inherit version release;
         sourceMarker = builtins.baseNameOf source;
         pkgbuild = "${pkgbuild}";
       };
