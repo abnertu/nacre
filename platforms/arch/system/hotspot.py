@@ -14,22 +14,6 @@ if TYPE_CHECKING:
     from runtime import System
 
 
-def validate_hotspot_address(address_str: str) -> ipaddress.IPv4Interface:
-    """Validate that the address is a usable IPv4 host address with subnet <= 30."""
-    try:
-        address = ipaddress.IPv4Interface(address_str)
-        if address.network.prefixlen > 30 or address.ip in (
-            address.network.network_address,
-            address.network.broadcast_address,
-        ):
-            raise ValueError
-        return address
-    except ValueError:
-        raise Conflict(
-            "hotspot requires a usable IPv4 host address and subnet"
-        ) from None
-
-
 def hotspot_properties(desired: HotspotSettings) -> dict[str, str]:
     """Build the dictionary of NetworkManager connection properties for the AP."""
     return {
@@ -146,9 +130,6 @@ class Hotspot:
 
     def preflight(self) -> None:
         d = self.desired
-        validate_hotspot_address(d["address"])
-        if d["interface"] == d["uplink"]:
-            raise Conflict("hotspot and uplink interfaces must differ")
         self.system.ready_unit("NetworkManager.service")
 
         links: object = json.loads(self.run("ip", "-j", "link", "show").stdout)
