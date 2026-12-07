@@ -215,7 +215,6 @@ class SystemTests(unittest.TestCase):
             "firewall": False,
             "files": {},
             "trimDropin": "[Timer]\nPersistent=false\n",
-            "paths": {},
         }
         self.system = System(self.d, self.files, self.native)
         self.output = io.StringIO()

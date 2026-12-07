@@ -49,6 +49,11 @@ from state import (
 DROPIN_FILE = "60-nix-config.conf"
 LOCALE_BLOCK = "nix-config locales"
 TRIM_DROPIN = f"/etc/systemd/system/fstrim.timer.d/{DROPIN_FILE}"
+VCONSOLE = "/etc/vconsole.conf"
+LOCALE_GEN = "/etc/locale.gen"
+LOCALE_CONF = "/etc/locale.conf"
+LOCALTIME = "/etc/localtime"
+HOSTNAME = "/etc/hostname"
 
 
 # Native commands that convergence of each setting runs.
@@ -398,7 +403,7 @@ class System(BaseAdapter[SystemRequest]):
         values = {"KEYMAP": desired["keymap"]}
         if desired["font"] is not None:
             values["FONT"] = desired["font"]
-        path = self.path_str("vconsole", "/etc/vconsole.conf")
+        path = VCONSOLE
         return replace_keys(self.files.read(path), values, source=path)
 
     def generated_locales(self, path: str, locales: list[str]) -> str:
@@ -547,16 +552,12 @@ class System(BaseAdapter[SystemRequest]):
         """Read every file that a declared setting rewrites, so conflicts stop here."""
         d, f = self.desired, self.files
         if (locale := d["locale"]) is not None:
-            self.generated_locales(
-                self.path_str("localeGen", "/etc/locale.gen"), locale["generated"]
-            )
-            self.locale_conf(
-                self.path_str("localeConf", "/etc/locale.conf"), locale["lang"]
-            )
+            self.generated_locales(LOCALE_GEN, locale["generated"])
+            self.locale_conf(LOCALE_CONF, locale["lang"])
         if d["timeZone"] is not None:
             self.localtime()
         if d["hostname"] is not None:
-            f.read(self.path_str("hostnameFile", "/etc/hostname"))
+            f.read(HOSTNAME)
         for name, text in d["files"].items():
             f.dropin(name, text, file_name=DROPIN_FILE)
         if (console := d["console"]) is not None:
@@ -623,7 +624,7 @@ class System(BaseAdapter[SystemRequest]):
     def converge_locale(self, value: Locale) -> None:
         """Generate the declared locales and set the system language."""
         f = self.files
-        locale_gen_path = self.path_str("localeGen", "/etc/locale.gen")
+        locale_gen_path = LOCALE_GEN
         self.write(
             locale_gen_path,
             self.generated_locales(locale_gen_path, value["generated"]),
@@ -641,7 +642,7 @@ class System(BaseAdapter[SystemRequest]):
                 raise Conflict(
                     "required locales were not generated: " + " ".join(absent)
                 )
-        locale_conf_path = self.path_str("localeConf", "/etc/locale.conf")
+        locale_conf_path = LOCALE_CONF
         original = self.remember_file("locale:conf", locale_conf_path)
         self.write(
             locale_conf_path,
@@ -654,7 +655,7 @@ class System(BaseAdapter[SystemRequest]):
     def converge_timezone(self, zone: str) -> None:
         """Point /etc/localtime at `zone` through timedated."""
         f = self.files
-        localtime_path = self.path_str("localtime", "/etc/localtime")
+        localtime_path = LOCALTIME
         target = f.path(localtime_path, symlink_leaf=True)
         expected = "/usr/share/zoneinfo/" + zone
         previous = (
@@ -696,7 +697,7 @@ class System(BaseAdapter[SystemRequest]):
     def converge_hostname(self, hostname: str) -> None:
         """Set the static and transient hostname, and repair /etc/hostname."""
         f = self.files
-        hostname_path = self.path_str("hostnameFile", "/etc/hostname")
+        hostname_path = HOSTNAME
         previous = (
             self.records["hostname:static"]["previous"]
             if "hostname:static" in self.records
@@ -776,7 +777,7 @@ class System(BaseAdapter[SystemRequest]):
     def converge_console(self, console: Console) -> None:
         """Prepare the console keymap and font for the next boot."""
         f = self.files
-        vconsole_path = self.path_str("vconsole", "/etc/vconsole.conf")
+        vconsole_path = VCONSOLE
         original = self.remember_file("console:vconsole", vconsole_path)
         if self.write(vconsole_path, self.console(console), "console") or f.pending(
             "console"
@@ -814,7 +815,7 @@ class System(BaseAdapter[SystemRequest]):
         for name, text in d["files"].items():
             changes += self.plan_dropin(name, text)
         if (console := d["console"]) is not None:
-            vconsole_path = self.path_str("vconsole", "/etc/vconsole.conf")
+            vconsole_path = VCONSOLE
             changes.append(self.plan_file(vconsole_path, self.console(console)))
         if d["trim"] is not None:
             path, text = self.trim_dropin(d["trimDropin"])
@@ -826,8 +827,8 @@ class System(BaseAdapter[SystemRequest]):
 
     def plan_locale(self, locale: Locale) -> list[Change]:
         """The locale.gen, locale generation and locale.conf changes."""
-        locale_gen_path = self.path_str("localeGen", "/etc/locale.gen")
-        locale_conf_path = self.path_str("localeConf", "/etc/locale.conf")
+        locale_gen_path = LOCALE_GEN
+        locale_conf_path = LOCALE_CONF
         changes = [
             self.plan_file(
                 locale_gen_path,
@@ -853,7 +854,7 @@ class System(BaseAdapter[SystemRequest]):
 
     def plan_hostname(self, hostname: str) -> Change:
         """The hostname change, if the static, transient or file name differs."""
-        hostname_path = self.path_str("hostnameFile", "/etc/hostname")
+        hostname_path = HOSTNAME
         current = get_hostname(native=self.native, kind="--static")
         transient = get_hostname(native=self.native, kind="--transient")
         if (

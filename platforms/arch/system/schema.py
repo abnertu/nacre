@@ -51,14 +51,6 @@ class Hotspot(TypedDict):
     ipv6: str
 
 
-class Paths(TypedDict):
-    vconsole: str
-    localeGen: str
-    localeConf: str
-    localtime: str
-    hostnameFile: str
-
-
 class SystemManifest(TypedDict):
     locale: Locale | None
     timeZone: str | None
@@ -73,7 +65,6 @@ class SystemManifest(TypedDict):
     hotspot: Hotspot | None
     files: dict[str, str]
     trimDropin: str
-    paths: Paths
 
 
 class SystemRequest(SystemManifest, total=False):
