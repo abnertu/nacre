@@ -17,7 +17,7 @@ services.gitlabRunner.configFiles = [
 
 Each filename identifies an instance. The first file's directory bounds all selected files, shared `extends` bases and relative CA certificates.
 Keep dependencies within that directory. Nacre copies only those public files and preserves their relative paths.
-Never declare tokens, registration files or private keys. Read the [controller configuration format](https://github.com/abnertu/gitlab-runnerctl#configure) for public TOML fields.
+Never declare tokens, registration files or private keys. Read the [controller configuration format](https://github.com/abnertu/gitlab-runnerctl/blob/main/docs/configuration.md) for public TOML fields.
 
 The configured package and app supply every declared file on every invocation. Flake checks validate the complete public configuration independently of deployment enablement.
 
