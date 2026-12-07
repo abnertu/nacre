@@ -29,7 +29,7 @@ class NacreTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.home = self.root / "home"
-        self.flake = self.home / ".config/nix"
+        self.flake = self.home / ".config/nacre"
         self.flake.mkdir(parents=True)
         (self.flake / "flake.nix").write_text("{}")
         self.calls = self.root / "calls"
@@ -171,15 +171,15 @@ class NacreTests(unittest.TestCase):
         self.assertEqual(list(package.rglob("*.pyc")), [])
 
     def test_checkout_resolution(self):
-        nacre = self.home / ".config/nacre"
-        nacre.mkdir()
-        (nacre / "flake.nix").write_text("{}")
+        other = self.root / "other"
+        other.mkdir()
+        (other / "flake.nix").write_text("{}")
         self.run_nacre("build")
-        self.assertIn(f"{nacre}#deployment", self.recorded()[-1])
-        self.run_nacre("build", NACRE_DIR=str(self.flake))
         self.assertIn(f"{self.flake}#deployment", self.recorded()[-1])
+        self.run_nacre("build", NACRE_DIR=str(other))
+        self.assertIn(f"{other}#deployment", self.recorded()[-1])
         self.run_nacre("build", NACRE_DIR="")
-        self.assertIn(f"{nacre}#deployment", self.recorded()[-1])
+        self.assertIn(f"{self.flake}#deployment", self.recorded()[-1])
         result = self.run_nacre("--dir", str(self.root), "build")
         self.assertEqual(result.returncode, 2)
         self.assertIn("no checkout found", result.stderr)

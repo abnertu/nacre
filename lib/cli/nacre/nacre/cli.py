@@ -61,7 +61,7 @@ Features
   hotspot prepare          create the declared hotspot connection
   noctalia ACTION [ARGS]   ACTION: capture, deploy
 
-The checkout is --dir, else $NACRE_DIR, else ~/.config/nacre or ~/.config/nix.
+The checkout is --dir, else $NACRE_DIR, else ~/.config/nacre.
 --override-input reaches every Nix evaluation, for example to try a local
 Nacre checkout: nacre --override-input nacre path:$HOME/codebase/nacre switch
 """

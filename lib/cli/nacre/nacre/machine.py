@@ -14,13 +14,11 @@ from .common import config_home, state_home
 
 
 def find_flake(explicit: str | None) -> Path | None:
-    """The checkout: `explicit`, else ~/.config/nacre, else ~/.config/nix."""
+    """The checkout: `explicit`, else ~/.config/nacre."""
     if explicit:
         return Path(explicit)
-    for candidate in (config_home() / "nacre", config_home() / "nix"):
-        if (candidate / "flake.nix").is_file():
-            return candidate
-    return None
+    candidate = config_home() / "nacre"
+    return candidate if (candidate / "flake.nix").is_file() else None
 
 
 def plain_output(verbose: bool) -> bool:

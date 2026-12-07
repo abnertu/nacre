@@ -53,7 +53,7 @@ When a prerequisite is missing, the script enables `[multilib]` and installs bas
 
 | Checkout | Command |
 | --- | --- |
-| `NACRE_DIR`, else `~/.config/nacre`, else `~/.config/nix`, with a `flake.nix` | `nacre upgrade self` |
+| `NACRE_DIR`, else `~/.config/nacre`, with a `flake.nix` | `nacre upgrade self` |
 | None, `NACRE_REPO` set | `nacre install --repo "$NACRE_REPO"` |
 | None | `nacre install` |
 
