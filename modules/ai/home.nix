@@ -8,10 +8,7 @@
 }:
 (import ./default.nix {
   inherit lib;
-  config = import ./interface.nix {
-    inherit lib;
-    raw = nacreConfig.programs.ai;
-  };
+  config = nacreConfig.ai.resolved;
   skillSources = {
     inherit (inputs)
       matt-pocock-skills

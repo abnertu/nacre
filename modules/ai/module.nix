@@ -8,6 +8,17 @@ in
   imports = [
   ];
   options.programs.ai = import ./options.nix { inherit lib; };
+  # interface.nix evaluates programs.ai as a module, so the result lives outside it.
+  options.ai.resolved = lib.mkOption {
+    type = lib.types.attrs;
+    readOnly = true;
+    internal = true;
+    default = import ./interface.nix {
+      inherit lib;
+      raw = cfg;
+    };
+    description = "The typed AI configuration: programs.ai validated, with profile presets from the model inventory.";
+  };
   # Package inventory of logical names. modules/packages/catalog.nix maps them
   # and tells you how to change them. `required` lists the packages that a Nacre
   # unit, session, alias or configuration file starts or loads.

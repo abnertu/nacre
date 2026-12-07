@@ -28,10 +28,7 @@ let
   inherit (checked.deployment) username;
   nacre = import ../../lib/cli/nacre { inherit lib pkgs; };
   adapterPython = inputs.nix-adapter.packages.${system}.adapterPython;
-  aiConfig = import ../../modules/ai/interface.nix {
-    inherit lib;
-    raw = checked.programs.ai;
-  };
+  aiConfig = checked.ai.resolved;
   ai = import ../../modules/ai {
     inherit lib;
     config = aiConfig;

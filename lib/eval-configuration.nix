@@ -51,10 +51,7 @@ let
     sysctl = cfg.boot.kernel.sysctl;
     grubKernelParams = cfg.boot.grub.kernelParams;
     nixSettings = cfg.nix.deployedSettings;
-    ai = import ../modules/ai/interface.nix {
-      inherit lib;
-      raw = cfg.programs.ai;
-    };
+    ai = cfg.ai.resolved;
     inherit (cfg.system) settings;
     powerpanel = cfg.services.powerpanel;
     users = lib.mapAttrs (_: user: builtins.removeAttrs user [ "home" ]) cfg.users.users;
