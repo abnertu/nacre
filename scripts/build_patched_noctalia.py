@@ -1,9 +1,9 @@
 """Build the patched Noctalia package as `nacre upgrade system` does, in an Arch container.
 
-The container installs the machine's `patched-build` inventory and the
-package's runtime dependencies, then runs makepkg without --syncdeps, as
-`nacre upgrade system` does: a build tool missing from that inventory fails
-the run. The rendered makepkg.conf gains only ccache. The run installs the
+The container installs the Arch packages that `nacre upgrade system`
+installs before the build: the `patched-build` inventory and the repository
+`noctalia`, which brings the runtime dependencies. makepkg then runs without
+--syncdeps, so a dependency that a machine would lack fails the run. The rendered makepkg.conf gains only ccache. The run installs the
 package and runs `noctalia --version`. A failed build or check fails the run.
 """
 
@@ -18,7 +18,13 @@ NAME = "nacre-patched-noctalia"
 BUILDER = "builder"
 # The fixture machine enables the desktop and the patch.
 BUILD = "#lib.configuration.desktop.noctalia.build.pkgbuild"
-INVENTORY = "#lib.configuration.packageInventory.patched-build.required"
+RESOLVED = "#lib.configuration.resolvedPackages"
+# The filter of lib.configuration.arch.pacman, for the owners whose packages a
+# machine has before the patched build.
+SELECT = """ps: map (p: p.arch.name) (builtins.filter (p:
+  p.install && p.source == "native" && p.arch.manager == "pacman"
+  && builtins.any (o: builtins.elem o [ "patched-build" "noctalia" ]) p.owners
+) (builtins.attrValues ps))"""
 CONTEXT = "p: builtins.head (builtins.attrNames (builtins.getContext p))"
 # The production configuration, with only the compiler cache turned on.
 CCACHE_CONF = """\
@@ -28,10 +34,8 @@ BUILDENV=("${BUILDENV[@]/#!ccache/ccache}")
 """
 PREPARE = f"""\
 set -euo pipefail
-# Runtime dependencies come from the desktop inventory on a machine.
-depends=$(source /pkgbuild/PKGBUILD && printf '%s\n' "${{depends[@]}}")
 # shellcheck disable=SC2086 # word splitting is the point
-pacman -Syu --noconfirm --needed ccache sudo $PACKAGES $depends
+pacman -Syu --noconfirm --needed ccache sudo $PACKAGES
 useradd --create-home {BUILDER}
 printf '%s\\n' '{BUILDER} ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/{BUILDER}
 install -d -o {BUILDER} /build
@@ -77,10 +81,8 @@ def pkgbuild(repo: Path) -> Path:
 
 
 def inventory(repo: Path) -> str:
-    """The `patched-build` package names, as `nacre upgrade system` installs them."""
-    names = run(
-        "nix", "eval", "--json", f"{repo}{INVENTORY}", "--apply", "map (p: p.name)"
-    )
+    """The resolved Arch names that a machine installs before the build."""
+    names = run("nix", "eval", "--json", f"{repo}{RESOLVED}", "--apply", SELECT)
     return " ".join(json.loads(names))
 
 

@@ -12,6 +12,8 @@ on:
       - flake.lock
       - Justfile
       - modules/noctalia/**
+      - modules/packages/**
+      - checks/fixtures/**
       - platforms/arch/**
       - scripts/build_patched_noctalia.py
       - .github/workflows/build-patched-noctalia.yml
@@ -71,10 +73,16 @@ jobs:
         if: env.SAVE_CACHE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          KEEP: ccache-noctalia-${{ github.run_id }}
+          PREFIX: ccache-noctalia-
         shell: bash # adds pipefail, so a failed listing fails the step
+        # Deletes only entries of older runs, so concurrent runs keep each other's.
+        # A concurrent run can delete the same entry first; only a remaining entry fails.
         run: |
-          gh cache list --repo "$GITHUB_REPOSITORY" --key ccache-noctalia- --json key --jq '.[].key' |
+          gh cache list --repo "$GITHUB_REPOSITORY" --key "$PREFIX" --json key --jq '.[].key' |
             while read -r key; do
-              [[ $key == "$KEEP" ]] || gh cache delete --repo "$GITHUB_REPOSITORY" "$key"
+              (( ${key#"$PREFIX"} < GITHUB_RUN_ID )) || continue
+              if ! gh cache delete --repo "$GITHUB_REPOSITORY" "$key"; then
+                remaining=$(gh cache list --repo "$GITHUB_REPOSITORY" --key "$key" --json key --jq '.[].key')
+                if grep -qx -- "$key" <<<"$remaining"; then exit 1; fi
+              fi
             done
