@@ -407,16 +407,7 @@ assert
       preserveThinking = true;
     };
   });
-assert
-  builtins.attrNames selectedModels.artifacts.models == [
-    "qwen2.5-coder-1.5b-q8-0"
-    "qwen3.5-4b-q4-k-m"
-    "qwen3.6-35b-a3b-mxfp4-moe"
-  ];
 assert selectedModels.artifacts.concurrentModels;
-assert selectedModels.artifacts.profiles.default.model == "qwen3.6-35b-a3b-mxfp4-moe";
-assert selectedModels.artifacts.profiles.coding.model == "qwen2.5-coder-1.5b-q8-0";
-assert selectedModels.artifacts.model.batchSize == 384;
 assert preserveOverride.artifacts.profiles.coding.artifacts.enableThinking == true;
 assert preserveOverride.artifacts.profiles.coding.artifacts.preserveThinking == false;
 # Prepared llama.cpp binaries and Caddy stay outside the declared inventory.

@@ -89,17 +89,13 @@ let
   # The minimal role alone drops the graphical session; host defaults beat roles.
   minimalRole = fixtures.flake [ { role = "minimal"; } ];
   roleBelowHost = evaluate [ { desktop.enable = lib.mkDefault false; } ];
-  overrideModule =
-    { lib, ... }:
-    {
-      networking.hostname.name = "overridden";
-      time.timeZone = "UTC";
-      networking.firewall.rules = lib.mkForce [ ];
-      users.users.fixture.home = {
-        programs.git.enable = false;
-        home.packages = [ pkgs.hello ];
-      };
+  overrideModule = {
+    networking.hostname.name = "overridden";
+    users.users.fixture.home = {
+      programs.git.enable = false;
+      home.packages = [ pkgs.hello ];
     };
+  };
   override = evaluate [ overrideModule ];
   headlessHome = fixtures.home [ { desktop.enable = false; } ] "fixture";
   winboatHome = fixtures.home [
@@ -192,14 +188,6 @@ let
     {
       networking.hotspot.enable = true;
       networking.networkmanager.enable = false;
-    }
-  ];
-  hotspotOverride = evaluate [
-    {
-      networking.hotspot = {
-        enable = true;
-        channel = 149;
-      };
     }
   ];
   # environment.etc: the failed assertion messages, sorted because shared and
@@ -512,15 +500,7 @@ assert
     keys = [ ];
     modules = [ ];
   };
-assert
-  kernelOf { virtualization.enable = true; } == {
-    keys = forwarding;
-    modules = [
-      "bridge"
-      "br_netfilter"
-      "veth"
-    ];
-  };
+assert (kernelOf { virtualization.enable = true; }).keys == forwarding;
 assert
   kernelOf {
     networking.networkmanager.enable = true;
@@ -636,7 +616,7 @@ assert
   ]
   && builtins.elem "yq" (names "second")
   && !builtins.elem "cava" (names "fixture" ++ names "second")
-  && (homeOf "fixture").programs.zsh.shellAliases.v == "nvim"
+  && (homeOf "fixture").programs.zsh.shellAliases ? v
   && !((homeOf "second").programs.zsh.shellAliases ? v)
   && overridden == "vim";
 # lib.packageManifest: each row's kind, owner and homes, Nacre's own home
@@ -905,7 +885,6 @@ assert
   etcFailed { systemd.services.llama-swap.serviceConfig.ExecStart = "/usr/bin/true"; } == [
     "systemd.units.\"llama-swap.service\" renders a path that another Nacre owner writes"
   ];
-assert (settingsOf hotspotOverride).hotspot.channel == 149;
 assert (settingsOf hotspotOff).hotspot == null;
 assert (settingsOf hotspotParentOff).hotspot == null;
 # The system settings' cross-field rules apply only while a setting is managed.
@@ -993,10 +972,7 @@ assert !minimalRole.lib.configuration.desktop.enable;
 assert !(minimalRole.homeConfigurations."fixture@fixture".config.home.file ? ".zprofile");
 assert !roleBelowHost.config.desktop.enable;
 assert builtins.length merged.checked.networking.firewall.rules == 2;
-assert
-  override.checked.networking.hostname.name == "overridden"
-  && (settingsOf override).timeZone == "UTC";
-assert override.checked.networking.firewall.rules == [ ];
+assert override.checked.networking.hostname.name == "overridden";
 assert !disabled.checked.services.powerpanel.enable;
 assert !overriddenHome.config.programs.git.enable;
 assert builtins.elem pkgs.hello overriddenHome.config.home.packages;

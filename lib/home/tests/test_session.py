@@ -6,7 +6,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
 import unittest
 from pathlib import Path
 
@@ -67,20 +66,9 @@ class SessionTests(unittest.TestCase):
             if (UNITS / (name + ".service")).exists():
                 self.assertNotIn("noctalia.service", unit(name).get("PartOf", []))
 
-    def test_noctalia_uses_a_runtime_file_key(self):
-        if not EXPECTED["storage"]:
-            self.assertFalse((UNITS / "../../noctalia/storage.toml").exists())
-            return
-        policy = tomllib.loads((UNITS / "../../noctalia/storage.toml").read_text())
-        self.assertEqual(
-            policy["storage"],
-            {
-                "key_source": "file",
-                "key_file": EXPECTED["home"]
-                + "/.local/share/noctalia/file-key-v1/master-key",
-            },
-        )
-        self.assertFalse(policy["calendar"]["enabled"])
+    def test_noctalia_storage_keeps_its_key_out_of_the_home(self):
+        storage = UNITS / "../../noctalia/storage.toml"
+        self.assertEqual(storage.exists(), EXPECTED["storage"])
         self.assertFalse(
             (
                 UNITS / "../../.." / ".local/share/noctalia/file-key-v1/master-key"

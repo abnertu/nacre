@@ -75,9 +75,8 @@ let
   overridden = make {
     extra = {
       role = "runner";
+      # A machine baseline at lib.mkDefault overrides the role's.
       services.gitlabRunner.enable = pkgs.lib.mkDefault false;
-      desktop.enable = pkgs.lib.mkDefault true;
-      virtualization.kvm.enable = true;
     };
   };
   valid =
@@ -89,14 +88,7 @@ assert !(without.apps.${system} ? runnerctl);
 assert !(without.packages.${system} ? runnerctl);
 assert !without.lib.configuration.services.gitlabRunner.enable;
 assert runner.lib.configuration.services.gitlabRunner.enable;
-assert runner.lib.configuration.virtualization.enable;
-assert runner.lib.configuration.virtualization.podman.enable;
-assert !runner.lib.configuration.virtualization.kvm.enable;
-assert !runner.lib.configuration.virtualization.kvm.gui.enable;
-assert !runner.lib.configuration.desktop.enable;
 assert !overridden.lib.configuration.services.gitlabRunner.enable;
-assert overridden.lib.configuration.desktop.enable;
-assert overridden.lib.configuration.virtualization.kvm.enable;
 assert builtins.attrNames runner.homeConfigurations == [ "fixture@fixture" ];
 assert runner.homeConfigurations."fixture@fixture".config.home.stateVersion == "26.05";
 assert

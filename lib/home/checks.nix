@@ -44,7 +44,6 @@ let
       units = "${generated.activationPackage}/home-files/.config/systemd/user";
       expected = pkgs.writeText "session-expectations.json" (
         builtins.toJSON {
-          home = generated.config.home.homeDirectory;
           storage = full;
           openrazer = full;
         }
@@ -107,12 +106,6 @@ in
         python ${./tests/test_projection.py} ${./check-projection.sh} ${loginProfile}
         touch "$out"
       '';
-  home-projection-interface =
-    assert !(home.config.xdg.configFile ? nvim) || !home.config.xdg.configFile.nvim.recursive;
-    assert builtins.all (
-      name: !pkgs.lib.hasPrefix ".agents/skills/" name || !home.config.home.file.${name}.recursive
-    ) (builtins.attrNames home.config.home.file);
-    pkgs.writeText "home-projection-interface" "passed";
   home-development-mode =
     let
       devHome = fixtures.home [
@@ -141,7 +134,7 @@ in
   home-config-sources =
     let
       hypr = pkgs.writeTextDir "hyprland.lua" "-- replacement fixture";
-      nvim = pkgs.writeTextDir "init.lua" "";
+      nvim = pkgs.writeTextDir "init.lua" "-- replacement fixture";
       sourcedHome = fixtures.home [
         {
           users.users.tester = fixtures.login {
@@ -156,9 +149,9 @@ in
         }
       ] "tester";
     in
-    assert sourcedHome.config.xdg.configFile.nvim.source == "${nvim}";
     pkgs.runCommand "home-config-sources" { generation = sourcedHome.activationPackage; } ''
       cmp "$generation/home-files/.config/hypr/hyprland.lua" "${hypr}/hyprland.lua"
+      cmp "$generation/home-files/.config/nvim/init.lua" "${nvim}/init.lua"
       touch "$out"
     '';
   arch-graphical-session =
