@@ -1,9 +1,8 @@
 # Repository checks: projected assets, workflows, the nacre CLI, deployment
-# ordering, the arch-switch interface and the Justfile.
+# ordering, the deployment wrapper's interface and the Justfile.
 {
   pkgs,
   lib,
-  arch-switch,
   archDeployment,
   deploymentName,
   # The fixture's package manifest and home generation, for the nacre CLI.
@@ -72,10 +71,7 @@
         touch "$out"
       '';
   arch-switch-interface = pkgs.runCommand "arch-switch-interface-check" { } ''
-    # Packaged wrappers must preserve argument rejection before touching live state.
-    status=0
-    ${arch-switch}/bin/arch-switch --check --update >out 2>err || status=$?
-    test "$status" -eq 2
+    # The packaged deployment wrapper rejects modes before touching live state.
     status=0
     ${archDeployment}/bin/${deploymentName} --plan --update >out 2>err || status=$?
     test "$status" -eq 2

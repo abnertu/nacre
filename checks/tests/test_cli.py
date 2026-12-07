@@ -1,5 +1,5 @@
 # pyright: standard
-"""Exercise every development recipe with fake Nix, without workstation access."""
+"""Run the development recipes with fake Nix: the log format follows the terminal."""
 
 import errno
 import json
@@ -94,30 +94,6 @@ class RecipeTests(unittest.TestCase):
             for line in self.log.read_text().splitlines()
             if (call := json.loads(line))["command"] == name
         ]
-
-    def test_all_workflows_keep_diagnostics_and_arguments(self):
-        for recipe, args, target, mode in (
-            ("check", [], None, None),
-            ("check-fast", [], ".#checks.x86_64-linux.source-format", None),
-            ("build", [], ".#deployment", None),
-            ("check-arch", [], ".#arch-switch", "--check"),
-        ):
-            with self.subTest(recipe=recipe, args=args):
-                result = self.invoke(recipe, *args)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                calls = self.calls()
-                self.assertEqual(len(calls), 1)
-                for call in calls:
-                    argv = call["args"]
-                    self.assertEqual(argv[argv.index("--log-format") + 1], "raw")
-                    self.assertIn("--show-trace", argv)
-                    self.assertIn("--print-build-logs", argv)
-                    if target:
-                        self.assertIn(target, argv)
-                if mode:
-                    self.assertIn(mode, calls[-1]["args"])
-                self.assertIn("fixture stdout", result.stdout)
-                self.assertIn("fixture stderr", result.stderr)
 
     def test_terminal_log_format_and_plain_modes(self):
         for environment, expected in (

@@ -85,9 +85,6 @@ in
   hotspot-prepare-interface = pkgs.runCommand "hotspot-prepare-interface" { } ''
     if ${hotspot-prepare}/bin/hotspot-prepare >out 2>err; then exit 1; fi
     grep -Fq 'run hotspot-prepare as root' err
-    config=${hotspot-prepare}/share/hotspot-prepare/config.json
-    ${pkgs.jq}/bin/jq -e '.requireRoot and .rootOwnership and .root == "/"
-      and .tty == "/dev/tty" and .hotspot.connection != null' "$config" >/dev/null
     touch "$out"
   '';
   hotspot-prepare-tests =

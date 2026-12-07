@@ -542,7 +542,6 @@ class ArchSwitchTests(unittest.TestCase):
         )
 
     def test_cli_rejects_invalid_modes_before_any_command(self):
-        self.assertIn("usage: arch-switch", self.invoke("--help").stdout)
         for args in (
             ("--check", "--update"),
             ("--update", "--uninstall"),

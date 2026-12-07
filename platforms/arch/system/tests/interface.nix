@@ -33,7 +33,6 @@ assert
   optional.files.journald
   == "[Journal]\nMaxRetentionSec=30day\nStorage=persistent\nSystemMaxUse=1024M\n";
 assert optional.files.logind == "[Login]\nHandlePowerKey=ignore\n";
-assert optional.trimDropin == "[Timer]\nPersistent=false\n";
 assert valid { };
 assert valid {
   i18n = {

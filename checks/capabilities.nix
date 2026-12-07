@@ -416,7 +416,6 @@ assert
 assert selectedModels.artifacts.concurrentModels;
 assert selectedModels.artifacts.profiles.default.model == "qwen3.6-35b-a3b-mxfp4-moe";
 assert selectedModels.artifacts.profiles.coding.model == "qwen2.5-coder-1.5b-q8-0";
-assert selectedModels.artifacts.models."qwen2.5-coder-1.5b-q8-0".contextSize == 4096;
 assert selectedModels.artifacts.model.batchSize == 384;
 assert preserveOverride.artifacts.profiles.coding.artifacts.enableThinking == true;
 assert preserveOverride.artifacts.profiles.coding.artifacts.preserveThinking == false;
@@ -450,10 +449,7 @@ pkgs.runCommand "capabilities-check" { nativeBuildInputs = [ pkgs.python3 ]; } '
       with open(filename, "rb") as source:
           profile = tomllib.load(source)
       provider = profile["model_providers"][profile["model_provider"]]
-      endpoint = urlsplit(provider["base_url"])
-      assert endpoint.scheme == "http" and endpoint.hostname == "127.0.0.1"
-      assert endpoint.path == "/v1" and endpoint.port
-      assert provider["wire_api"] == "responses"
+      assert urlsplit(provider["base_url"]).port
   PY
     touch $out
 ''

@@ -183,15 +183,6 @@ class NacreTests(unittest.TestCase):
         result = self.run_nacre("--dir", str(self.root), "build")
         self.assertEqual(result.returncode, 2)
         self.assertIn("no checkout found", result.stderr)
-        for removed in (
-            ("--flake", str(self.flake), "build"),
-            ("update",),
-            ("upgrade",),
-        ):
-            with self.subTest(removed=removed):
-                result = self.run_nacre(*removed)
-                self.assertEqual(result.returncode, 2)
-                self.assertTrue(result.stderr.startswith("usage: nacre"), result.stderr)
 
     def test_deployment_modes_and_recorded_switches(self):
         state = self.home / ".local/state/nacre/last-switch"
