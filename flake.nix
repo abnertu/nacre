@@ -1,6 +1,6 @@
 # Nacre inputs, public machine-flake API, fixture outputs and repository checks.
 {
-  description = "Nacre: declarative Arch Linux + Hyprland, layered with Nix";
+  description = "Nacre: declarative installation and deployment of Arch Linux and NixOS machines from one typed Nix policy";
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     # The NixOS desktop stack, at the versions that the bundled configuration targets.
@@ -65,10 +65,6 @@
       machine = mkFlake { modules = [ fixture ]; };
       machinePackages = machine.packages.${system};
       home = machine.homeConfigurations."fixture@fixture";
-      configuration = import ./lib/eval-configuration.nix {
-        inherit lib inputs;
-        modules = [ fixture ];
-      };
       # Nacre's own nacre embeds its source revision, so install can tell a
       # release build; machine flakes keep the revision-free home package.
       nacre = import ./lib/cli/nacre {
@@ -103,7 +99,7 @@
           pkgs.writeText "options.md" (
             import ./lib/docs/options.nix {
               inherit lib;
-              nacreOptions = configuration.options;
+              nacreOptions = machine.lib.options;
               homeOptions = home.options;
             }
           )
@@ -118,6 +114,7 @@
           pkgs.writeText "packages.md" (
             import ./modules/packages/reference.nix {
               inherit lib;
+              # The WinBoat inventory registers only while enabled.
               inherit
                 (import ./lib/eval-configuration.nix {
                   inherit lib inputs;
@@ -179,7 +176,7 @@
         source-lint = import ./checks/lint.nix { inherit lib pkgs; };
         option-descriptions = import ./checks/option-descriptions.nix {
           inherit lib pkgs;
-          nacreOptions = configuration.options;
+          nacreOptions = machine.lib.options;
           homeOptions = home.options;
         };
         python-types = import ./checks/python-types.nix {

@@ -44,6 +44,8 @@ lib.recursiveUpdate extraOutputs (
     # A queryable normalized configuration, not a NixOS system.
     lib = {
       configuration = checked;
+      # The option declarations; the generated option reference reads them.
+      inherit (configuration) options;
       deploymentName = builtins.seq checked platform.deploymentName;
       # Each declared package; `nacre packages` reads it.
       inherit (platform) packageManifest;
