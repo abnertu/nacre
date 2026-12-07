@@ -514,8 +514,8 @@ class System(BaseAdapter[SystemRequest]):
         self.check_withdrawn()
         self.check_files()
         self.check_services(installed)
-        if d["hotspot"] is not None:
-            Hotspot(self).preflight()
+        if (hotspot := d["hotspot"]) is not None:
+            Hotspot(self, hotspot).preflight()
         if d["firewall"]:
             self.check_nftables_service()
 
@@ -605,8 +605,8 @@ class System(BaseAdapter[SystemRequest]):
             self.converge_console(console)
         if d["trim"] is not None:
             self.converge_trim()
-        if d["hotspot"] is not None:
-            Hotspot(self).converge()
+        if (hotspot := d["hotspot"]) is not None:
+            Hotspot(self, hotspot).converge()
         print(
             f"System settings converged: {self.updates} files updated, {self.actions} runtime actions."
         )
@@ -820,8 +820,8 @@ class System(BaseAdapter[SystemRequest]):
             path, text = self.trim_dropin(d["trimDropin"])
             changes.append(self.plan_file(path, text))
             changes += self.plan_unit("fstrim.timer")
-        if d["hotspot"] is not None:
-            changes += Hotspot(self).plan()
+        if (hotspot := d["hotspot"]) is not None:
+            changes += Hotspot(self, hotspot).plan()
         return changes
 
     def plan_locale(self, locale: Locale) -> list[Change]:

@@ -102,10 +102,7 @@ def withdraw_hotspot(system: System, record: dict[str, Any]) -> None:
 
 
 class Hotspot:
-    def __init__(self, system: System):
-        desired = system.desired["hotspot"]
-        if desired is None:
-            raise Conflict("the hotspot is not managed")
+    def __init__(self, system: System, desired: HotspotSettings):
         self.system = system
         self.files = system.files
         self.desired = desired
@@ -231,12 +228,8 @@ class Hotspot:
 
     def should_activate(self, pending: bool) -> bool:
         marker = self.files.marker("hotspot")
-        resume = (
-            pending
-            and self.files.path(marker).exists()
-            and self.files.read(marker) == "activate\n"
-        )
-        return self.selected() or bool(self.desired["autoconnect"]) or resume
+        resume = pending and self.files.read(marker) == "activate\n"
+        return self.selected() or self.desired["autoconnect"] or resume
 
     def plan(self) -> list[Change]:
         self.preflight()
