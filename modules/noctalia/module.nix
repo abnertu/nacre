@@ -17,18 +17,22 @@ let
   # The Arch package release that the patched package follows. Bump
   # patchRevision with each change of the patch or the source.
   archRelease = "2";
-  patchRevision = 2;
+  patchRevision = 3;
+  # The one patched source of both platforms. toml-test.patch is upstream's
+  # fix of a serialization test that fails with Arch's tomlplusplus.
   source = unstable.applyPatches {
     name = "noctalia-${version}-patched-source";
     inherit (unstable.noctalia) src;
-    patches = [ ./remoteapp-taskbar.patch ];
+    patches = [
+      ./remoteapp-taskbar.patch
+      ./toml-test.patch
+    ];
   };
   release = "${archRelease}.${toString patchRevision}";
   # The PKGBUILD follows Arch's extra/noctalia, with the patched store source
   # in place of the signed Git tag, so the build needs no network or keyring.
   pkgbuild = pkgs.runCommand "noctalia-${version}-${release}-pkgbuild" { } ''
     mkdir "$out"
-    cp ${./toml-test.patch} "$out/toml-test.patch"
     cat > "$out/PKGBUILD" <<'EOF'
     pkgname=noctalia
     pkgver=${version}
@@ -48,8 +52,6 @@ let
 
     prepare() {
       cp -r --no-preserve=mode ${source} "$srcdir/$pkgname"
-      cd "$srcdir/$pkgname"
-      patch -Np1 -i "$startdir/toml-test.patch"
     }
 
     build() {
@@ -128,12 +130,7 @@ in
       nixpkgs.overlays = [
         (_: _: {
           noctalia =
-            if cfg.patch then
-              unstable.noctalia.overrideAttrs (old: {
-                patches = (old.patches or [ ]) ++ [ ./remoteapp-taskbar.patch ];
-              })
-            else
-              unstable.noctalia;
+            if cfg.patch then unstable.noctalia.overrideAttrs { src = source; } else unstable.noctalia;
         })
       ];
     };
