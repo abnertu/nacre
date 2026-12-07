@@ -44,7 +44,6 @@ lib.recursiveUpdate extraOutputs (
     # A queryable normalized configuration, not a NixOS system.
     lib = {
       configuration = checked;
-      configurations.${config.networking.hostname.name} = checked;
       deploymentName = builtins.seq checked platform.deploymentName;
       # Each declared package; `nacre packages` reads it.
       inherit (platform) packageManifest;

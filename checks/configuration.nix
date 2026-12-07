@@ -241,10 +241,7 @@ let
     ++ [
       machine.lib.deploymentName
       (builtins.seq machine.lib.configuration true)
-    ]
-    ++ map (configuration: builtins.seq configuration true) (
-      builtins.attrValues machine.lib.configurations
-    );
+    ];
   evaluates = value: (builtins.tryEval (builtins.deepSeq value true)).success;
   # A machine home module overrides the defaults of Nacre's home modules.
   homeWith = config: (fixtures.home [ { users.users.fixture.home = config; } ] "fixture").config;
