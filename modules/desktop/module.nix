@@ -220,13 +220,6 @@ in
           );
           nixpkgs.overlays = [
             (_: _: {
-              noctalia =
-                if config.desktop.noctalia.patch then
-                  unstable.noctalia.overrideAttrs (old: {
-                    patches = (old.patches or [ ]) ++ [ ../noctalia/remoteapp-taskbar.patch ];
-                  })
-                else
-                  unstable.noctalia;
               inherit (unstable)
                 hyprland
                 hyprpolkitagent

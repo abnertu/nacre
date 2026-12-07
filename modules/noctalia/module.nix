@@ -114,6 +114,20 @@ in
       enable = config.desktop.enable;
       required = [ "noctalia" ];
     };
+    # The NixOS package; on Arch the platform builds desktop.noctalia.build.
+    nixos.modules = lib.optional config.desktop.enable {
+      nixpkgs.overlays = [
+        (_: _: {
+          noctalia =
+            if cfg.patch then
+              unstable.noctalia.overrideAttrs (old: {
+                patches = (old.patches or [ ]) ++ [ ./remoteapp-taskbar.patch ];
+              })
+            else
+              unstable.noctalia;
+        })
+      ];
+    };
     assertions = [
       {
         assertion = !(config.desktop.enable && cfg.patch) || unstable.noctalia.version == version;

@@ -98,7 +98,23 @@ let
     map (check: check.message) (
       lib.filter (check: !check.assertion) machine.nixosConfigurations.nixfixture.config.assertions
     );
+  # The desktop fixture's Noctalia with the Nacre patch on or off.
+  desktopNoctalia =
+    patch:
+    ((import ../lib/mk-flake.nix { inherit inputs; }) {
+      modules = [
+        ./fixtures/nixos-desktop/configuration.nix
+        { desktop.noctalia.patch = lib.mkForce patch; }
+      ];
+    }).nixosConfigurations.nixdesktop.pkgs.noctalia;
+  patchedNoctalia = desktopNoctalia true;
 in
+assert lib.assertMsg (
+  patchedNoctalia.drvPath != (desktopNoctalia false).drvPath
+) "desktop.noctalia.patch leaves the NixOS noctalia package unchanged";
+assert lib.assertMsg (lib.any (patch: lib.hasSuffix "remoteapp-taskbar.patch" (toString patch)) (
+  patchedNoctalia.patches or [ ]
+)) "the patched NixOS noctalia package lacks remoteapp-taskbar.patch";
 assert lib.assertMsg (lib.any (lib.hasInfix "networking.nftables.enable flushes") nftablesMessages)
   "NixOS accepts networking.nftables.enable";
 assert lib.assertMsg (failed [ ] == [ ]) "the NixOS fixture fails: ${toString (failed [ ])}";

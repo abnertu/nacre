@@ -165,8 +165,7 @@ in
         }
       );
       internal = true;
-      readOnly = true;
-      description = "Native packages that Nacre builds from a rendered PKGBUILD: name, version, source marker and PKGBUILD directory.";
+      description = "Native packages that Nacre builds from a rendered PKGBUILD: name, version, source marker and PKGBUILD directory. The platform adds the patched Noctalia; a machine or fixture can add more.";
     };
     systemUnits = mkOption {
       type = types.listOf types.str;
