@@ -40,8 +40,10 @@ MIRRORS = (
 ENTER = """Type 'source "$NACRE_DEMO_ENTER"'"""
 TYPED = re.compile(r'Type "(.*)"')
 WIDTH, HEIGHT = 1200, 600
+# The palette comes from all frames. A palette from frame differences, or one
+# with fewer colors, turns the green and yellow plan lines gray.
 GIF_FILTER = (
-    "fps=8,split[a][b];[a]palettegen=max_colors=32:stats_mode=diff[p];"
+    "fps={fps},split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];"
     "[b][p]paletteuse=dither=none:diff_mode=rectangle"
 )
 
@@ -122,6 +124,8 @@ class Recording:
     name: str
     seconds: float
     size: int
+    # Frames each second of the published GIF.
+    fps: int
     story: tuple[Beat, ...]
 
 
@@ -131,6 +135,7 @@ RECORDINGS = (
         "demo",
         60,
         3_000_000,
+        8,
         (
             Beat(
                 "cat demo.nix",
@@ -157,6 +162,7 @@ RECORDINGS = (
         "demo-withdraw",
         30,
         2_000_000,
+        5,
         (
             Beat("git revert --no-edit HEAD"),
             Beat(
@@ -391,7 +397,7 @@ def source_commit(rehearse: bool) -> str:
 
 
 def render(recording: Recording, work: Path) -> Path:
-    """Run one tape in VHS and reduce its GIF to 8 frames each second."""
+    """Run one tape in VHS and reduce the frame rate of its GIF."""
     tape = work / f"{recording.name}.tape"
     # VHS builds its GIF from exact frames. A video adds noise that defeats
     # the GIF compression.
@@ -416,7 +422,7 @@ def render(recording: Recording, work: Path) -> Path:
     require_clean_checkout(f"after {recording.name}.tape")
     run(
         *("ffmpeg", "-v", "error", "-y", "-i", str(frames)),
-        *("-filter_complex", GIF_FILTER, str(gif)),
+        *("-filter_complex", GIF_FILTER.format(fps=recording.fps), str(gif)),
     )
     return gif
 

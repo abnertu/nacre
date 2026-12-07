@@ -36,7 +36,8 @@ Never run the recorder automatically.
 2. It builds the base image `localhost/nacre-demo-base` when that image is absent.
 3. It starts the container `nacre-demo-run` from the base, with this repository mounted read-only.
 4. It runs the hidden setup.
-5. It runs each tape in VHS. ffmpeg reduces each GIF to 8 frames each second and 32 colors.
+5. It runs each tape in VHS. ffmpeg reduces `demo.gif` to 8 frames each second and `demo-withdraw.gif` to 5.
+   Each GIF keeps the colors of the VHS frames in one palette of 256 colors.
 6. It removes the container.
 7. It runs the gates. Then it replaces both GIFs, or none.
 
