@@ -11,6 +11,8 @@ import unittest
 from pathlib import Path
 
 ENTRY = Path(sys.argv.pop()).resolve()
+# The CLI modules that the ISO bundle carries beside the scripts.
+MODULES = Path(sys.argv.pop()).resolve()
 
 
 def device(name, number, kind="disk", **values):
@@ -61,9 +63,9 @@ class IsoGuardTests(unittest.TestCase):
         self.shell = shell
         self.program(
             "python3",
-            """import os, sys
+            f"""import os, sys
 from pathlib import Path
-sys.path.insert(0, str(Path(sys.argv[1]).parent))
+sys.path[:0] = [str(Path(sys.argv[1]).parent), {str(MODULES)!r}]
 from install_iso import Live, main
 root = Path(os.environ['NACRE_FIXTURE_ROOT'])
 live = Live(root=root, bin_dir=root / 'bin', uid=0)
@@ -190,7 +192,7 @@ class RestoreCheckTests(unittest.TestCase):
     """nacre-continue moves only the date of a restored checkout."""
 
     def check(self, committed: bytes, expected: bytes) -> None:
-        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(MODULES)]
         from iso_bootstrap import Request, check_machine
 
         with tempfile.TemporaryDirectory() as directory:

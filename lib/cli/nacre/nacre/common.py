@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import datetime
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -20,7 +19,6 @@ def on_nixos() -> bool:
 
 
 PENDING_DIR = ROOT / "var/lib/nix-config/arch"
-NAME = re.compile(r"[a-z][a-z0-9_-]*")
 
 
 def styled(text: str, code: str, *, stream: TextIO | None = None) -> str:

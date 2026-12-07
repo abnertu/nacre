@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import datetime
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -11,6 +9,7 @@ from pathlib import Path
 from .checkhealth import checkhealth
 from .common import now, revision
 from .machine import Machine, append_record, write_record
+from .rules import SNAPSHOT, newest_snapshot
 
 FLAGS = {"plan": ["--plan"], "update": ["--update"], "uninstall": ["--uninstall"]}
 
@@ -38,9 +37,6 @@ def deploy(machine: Machine, mode: str) -> int:
     return status
 
 
-SNAPSHOT = re.compile(r'^(\s*arch\.snapshot\s*=\s*")(\d{4}-\d{2}-\d{2})(";)', re.M)
-
-
 def advance_snapshot(machine: Machine) -> None:
     """Move the locked Arch Linux Archive date in configuration.nix to yesterday.
 
@@ -50,9 +46,7 @@ def advance_snapshot(machine: Machine) -> None:
     path = machine.flake / "configuration.nix"
     text = path.read_text() if path.is_file() else ""
     found = SNAPSHOT.findall(text)
-    date = (
-        datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(days=1)
-    ).isoformat()
+    date = newest_snapshot()
     if len(found) != 1 or found[0][1] >= date:
         return
     path.write_text(SNAPSHOT.sub(rf"\g<1>{date}\g<3>", text))

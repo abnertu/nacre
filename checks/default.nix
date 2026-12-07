@@ -54,7 +54,7 @@
         ];
       }
       ''
-        python ${../scripts}/tests/test_install_iso.py ${../scripts}/install.sh
+        python ${../scripts}/tests/test_install_iso.py ${../lib/cli/nacre/nacre} ${../scripts}/install.sh
         touch "$out"
       '';
   deployment-ordering =

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import datetime
 import fcntl
 import json
 import os
@@ -22,12 +21,13 @@ from pathlib import Path
 from typing import TypedDict, cast
 from urllib.parse import urlsplit
 
+from rules import NAME, SNAPSHOT, newest_snapshot
+
 STATE = Path("/var/lib/nix-config/bootstrap")
 MIRRORLIST = Path("/etc/pacman.d/mirrorlist")
 # The saved live mirrorlist, restored once before the first plan.
 SAVED_MIRRORLIST = STATE / "mirrorlist"
 ARCHIVE = "https://archive.archlinux.org/repos"
-SNAPSHOT = re.compile(r'^(\s*arch\.snapshot\s*=\s*")(\d{4}-\d{2}-\d{2})(";)', re.M)
 BLKGETDISKSEQ = 0x80081280
 BLKRRPART = 0x125F
 BLKSSZGET = 0x1268
@@ -35,7 +35,6 @@ LOOP_CONFIGURE = 0x4C0A
 LOOP_CTL_GET_FREE = 0x4C82
 LO_FLAGS_AUTOCLEAR = 4
 LO_FLAGS_PARTSCAN = 8
-NAME = re.compile(r"[a-z][a-z0-9_-]{0,31}")
 REVISION = re.compile(r"[0-9a-f]{40}")
 LAYOUT = """label: gpt
 
@@ -303,10 +302,8 @@ def provision(disk: str, sequence: int, request: Request, archive: Path) -> None
     """Install a fresh GPT system after the caller confirms the target."""
     from hardware import cpu_microcode
 
-    # Yesterday in UTC: the newest date that the archive has completed. The
-    # base and the first deployment then install the same package versions.
-    yesterday = datetime.datetime.now(datetime.UTC).date() - datetime.timedelta(days=1)
-    request = replace(request, snapshot=yesterday.isoformat())
+    # The base and the first deployment then install the same package versions.
+    request = replace(request, snapshot=newest_snapshot())
     rank_mirrors()
     root = Path(tempfile.mkdtemp(prefix="nix-config-install-", dir="/mnt"))
     mounted = False
@@ -437,12 +434,6 @@ def clone_machine(request: Request, machine: Path, home: Path) -> None:
         clone.rename(machine)
 
 
-# A trailing comment stays, as the CLI's date update keeps it.
-SNAPSHOT_LINE = re.compile(
-    r'([ \t]*arch\.snapshot[ \t]*=[ \t]*")(\d{4}-\d{2}-\d{2})(";[ \t]*(?:#[^\r\n]*)?\r?\n?)'
-)
-
-
 def restored_configuration(machine: Path, request: Request) -> tuple[str, str] | None:
     """The committed and the expected configuration.nix of a restore.
 
@@ -458,16 +449,10 @@ def restored_configuration(machine: Path, request: Request) -> tuple[str, str] |
     if shown.returncode:
         return None
     committed = shown.stdout.decode()
-    lines = committed.splitlines(keepends=True)
-    found = [index for index, line in enumerate(lines) if SNAPSHOT_LINE.fullmatch(line)]
-    if len(found) != 1:
+    found = SNAPSHOT.findall(committed)
+    if len(found) != 1 or found[0][1] >= request.snapshot:
         return None
-    match = SNAPSHOT_LINE.fullmatch(lines[found[0]])
-    assert match
-    if match[2] >= request.snapshot:
-        return None
-    lines[found[0]] = f"{match[1]}{request.snapshot}{match[3]}"
-    return committed, "".join(lines)
+    return committed, SNAPSHOT.sub(rf"\g<1>{request.snapshot}\g<3>", committed)
 
 
 def check_machine(machine: Path, request: Request, home: Path) -> None:
