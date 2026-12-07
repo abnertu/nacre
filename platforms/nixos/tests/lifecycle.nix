@@ -230,6 +230,10 @@ pkgs.testers.runNixOSTest {
           firewall_invocation = machine.succeed("systemctl show -P InvocationID nacre-firewall.service")
           # The booted test system is not registered; register it as the first generation.
           machine.succeed("nix-env -p /nix/var/nix/profiles/system --set $(readlink -f /run/current-system)")
+          # switch-to-configuration activates the units of each user that logind lists. A user
+          # manager that still stops after the ssh logout fails that activation (exit 4) or drops
+          # the user before its GID is read. Switch only after logind lists no user.
+          machine.wait_until_succeeds("test -z \"$(loginctl list-users --no-legend)\"")
           machine.succeed("${deploy}")
           current = machine.succeed("readlink -f /run/current-system").strip()
           assert current != before.strip()
