@@ -84,16 +84,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1795742178,
-        "narHash": "sha256-ODqoMUrXOeb5uAF6fqGNO8JLMf8HxmNydaffXiw2WuU=",
+        "lastModified": 1796635166,
+        "narHash": "sha256-sxHyxE9IdK1rjR5CGJtPqPP7QW5baP4pm9EPfPuZpEU=",
         "owner": "abnertu",
         "repo": "nix-adapter",
-        "rev": "de9a50ecd637a371ff9aea3f76f69e7514462cc2",
+        "rev": "c6553e9cb48cb4b678a503eb02b499bd4e62fda0",
         "type": "github"
       },
       "original": {
         "owner": "abnertu",
-        "ref": "v0.10.0",
+        "ref": "v0.10.1",
         "repo": "nix-adapter",
         "type": "github"
       }
