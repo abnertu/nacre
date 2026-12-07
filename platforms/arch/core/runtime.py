@@ -867,7 +867,7 @@ class Core(BaseAdapter[CoreRequest]):
             commands.add("usermod")
         return commands
 
-    def preflight(self, installed: bool = False) -> bool:
+    def preflight(self) -> bool:
         d = self.desired
         missing = sorted(
             c for c in self.required_commands() if not self.native.available(c)
