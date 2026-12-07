@@ -9,6 +9,7 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 
 from .common import ROOT, config_home, on_nixos, pending_work, query, revision
 from .generations import current_generation, link
@@ -274,9 +275,16 @@ def removal(native: str) -> str:
 
 
 def units(*selection: str) -> list[str]:
-    """Unit names that `systemctl SELECTION --plain --no-legend` lists."""
-    listing = query("systemctl", *selection, "--plain", "--no-legend")
-    return [line.split()[0] for line in (listing or "").splitlines() if line]
+    """Unit names that `systemctl SELECTION` lists."""
+    listing: object = json.loads(
+        query("systemctl", *selection, "--output=json") or "[]"
+    )
+    entries = cast("list[object]", listing) if isinstance(listing, list) else []
+    return [
+        str(cast("dict[str, object]", entry).get("unit"))
+        for entry in entries
+        if isinstance(entry, dict)
+    ]
 
 
 def idle_home_units() -> list[str]:

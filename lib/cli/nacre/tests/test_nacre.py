@@ -405,8 +405,8 @@ class NacreTests(unittest.TestCase):
         self.script(
             bin_dir / "systemctl",
             'case "$*" in\n'
-            '  "--failed --plain --no-legend") echo "${FAILED:-}" ;;\n'
-            '  "--user --failed --plain --no-legend") ;;\n'
+            '  "--failed --output=json") echo "${FAILED:-[]}" ;;\n'
+            '  "--user --failed --output=json") echo "[]" ;;\n'
             '  "--user is-active graphical-session.target") echo active ;;\n'
             '  "--user show "*)\n'
             '    printf "Id=watch.path\\nActiveState=%s\\nInactiveExitTimestampMonotonic=%s\\n" \\\n'
@@ -452,7 +452,7 @@ class NacreTests(unittest.TestCase):
         result = self.run_nacre(
             "checkhealth",
             KERNEL="7.2.6-arch2-1",
-            FAILED="broken.service loaded failed failed Broken",
+            FAILED='[{"unit": "broken.service", "active": "failed"}]',
             WATCH_STATE="inactive",
             WATCH_STARTED="0",
             **env,
@@ -1414,8 +1414,8 @@ class NacreTests(unittest.TestCase):
         self.script(
             bin_dir / "systemctl",
             'case "$*" in\n'
-            '  "--failed --plain --no-legend") echo "${FAILED:-}" ;;\n'
-            '  "--user --failed --plain --no-legend") ;;\n'
+            '  "--failed --output=json") echo "${FAILED:-[]}" ;;\n'
+            '  "--user --failed --output=json") echo "[]" ;;\n'
             "  *) exit 1 ;;\n"
             "esac",
         )
@@ -1544,7 +1544,7 @@ class NacreTests(unittest.TestCase):
         result = self.run_nacre(
             "checkhealth",
             SYSTEM_REVISION="0" * 40,
-            FAILED="broken.service loaded failed failed Broken",
+            FAILED='[{"unit": "broken.service", "active": "failed"}]',
             **env,
         )
         self.assertEqual(result.returncode, 1)
