@@ -4,13 +4,13 @@
   lib,
   pkgs,
   nacreConfig,
-  user ? { },
+  user,
   ...
 }:
 let
   baseline = import ../../lib/home-baseline.nix lib;
   uwsm = "${nacreConfig.desktop.paths.bin}/uwsm";
-  hyprlandPath = user.development.hyprlandPath or null;
+  hyprlandPath = user.development.hyprlandPath;
   target = "${config.xdg.configHome}/hypr";
   files = [
     "application-style.conf"
@@ -42,7 +42,7 @@ let
     else
       pkgs.runCommand "hyprland-configuration"
         {
-          src = if user.sources.hyprland or null != null then user.sources.hyprland else ./config;
+          src = if user.sources.hyprland != null then user.sources.hyprland else ./config;
         }
         ''
           mkdir -p "$out"

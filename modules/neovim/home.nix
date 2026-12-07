@@ -3,12 +3,12 @@
   config,
   inputs,
   lib,
-  user ? { },
+  user,
   ...
 }:
 let
   baseline = import ../../lib/home-baseline.nix lib;
-  neovimPath = user.development.neovimPath or null;
+  neovimPath = user.development.neovimPath;
   targets = if neovimPath != null then [ ] else [ "nvim" ];
 in
 {
@@ -25,7 +25,7 @@ in
       }
     else
       {
-        source = if user.sources.neovim or null != null then user.sources.neovim else inputs.nvim-config;
+        source = if user.sources.neovim != null then user.sources.neovim else inputs.nvim-config;
       }
   );
 

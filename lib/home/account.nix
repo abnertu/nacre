@@ -16,12 +16,4 @@ in
   profiles = selected account.profiles;
   modules = lib.optionals config.desktop.enable (selected account.modules);
   homeConfig = account.home;
-  sources = {
-    neovim = account.sources.neovim or null;
-    hyprland = account.sources.hyprland or null;
-  };
-  development = {
-    neovimPath = account.development.neovimPath or null;
-    hyprlandPath = account.development.hyprlandPath or null;
-  };
 }
