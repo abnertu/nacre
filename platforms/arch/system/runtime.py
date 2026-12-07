@@ -23,6 +23,7 @@ from nix_adapter import (
     locale_gen,
     replace_keys,
 )
+from nix_adapter.files import SYSTEMD_BASES
 from nix_adapter.system import (
     check_discard_support,
     get_hostname,
@@ -48,7 +49,6 @@ from state import (
 DROPIN_FILE = "60-nix-config.conf"
 LOCALE_BLOCK = "nix-config locales"
 TRIM_DROPIN = f"/etc/systemd/system/fstrim.timer.d/{DROPIN_FILE}"
-TIMER_BASES = ("/usr/lib", "/usr/local/lib", "/run", "/etc")
 
 
 # Native commands that convergence of each setting runs.
@@ -418,7 +418,7 @@ class System(BaseAdapter[SystemRequest]):
         `Persistent=` to anything but `false`.
         """
         self.files.read(TRIM_DROPIN)  # Validate the target path.
-        for base in TIMER_BASES:
+        for base in SYSTEMD_BASES:
             directory = self.files.path(base + "/systemd/system/fstrim.timer.d")
             if not directory.exists():
                 continue
