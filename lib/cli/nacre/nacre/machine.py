@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NoReturn
 
-from .common import config_home, now, state_home
+from .common import config_home, decorated, now, state_home
 
 
 def find_flake(explicit: str | None) -> Path | None:
@@ -23,13 +23,7 @@ def find_flake(explicit: str | None) -> Path | None:
 
 def plain_output(verbose: bool) -> bool:
     """Whether Nix should print raw logs instead of its progress bar."""
-    return (
-        verbose
-        or not sys.stderr.isatty()
-        or os.environ.get("TERM", "dumb") == "dumb"
-        or "NO_COLOR" in os.environ
-        or bool(os.environ.get("CI"))
-    )
+    return verbose or not decorated(sys.stderr)
 
 
 class Machine:
