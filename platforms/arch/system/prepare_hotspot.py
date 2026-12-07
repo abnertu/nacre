@@ -20,23 +20,13 @@ from pathlib import Path
 from types import FrameType
 from typing import NoReturn, TextIO, TypedDict, cast
 
+from hotspot import connection_names
 from nix_adapter import Conflict, Files
+from schema import Hotspot
 
 USAGE = "usage: hotspot-prepare\n  Create the declared hotspot connection; prompts for its password."
 CONNECTIONS = "/etc/NetworkManager/system-connections"
 HEX_PSK = re.compile(r"[0-9a-fA-F]{64}")
-
-
-class Hotspot(TypedDict):
-    connection: str
-    ssid: str
-    interface: str
-    uplink: str
-    band: str
-    channel: int
-    address: str
-    autoconnect: bool
-    ipv6: str
 
 
 class Config(TypedDict):
@@ -126,8 +116,7 @@ class Prepare:
         )
         if result.returncode != 0:
             raise Failure("cannot list NetworkManager connections")
-        pairs = [line.partition(":") for line in result.stdout.splitlines()]
-        return [(uid, name) for uid, _, name in pairs if uid]
+        return connection_names(result.stdout)
 
     def check(self) -> None:
         name = self.hotspot["connection"]

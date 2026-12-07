@@ -14,6 +14,12 @@ if TYPE_CHECKING:
     from runtime import System
 
 
+def connection_names(output: str) -> list[tuple[str, str]]:
+    """The UUID and name of each connection that `nmcli -t -f UUID,NAME` lists."""
+    pairs = [line.partition(":") for line in output.splitlines()]
+    return [(uuid, name) for uuid, separator, name in pairs if separator and uuid]
+
+
 def hotspot_properties(desired: HotspotSettings) -> dict[str, str]:
     """Build the dictionary of NetworkManager connection properties for the AP."""
     return {
@@ -47,12 +53,10 @@ def read_property(system: System, uuid: str, field: str) -> str:
 
 def connection_uuid(system: System, name: str) -> str | None:
     """The UUID of the connection named `name`, or None if it is gone."""
-    lines = system.run(
+    output = system.run(
         "nmcli", "--escape", "no", "-t", "-f", "UUID,NAME", "connection", "show"
-    ).stdout.splitlines()
-    matches = [
-        line.split(":", 1)[0] for line in lines if line.partition(":")[2] == name
-    ]
+    ).stdout
+    matches = [uuid for uuid, found in connection_names(output) if found == name]
     return matches[0] if len(matches) == 1 else None
 
 
@@ -109,13 +113,13 @@ class Hotspot:
         ).stdout.strip()
 
     def find_uuid(self) -> str:
-        lines = self.run(
+        output = self.run(
             "nmcli", "--escape", "no", "-t", "-f", "UUID,NAME", "connection", "show"
-        ).stdout.splitlines()
+        ).stdout
         matches = [
-            line.split(":", 1)[0]
-            for line in lines
-            if ":" in line and line.split(":", 1)[1] == self.desired["connection"]
+            uuid
+            for uuid, name in connection_names(output)
+            if name == self.desired["connection"]
         ]
         if not matches:
             raise Conflict(

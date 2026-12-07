@@ -122,7 +122,7 @@ class PrepareHotspotTests(unittest.TestCase):
         config_path.write_text(json.dumps(config))
         env = dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}")
         result = subprocess.run(
-            [PYTHON, "-I", str(SOURCE), "--config", str(config_path)],
+            [PYTHON, "-E", "-s", str(SOURCE), "--config", str(config_path)],
             capture_output=True,
             text=True,
             env=env,
@@ -149,7 +149,7 @@ class PrepareHotspotTests(unittest.TestCase):
         config_path = self.base / "config.json"
         config_path.write_text(json.dumps(config))
         process = subprocess.Popen(
-            [PYTHON, "-I", str(SOURCE), "--config", str(config_path)],
+            [PYTHON, "-E", "-s", str(SOURCE), "--config", str(config_path)],
             env=dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}"),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
