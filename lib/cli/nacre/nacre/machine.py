@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import NoReturn
 
-from .common import config_home, state_home
+from .common import config_home, now, state_home
 
 
 def find_flake(explicit: str | None) -> Path | None:
@@ -131,8 +131,17 @@ def append_record(name: str, line: str) -> None:
         record.write(f"{line}\n")
 
 
-def write_record(name: str, line: str) -> None:
-    """Replace record `name` with `line`."""
-    path = record_path(name)
+def record_switch(source: str, artifact: str) -> None:
+    """Record a successful switch: its time, the source revision and the artifact."""
+    path = record_path("last-switch")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"{line}\n")
+    path.write_text(f"{now()} {source} {artifact}\n")
+
+
+def last_switch() -> tuple[str, str] | None:
+    """The time and the source revision of the last recorded switch."""
+    path = record_path("last-switch")
+    if not path.is_file():
+        return None
+    when, source, *_ = path.read_text().split()
+    return when, source

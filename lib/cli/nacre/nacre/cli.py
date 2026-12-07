@@ -10,11 +10,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .checkhealth import checkhealth
-from .common import Refusal, Usage, config_home, now, on_nixos, revision, styled
+from .common import Refusal, Usage, config_home, on_nixos, revision, styled
 from .deploy import advance_snapshot, deploy, forget
 from .generations import list_generations, rollback
 from .install import Installer
-from .machine import Machine, find_flake, write_record
+from .machine import Machine, find_flake, record_switch
 from .packages import packages
 from .status import changes, status
 from .upgrade import upgrade_self
@@ -241,7 +241,7 @@ def noctalia_command(machine: Machine, args: list[str]) -> int:
         built = (
             Path(args[args.index("--repo") + 1]) if "--repo" in args else machine.flake
         )
-        write_record("last-switch", f"{now()} {revision(built)} {switched}")
+        record_switch(revision(built), switched)
     return status
 
 

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .common import ROOT, config_home, on_nixos, pending_work, query, revision
 from .generations import current_generation, link
-from .machine import Machine, record_path
+from .machine import Machine, last_switch
 from .packages import ManifestError, State, duplicates, load_manifest
 
 # Home Manager and editors leave these beside a file that was in the way.
@@ -67,8 +67,8 @@ def checkhealth(machine: Machine) -> int:
 def check_switch(machine: Machine) -> Finding:
     """Whether the checkout matches the last recorded switch."""
     current = revision(machine.flake)
-    record = record_path("last-switch")
-    switched = record.read_text().split()[1] if record.is_file() else None
+    last = last_switch()
+    switched = last[1] if last is not None else None
     if switched is None:
         problem = "no switch recorded by nacre; run nacre switch"
     elif switched != current or current.endswith("-dirty"):

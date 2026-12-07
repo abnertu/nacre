@@ -7,7 +7,7 @@ import re
 
 from .common import ROOT, Refusal, parse_time, pending_work, revision, styled
 from .generations import current_generation
-from .machine import Machine, record_path
+from .machine import Machine, last_switch, record_path
 
 PACMAN_LOG = ROOT / "var/log/pacman.log"
 PACKAGE_EVENT = re.compile(
@@ -23,9 +23,8 @@ def status(machine: Machine) -> int:
     print(
         styled("Checkout     ", "1;36") + f"{machine.flake} ({revision(machine.flake)})"
     )
-    record = record_path("last-switch")
-    if record.is_file():
-        when, switched, *_ = record.read_text().split()
+    if (last := last_switch()) is not None:
+        when, switched = last
         print(styled("Last switch  ", "1;36") + f"{when} from {switched}")
     else:
         print(styled("Last switch  ", "1;36") + styled("not recorded by nacre", "33"))

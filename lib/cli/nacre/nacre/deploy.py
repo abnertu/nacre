@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .checkhealth import checkhealth
 from .common import now, revision
-from .machine import Machine, append_record, write_record
+from .machine import Machine, append_record, record_switch
 from .rules import SNAPSHOT, newest_snapshot
 
 FLAGS = {"plan": ["--plan"], "update": ["--update"], "uninstall": ["--uninstall"]}
@@ -29,7 +29,7 @@ def deploy(machine: Machine, mode: str) -> int:
         append_record("updates", now())
     status = run_deployment(machine, artifact, mode)
     if status == 0 and mode in ("switch", "update"):
-        write_record("last-switch", f"{now()} {revision(machine.flake)} {artifact}")
+        record_switch(revision(machine.flake), artifact)
     if mode == "update":
         print("\nAfter the update:", file=sys.stderr)
         sys.stderr.flush()
