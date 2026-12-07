@@ -618,12 +618,13 @@ def complete_setup(request: Request, home: Path) -> None:
     machine = home / ".config/nacre"
     ref = release["flake"]
     launcher = ["nix", "run", "--no-update-lock-file", f"{ref}#nacre", "--"]
-    if not (machine / "flake.nix").exists():
-        if request.repo:
-            clone_machine(request, machine, home)
-        else:
+    if request.repo and not (machine / "flake.nix").exists():
+        # clone_machine checks the clone itself.
+        clone_machine(request, machine, home)
+    else:
+        if not (machine / "flake.nix").exists():
             new_machine(machine, request, launcher, release["machineInput"])
-    check_machine(machine, request, home)
+        check_machine(machine, request, home)
     if (
         input(
             "Prepare any external state, then type CONTINUE to plan this deployment: "
