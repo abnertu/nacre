@@ -4,7 +4,7 @@
 { config, lib, ... }:
 let
   inherit (lib) mkOption types optionals;
-  baseline = lib.mkOverride 1100;
+  baseline = (import ../../lib/baseline.nix lib).value;
   # A pacman mirror URL: https, one token, with the $repo and $arch variables.
   mirrorUrl =
     types.addCheck types.str (

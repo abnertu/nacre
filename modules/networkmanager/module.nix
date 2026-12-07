@@ -4,7 +4,7 @@
 let
   enable = config.networking.networkmanager.enable;
   hotspot = enable && config.networking.hotspot.enable;
-  baseline = lib.mkOverride 1100;
+  baseline = (import ../../lib/baseline.nix lib).value;
   ap = config.networking.hotspot;
   # The host address and the subnet of the access point, such as 10.42.0.0/24.
   apHost = builtins.head (lib.splitString "/" ap.address);

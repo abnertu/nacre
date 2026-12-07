@@ -7,7 +7,7 @@
   ...
 }:
 let
-  baseline = import ../../lib/home-baseline.nix lib;
+  baseline = (import ../../lib/baseline.nix lib).tree;
   active = nacreConfig.desktop.enable && nacreConfig.programs.sunshine.enable;
   desktopSession = active && builtins.elem "graphical-session" user.modules;
   unit = "app-dev.lizardbyte.app.Sunshine.service";

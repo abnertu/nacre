@@ -7,7 +7,7 @@
 }:
 let
   # Priority 1100: a machine's plain definition or lib.mkDefault replaces it.
-  baseline = lib.mkOverride 1100;
+  baseline = (import ../../lib/baseline.nix lib).value;
 in
 {
   imports = [ ../../lib/home/shell-files.nix ];

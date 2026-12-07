@@ -2,7 +2,7 @@
 # 1100, hosts at lib.mkDefault (1000), the operator's configuration above both.
 { config, lib, ... }:
 let
-  baseline = lib.mapAttrsRecursive (_: lib.mkOverride 1100);
+  baseline = lib.mapAttrsRecursive (_: (import ../lib/baseline.nix lib).value);
   roles = {
     # The option defaults: core system, shell and development tools.
     minimal = { };

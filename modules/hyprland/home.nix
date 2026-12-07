@@ -8,7 +8,7 @@
   ...
 }:
 let
-  baseline = import ../../lib/home-baseline.nix lib;
+  baseline = (import ../../lib/baseline.nix lib).tree;
   uwsm = "${nacreConfig.desktop.paths.bin}/uwsm";
   hyprlandPath = user.development.hyprlandPath;
   target = "${config.xdg.configHome}/hypr";

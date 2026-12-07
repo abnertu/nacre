@@ -1,6 +1,7 @@
 # Arch contributions of PowerPanel: package, configuration and service.
 { config, lib, ... }:
 let
+  baseline = (import ../../lib/baseline.nix lib).value;
   enable = config.services.powerpanel.enable;
 in
 {
@@ -10,7 +11,7 @@ in
       inherit lib;
       config = config.services.powerpanel;
     };
-    adopt = lib.mkOverride 1100 true;
+    adopt = baseline true;
   };
   # pwrstatd reads its configuration only when it starts.
   config.systemd.services.pwrstatd = lib.mkIf enable {

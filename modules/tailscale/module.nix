@@ -4,7 +4,7 @@
 let
   cfg = config.services.tailscale;
   inherit (cfg) enable;
-  baseline = lib.mkOverride 1100;
+  baseline = (import ../../lib/baseline.nix lib).value;
   arch = config.deployment.platform == "arch";
 in
 {

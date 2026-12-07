@@ -7,7 +7,7 @@
   ...
 }:
 let
-  baseline = import ../../lib/home-baseline.nix lib;
+  baseline = (import ../../lib/baseline.nix lib).tree;
   # Each default at priority 1100: a machine's plain definition replaces it.
   when = condition: body: lib.mkIf condition (baseline body);
   systemBin = nacreConfig.desktop.paths.bin;

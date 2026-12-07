@@ -7,7 +7,7 @@
   ...
 }:
 let
-  baseline = import ../../lib/home-baseline.nix lib;
+  baseline = (import ../../lib/baseline.nix lib).tree;
   neovimPath = user.development.neovimPath;
   targets = if neovimPath != null then [ ] else [ "nvim" ];
 in

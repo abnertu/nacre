@@ -7,6 +7,7 @@
   ...
 }:
 let
+  baseline = (import ../../lib/baseline.nix lib).value;
   desktop = config.desktop.enable;
   nixos = config.deployment.platform == "nixos";
   unstable = inputs.nixpkgs-unstable.legacyPackages.${config.nixpkgs.hostPlatform};
@@ -120,7 +121,7 @@ in
     systemd.services."getty@tty1" = lib.mkIf desktop {
       overrideStrategy = "asDropin";
       restartIfChanged = false;
-      adopt = lib.mkOverride 1100 true;
+      adopt = baseline true;
       serviceConfig.ExecStart = [
         ""
         "-${config.desktop.paths.bin}/agetty --autologin ${config.deployment.username} --noclear %I $TERM"
