@@ -51,7 +51,7 @@ Optional features include local AI, virtualization, a NetworkManager hotspot and
 | llama.cpp models, offload and context under `programs.ai.llama.models` | [Local AI](ai.md) |
 | Instances under `services.gitlabRunner` | [GitLab Runner](gitlab-runner.md) |
 
-When you disable an Arch feature, Nacre keeps its packages, services, registrations and data. It withdraws the feature's [files under /etc](native-files.md#files-under-etc). Home Manager still activates the newly declared home.
+When you disable a feature, the next `nacre switch` withdraws what the feature declared. Its [files under /etc](native-files.md#files-under-etc), units and native settings return to their state before Nacre. `nacre upgrade system` removes the packages that Nacre installed for it, as [Limits](packages.md#limits) describes. Registrations, credentials and data stay. Home Manager activates the newly declared home.
 
 ## Users and homes
 
