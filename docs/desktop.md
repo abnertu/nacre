@@ -146,6 +146,8 @@ Recovery restores content only if the current state matches the recorded transit
 Noctalia 5.6.0 lists every Hyprland client in its taskbar and workspaces.
 Nacre patches it to skip RemoteApp resize edges, hidden XWayland helpers and the Fcitx candidate window.
 The patch identifies RemoteApp resize edges as untitled windows with a `winboat-` class. An untitled RemoteApp dialog gets no taskbar entry either.
+The patch also lets a taskbar click focus a window that Hyprland 0.57 names by its stableId instead of its address.
+Without it, a click on such an entry does nothing.
 `desktop.noctalia.patch` is on by default. Set it to `false` to use the unpatched package.
 
 On Arch, `nacre upgrade system` builds the patched package with `makepkg` after the repository transaction. It runs the upstream tests first.

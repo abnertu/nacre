@@ -1,6 +1,7 @@
 # The desktop session starts the native Noctalia shell, patched so that its
 # taskbar and workspaces skip RemoteApp resize edges, hidden XWayland helpers
-# and the Fcitx candidate window.
+# and the Fcitx candidate window, and so that a taskbar click focuses a window
+# that Hyprland names by its stableId.
 {
   config,
   lib,
@@ -17,7 +18,7 @@ let
   # The Arch package release that the patched package follows. Bump
   # patchRevision with each change of the patch or the source.
   archRelease = "2";
-  patchRevision = 3;
+  patchRevision = 4;
   # The one patched source of both platforms. toml-test.patch is upstream's
   # fix of a serialization test that fails with Arch's tomlplusplus.
   source = unstable.applyPatches {
@@ -37,7 +38,7 @@ let
     pkgname=noctalia
     pkgver=${version}
     pkgrel=${release}
-    pkgdesc='A sleek, customizable desktop shell crafted for Wayland (Nacre RemoteApp patch)'
+    pkgdesc='A sleek, customizable desktop shell crafted for Wayland (Nacre RemoteApp and focus patch)'
     arch=('x86_64')
     url='https://github.com/noctalia-dev/noctalia'
     license=('MIT')
