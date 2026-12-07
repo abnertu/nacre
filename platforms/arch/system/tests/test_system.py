@@ -42,6 +42,8 @@ class Fake(FakeNative):
         self.local_rtc = "no"
         self.host = {"--static": "old", "--transient": "old"}
         self.units = {}
+        # `systemctl list-timers --output=json` of a host with the packaged timer.
+        self.timers = [{"unit": "fstrim.timer", "activates": "fstrim.service"}]
         self.active = True
         self.disks = [
             {"name": "vda", "type": "disk", "disc-max": 4096, "mountpoints": ["/"]}
@@ -113,7 +115,9 @@ class Fake(FakeNative):
             self.unit(rest[1])["UnitFileState"] = "enabled"
         elif verb in ("start", "restart"):
             self.unit(rest[1])["ActiveState"] = "active"
-        elif verb not in ("list-timers", "daemon-reload", "try-restart"):
+        elif verb == "list-timers":
+            return 0, json.dumps(self.timers)
+        elif verb not in ("daemon-reload", "try-restart"):
             raise AssertionError(rest)
         return 0, ""
 
@@ -988,6 +992,14 @@ class SystemTests(unittest.TestCase):
             self.system.preflight()
         self.write(override, "[Timer]\nPersistent=false\n")
         self.system.preflight()
+
+    def test_trim_rejects_another_timer_that_runs_fstrim(self):
+        self.d["trim"] = {"enable": True}
+        self.native.timers.append(
+            {"unit": "custom-fstrim.timer", "activates": "fstrim.service"}
+        )
+        with self.assertRaisesRegex(Conflict, "another TRIM schedule exists"):
+            self.system.preflight()
 
     def test_trim_pending_retry_and_no_catchup(self):
         self.d["trim"] = {"enable": True}

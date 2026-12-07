@@ -6,6 +6,7 @@ native runner directly; production accepts no root/command overrides.
 
 import copy
 import hashlib
+import json
 import os
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -484,14 +485,21 @@ class System(BaseAdapter[SystemRequest]):
     def check_trim(self) -> None:
         check_discard_support(native=self.native)
         # A second custom fstrim timer/cron owner must be resolved by the operator.
-        output = self.run(
-            "systemctl", "list-timers", "--all", "--no-legend", "--no-pager"
-        ).stdout
-        if any(
-            "fstrim" in line and "fstrim.timer" not in line
-            for line in output.splitlines()
-        ):
-            raise Conflict("another TRIM schedule exists")
+        timers: object = json.loads(
+            self.run(
+                "systemctl", "list-timers", "--all", "--output=json", "--no-pager"
+            ).stdout
+        )
+        if not isinstance(timers, list):
+            raise Conflict("systemctl list-timers returned no timer list")
+        for timer in cast("list[object]", timers):
+            entry = cast("dict[str, object]", timer) if isinstance(timer, dict) else {}
+            unit, activates = (
+                str(entry.get("unit", "")),
+                str(entry.get("activates", "")),
+            )
+            if unit != "fstrim.timer" and "fstrim" in unit + activates:
+                raise Conflict("another TRIM schedule exists")
         for directory in (
             "/etc/cron.d",
             "/etc/cron.daily",
