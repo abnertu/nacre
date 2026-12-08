@@ -64,6 +64,13 @@ ARCH = "x86_64"
 # marker of a queued AUR build (core/packages.py AUR_ACTION).
 STATE = "var/lib/nix-config/arch"
 AUR_MARKER = "aurbuild-{name}.pending"
+# The `.SRCINFO` fields that the review flags, the lock version and the
+# dependency download read, with their `_<arch>` forms.
+SRCINFO_FIELDS = re.compile(
+    r"(?:source|depends|makedepends|checkdepends"
+    r"|(?:ck|md5|sha1|sha224|sha256|sha384|sha512|b2)sums)(?:_\w+)?"
+    r"|pkgver|pkgrel|epoch|install|validpgpkeys"
+)
 
 
 class Adapter(TypedDict):
@@ -683,6 +690,8 @@ class Switch:
         sources = {
             base: self.fetch_commit(base, commit) for base, commit in queue.items()
         }
+        for base, commit in queue.items():
+            self.check_srcinfo(base, commit, sources[base])
         repository = [*c["pacman"], *(f"lizardbyte/{name}" for name in c["lizardbyte"])]
         transaction = [
             "--sync",
@@ -767,6 +776,54 @@ class Switch:
             )
         return shown.stdout
 
+    def check_srcinfo(self, base: str, commit: str, srcinfo: str) -> None:
+        """Stop when the PKGBUILD of the commit does not generate its `.SRCINFO`.
+
+        The flags of the review, the locked version and the dependency
+        download read `.SRCINFO`; the build reads the PKGBUILD.
+        """
+        cache = aur_cache()
+        cache.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix=f"build-{base}-", dir=cache))
+        try:
+            source = self.export(base, commit, work)
+            with self.progress.external_output():
+                generated = subprocess.run(
+                    [
+                        str(self.bin / "makepkg"),
+                        "--config",
+                        str(self.makepkg_config()),
+                        "--printsrcinfo",
+                    ],
+                    cwd=source,
+                    env=makepkg_environment(work),
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+        finally:
+            remove_tree(work)
+        if generated.returncode != 0:
+            # Keep both streams: makepkg prints some errors to stdout.
+            self.report(
+                f"makepkg --printsrcinfo error for {base}",
+                "\n".join(
+                    text.rstrip("\n")
+                    for text in (generated.stdout, generated.stderr)
+                    if text.strip()
+                ),
+            )
+            raise Failure(
+                f"makepkg --printsrcinfo failed for the AUR package {base} at "
+                f"{commit[:12]}; nacre upgrade system stops"
+            )
+        fields = srcinfo_differences(srcinfo, generated.stdout)
+        if fields:
+            raise Failure(
+                f"the PKGBUILD of the AUR package {base} at {commit[:12]} does not "
+                f"generate its .SRCINFO: {', '.join(fields)}; nacre upgrade system stops"
+            )
+
     def build_aur(self, queue: dict[str, str], sources: dict[str, str]) -> None:
         """Build each queued base, then install the declared packages in one transaction.
 
@@ -808,17 +865,7 @@ class Switch:
         self, base: str, commit: str, names: list[str], srcinfo: str, work: Path
     ) -> None:
         """Export the locked commit of `base` and build it with makepkg."""
-        clone = aur_clones() / base
-        archive = work / "source.tar"
-        if self.git(clone, "archive", f"--output={archive}", commit).returncode != 0:
-            raise Failure(f"cannot export commit {commit} of {base}")
-        source = work / "source"
-        try:
-            with tarfile.open(archive) as tar:
-                tar.extractall(source, filter="data")
-        except (tarfile.TarError, OSError) as error:
-            raise Failure(f"cannot unpack commit {commit} of {base}: {error}") from None
-        archive.unlink()
+        source = self.export(base, commit, work)
         # With a locked date, the archive serves the dependencies that
         # makepkg installs; download them first, as for the transaction.
         if self.config["snapshot"] is not None:
@@ -848,6 +895,21 @@ class Switch:
             )
         if built.returncode != 0:
             raise Failure(f"the AUR package {base} did not build")
+
+    def export(self, base: str, commit: str, work: Path) -> Path:
+        """Unpack `commit` of `base` into `work/source`; return that directory."""
+        clone = aur_clones() / base
+        archive = work / "source.tar"
+        if self.git(clone, "archive", f"--output={archive}", commit).returncode != 0:
+            raise Failure(f"cannot export commit {commit} of {base}")
+        source = work / "source"
+        try:
+            with tarfile.open(archive) as tar:
+                tar.extractall(source, filter="data")
+        except (tarfile.TarError, OSError) as error:
+            raise Failure(f"cannot unpack commit {commit} of {base}: {error}") from None
+        archive.unlink()
+        return source
 
     def download(self, transaction: list[str]) -> None:
         """Download the transaction's packages into the cache, the archive alone on a retry.
@@ -987,19 +1049,48 @@ class Switch:
 def srcinfo_sections(
     text: str,
 ) -> tuple[dict[str, list[str]], dict[str, dict[str, list[str]]]]:
-    """The base fields of a `.SRCINFO`, and the fields of each pkgname."""
+    """The base fields of a `.SRCINFO`, and the fields of each pkgname.
+
+    An empty value, such as `depends = ` in a pkgname section, is an
+    override of its own and stays as an empty string.
+    """
     base: dict[str, list[str]] = {}
     packages: dict[str, dict[str, list[str]]] = {}
     section = base
     for line in text.splitlines():
-        key, separator, value = line.strip().partition(" = ")
-        if not separator:
+        key, separator, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if not separator or not key or key.startswith("#"):
             continue
         if key == "pkgname":
             section = packages.setdefault(value, {})
             continue
         section.setdefault(key, []).append(value)
     return base, packages
+
+
+def srcinfo_differences(committed: str, generated: str) -> list[str]:
+    """The fields of `SRCINFO_FIELDS` that differ between two `.SRCINFO` texts.
+
+    Each section compares on its own, each field as an ordered list. Other
+    fields, such as `pkgdesc`, and the order of the keys may differ: another
+    makepkg version prints them in another way.
+    """
+    one, two = srcinfo_sections(committed), srcinfo_sections(generated)
+    found: list[str] = []
+    if list(one[1]) != list(two[1]):
+        found.append("pkgname")
+    names = dict.fromkeys([*one[1], *two[1]])
+    pairs = [(one[0], two[0])] + [(one[1].get(n, {}), two[1].get(n, {})) for n in names]
+    for first, second in pairs:
+        for key in dict.fromkeys([*first, *second]):
+            if (
+                SRCINFO_FIELDS.fullmatch(key)
+                and first.get(key) != second.get(key)
+                and key not in found
+            ):
+                found.append(key)
+    return found
 
 
 def aur_marker(root: Path, name: str) -> Path:
@@ -1058,7 +1149,7 @@ def srcinfo_dependencies(text: str, names: list[str]) -> list[str]:
             if key == "depends":
                 for name in names:
                     found += packages.get(name, {}).get(field, [])
-    return list(dict.fromkeys(found))
+    return [name for name in dict.fromkeys(found) if name]
 
 
 def remove_tree(path: Path) -> None:

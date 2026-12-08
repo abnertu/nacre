@@ -244,7 +244,7 @@ class ArchSwitchTests(unittest.TestCase):
             self.index(lambda call: call == [*CORE, "aurqueue"]),
             self.index(lambda call: call[0] == "git" and "fetch" in call),
             upgrade,
-            self.index(lambda call: call[0] == "makepkg"),
+            self.index(lambda call: call[0] == "makepkg" and "--syncdeps" in call),
             self.index(lambda call: call[:2] == ["pacman", "--upgrade"]),
             self.index(lambda call: call == [*CORE, "aurrecord"]),
             self.index(lambda call: call == [*CORE, "withdrawpackages"]),
@@ -535,7 +535,7 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertNotIn("CacheServer", self.state["retry_config"])
         self.assertLess(
             self.commands().index(downloads[1]),
-            self.index(lambda call: call[0] == "makepkg"),
+            self.index(lambda call: call[0] == "makepkg" and "--syncdeps" in call),
         )
 
     def test_update_builds_aur_packages_without_debug_packages(self):
@@ -563,7 +563,7 @@ class ArchSwitchTests(unittest.TestCase):
         calls = self.commands()
         fetch = calls[self.index(lambda call: call[0] == "git" and "fetch" in call)]
         self.assertEqual(fetch[-2:], ["https://aur.archlinux.org/extra.git", "c" * 40])
-        build = self.index(lambda call: call[0] == "makepkg")
+        build = self.index(lambda call: call[0] == "makepkg" and "--syncdeps" in call)
         self.assertEqual(calls[build][-3:], ["--syncdeps", "--rmdeps", "--noconfirm"])
         work = Path(self.state["makepkg_cwd"]).parent
         installs = [call for call in calls if call[:2] == ["pacman", "--upgrade"]]
@@ -647,6 +647,67 @@ class ArchSwitchTests(unittest.TestCase):
         result = self.invoke("--update", code=1)
         self.assertIn("builds 2.0-1, not the locked 1.0-1", result.stderr)
         self.assertEqual(self.transactions(download=False), [])
+
+    def srcinfo_stop(self, result, *texts):
+        """Assert a stop before the transaction that names `texts`."""
+        for text in texts:
+            self.assertIn(text, result.stderr)
+        self.assertEqual(self.transactions(download=False), [])
+        self.assertFalse(
+            any(
+                call[0] == "makepkg" and "--syncdeps" in call
+                for call in self.commands()
+            )
+        )
+        self.assertEqual(
+            list((self.root / "home/.cache/nacre/aur").glob("build-*")), []
+        )
+
+    def test_pkgbuild_that_generates_another_source_stops_the_update(self):
+        commit = self.state["aur"]["c" * 40]
+        self.state["printsrcinfo"] = commit["srcinfo"].replace(
+            "\tpkgrel = 1\n", "\tpkgrel = 1\n\tsource = https://elsewhere.example/x\n"
+        )
+        self.queue("extra")
+        result = self.invoke("--update", code=1)
+        self.srcinfo_stop(result, "extra", "source", "c" * 12)
+
+    def test_failed_printsrcinfo_stops_the_update(self):
+        self.state["printsrcinfo_failure"] = True
+        self.queue("extra")
+        result = self.invoke("--update", code=1)
+        self.srcinfo_stop(result, "extra", "makepkg --printsrcinfo")
+        # Diagnostics keep both streams of the failed command.
+        self.assertIn("partial output", result.stdout + result.stderr)
+        self.assertIn("fixture failure", result.stdout + result.stderr)
+
+    def test_pkgbuild_that_adds_an_empty_override_stops_the_update(self):
+        commit = self.state["aur"]["c" * 40]
+        self.state["printsrcinfo"] = commit["srcinfo"] + "\tdepends = \n"
+        self.queue("extra")
+        result = self.invoke("--update", code=1)
+        self.srcinfo_stop(result, "extra", "depends")
+
+    def test_pkgbuild_that_generates_its_fields_in_another_form_builds(self):
+        self.state["aur"]["c" * 40]["srcinfo"] = (
+            "pkgbase = extra\n\tpkgdesc = Old text\n\tpkgver = 1.0\n"
+            "\tpkgrel = 1\n\tsource = https://example.org/x.tar.gz\n"
+            "\tsha256sums = 0123\n\npkgname = extra\n"
+        )
+        self.state["printsrcinfo"] = (
+            "pkgbase = extra\n\tpkgrel = 1\n\tpkgver = 1.0\n"
+            "\tsha256sums = 0123\n\tsource = https://example.org/x.tar.gz\n"
+            "\tpkgdesc = New text\n\npkgname = extra\n"
+        )
+        self.queue("extra")
+        self.invoke("--update")
+        install = self.commands()[
+            self.index(lambda call: call[:2] == ["pacman", "--upgrade"])
+        ]
+        self.assertEqual(
+            [Path(path).name for path in install[3:]],
+            ["extra-1.0-1-x86_64.pkg.tar.zst"],
+        )
 
     def test_one_base_with_two_commits_stops_before_any_change(self):
         self.config["aur"] = ["extra", "extra-docs"]
@@ -740,7 +801,12 @@ class ArchSwitchTests(unittest.TestCase):
                 self.state[key] = True
                 self.save()
                 self.invoke("--update", code=code)
-                self.assertFalse(any(call[0] == "makepkg" for call in self.commands()))
+                self.assertFalse(
+                    any(
+                        call[0] == "makepkg" and "--syncdeps" in call
+                        for call in self.commands()
+                    )
+                )
                 self.assertNotIn("converge", self.adapter_phases(CORE))
                 self.state.pop(key)
 

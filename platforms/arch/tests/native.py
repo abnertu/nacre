@@ -207,11 +207,22 @@ elif command == "git":
             f"pkgrel={commit['version'].split('-')[1]}\n"
         ).encode()
         with tarfile.open(output, "w") as tar:
-            info = tarfile.TarInfo("PKGBUILD")
-            info.size = len(pkgbuild)
-            tar.addfile(info, io.BytesIO(pkgbuild))
+            for path, content in (
+                ("PKGBUILD", pkgbuild),
+                (".SRCINFO", commit["srcinfo"].encode()),
+            ):
+                info = tarfile.TarInfo(path)
+                info.size = len(content)
+                tar.addfile(info, io.BytesIO(content))
     else:
         raise AssertionError(args)
+elif command == "makepkg" and "--printsrcinfo" in args:
+    # Prints the committed .SRCINFO, or the state's override; builds nothing.
+    if state.get("printsrcinfo_failure"):
+        print("partial output")
+        print("==> ERROR: fixture failure", file=sys.stderr)
+        sys.exit(1)
+    print(state.get("printsrcinfo") or Path(".SRCINFO").read_text(), end="")
 elif command == "makepkg":
     # Records the build directory; builds each package that the PKGBUILD names.
     state["makepkg_cwd"] = os.getcwd()

@@ -168,9 +168,12 @@ A reject writes the head commit under the `rejected` key of `aur.lock`, by AUR b
 `nacre upgrade system` builds each AUR package whose locked commit is not installed:
 
 1. Before the repository transaction, it fetches each commit from the AUR, else from the GitHub mirror of the AUR. It stops when the version of that commit differs from the lock.
-2. After the repository transaction, it builds each package with `makepkg --syncdeps --rmdeps`, with the option `!debug`, in a private directory.
-3. When every build succeeds, it installs the built packages in one `pacman --upgrade` transaction. A failed build installs none.
+2. Before the repository transaction, it runs `makepkg --printsrcinfo` in each commit. It stops when a compared field differs from the committed `.SRCINFO`, or when `makepkg` fails.
+3. After the repository transaction, it builds each package with `makepkg --syncdeps --rmdeps`, with the option `!debug`, in a private directory.
+4. When every build succeeds, it installs the built packages in one `pacman --upgrade` transaction. A failed build installs none.
 
+- The compared fields are the pkgnames, `pkgver`, `pkgrel`, `epoch`, `install`, `validpgpkeys`, and the `source`, `depends`, `makedepends`, `checkdepends` and checksum arrays with their `_<arch>` forms.
+- The comparison reads each section, and each array in order. An empty override in a pkgname section counts. Other fields, such as `pkgdesc` and `optdepends`, are not compared.
 - `nacre switch` never builds. `nacre plan` lists each pending build with its version and commit.
 - `nacre checkhealth` warns about a package without an entry, and about an unheld package whose installed version differs from the lock.
 - To rebuild a package at the same commit, run `nacre forget aurbuild:NAME`, then `nacre upgrade system`.
@@ -179,7 +182,7 @@ A reject writes the head commit under the `rejected` key of `aur.lock`, by AUR b
 Limits:
 
 - No Arch packager vouches for the package. A review covers the PKGBUILD, not the content of a `-bin` download.
-- The flags read `.SRCINFO`. They do not compare it with the PKGBUILD.
+- The flags read `.SRCINFO`. The review runs no PKGBUILD, so only `nacre upgrade system` compares `.SRCINFO` with the PKGBUILD.
 - A source with checksum `SKIP` is unverified.
 - The AUR and upstream hosts can delete a commit or a download. An old lock then cannot build, and a rollback to it stops.
 - The build runs on the host as the login user. Host packages can change its result. A killed build can leave make dependencies installed.

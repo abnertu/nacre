@@ -139,6 +139,7 @@ Adapter failures report the command, exit code, stdout, stderr and partial timeo
 | Exit 3 | Review missing packages and run `upgrade system` |
 | Exit 130 | The review stopped. Run the command again |
 | AUR changes wait for a review, exit 0 | Run `nacre upgrade aur` on a terminal, and accept, skip or reject each change. Or run `nacre upgrade aur --yes`. Then run `nacre upgrade system` |
+| A PKGBUILD does not generate its `.SRCINFO` | Restore the `aur.lock` entry of the package from Git. Then run `nacre upgrade aur` and reject the commit. For a first entry, withdraw the package |
 | Exit 75 | Wait for the lock or boot a kernel matching installed modules |
 | Module skipped | Complete its preparation |
 | Native or home failure | Fix the reported cause, then run again |
