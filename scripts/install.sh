@@ -7,6 +7,15 @@
 
 set -euo pipefail
 
+# The GitHub repository (lib/cli/nacre/nacre/releases.py REPOSITORY), the ISO
+# bootstrap state and its continuation (scripts/iso_bootstrap.py STATE, which
+# writes request.json, completed and nacre-continue), and the Nix daemon
+# configuration.
+readonly repository=abnertu/nacre
+readonly bootstrap_state=/var/lib/nix-config/bootstrap
+readonly continue_command=/usr/local/bin/nacre-continue
+readonly nix_conf=/etc/nix/nix.conf
+
 usage() {
   cat <<'EOF'
 usage: install.sh [--help] [--iso [--plan] [--disk PATH]]
@@ -71,8 +80,8 @@ if ((EUID == 0)); then
   exit 1
 fi
 
-if ((!prepare_only)) && [[ -x /usr/local/bin/nacre-continue && -f /var/lib/nix-config/bootstrap/request.json && ! -f /var/lib/nix-config/bootstrap/completed ]]; then
-  exec /usr/local/bin/nacre-continue
+if ((!prepare_only)) && [[ -x $continue_command && -f $bootstrap_state/request.json && ! -f $bootstrap_state/completed ]]; then
+  exec "$continue_command"
 fi
 
 login_user=$(id --user --name)
@@ -108,7 +117,6 @@ else
 fi
 
 # 2. Nix, the daemon and wheel.
-nix_conf=/etc/nix/nix.conf
 if [[ ! -f $nix_conf ]] || ! grep -Fq experimental-features "$nix_conf"; then
   sudo mkdir -p /etc/nix
   printf 'experimental-features = nix-command flakes\n' | sudo tee -a "$nix_conf" >/dev/null
@@ -142,7 +150,7 @@ if ((prepare_only)); then
 fi
 
 # 3. The newest release tag, and the checkout.
-remote=${NACRE_TEST_RELEASE_REMOTE:-https://github.com/abnertu/nacre}
+remote=${NACRE_TEST_RELEASE_REMOTE:-https://github.com/$repository}
 tag=$(git ls-remote --tags --refs "$remote" 'v*' |
   sed -n 's#.*refs/tags/\(v[0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' | sort -V | tail -n 1)
 [[ -n $tag ]] || {
@@ -162,7 +170,7 @@ else
 fi
 
 # 4. Upgrade an existing checkout, or install a new one.
-command=(nix run "github:abnertu/nacre/$tag#nacre" -- --dir "$checkout")
+command=(nix run "github:$repository/$tag#nacre" -- --dir "$checkout")
 if [[ -e $checkout/flake.nix ]]; then
   command+=(upgrade self)
   if [[ -n ${NACRE_REPO:-} ]]; then

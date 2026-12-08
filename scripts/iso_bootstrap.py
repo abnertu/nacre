@@ -23,6 +23,8 @@ from urllib.parse import urlsplit
 
 from rules import NAME, SNAPSHOT, newest_snapshot
 
+# scripts/install.sh reads this state and runs nacre-continue
+# (bootstrap_state and continue_command).
 STATE = Path("/var/lib/nix-config/bootstrap")
 MIRRORLIST = Path("/etc/pacman.d/mirrorlist")
 # The saved live mirrorlist, restored once before the first plan.

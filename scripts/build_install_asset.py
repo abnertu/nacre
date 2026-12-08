@@ -10,6 +10,8 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parent
 MARKER = "iso_payload=''"
+# The flake of Nacre (lib/cli/nacre/nacre/releases.py URL).
+SOURCE = "github:abnertu/nacre"
 
 
 def build(output: Path, ref: str, machine_input: str) -> None:
@@ -47,9 +49,9 @@ def main() -> None:
         commit = subprocess.check_output(
             ["git", "-C", SCRIPTS.parent, "rev-parse", "HEAD"], text=True
         ).strip()
-        ref = f"github:abnertu/nacre/{commit}"
+        ref = f"{SOURCE}/{commit}"
         version = (SCRIPTS.parent / "VERSION").read_text().strip()
-        machine_input = f"github:abnertu/nacre/v{version}"
+        machine_input = f"{SOURCE}/v{version}"
     output: Path = args.output
     build(output, ref, machine_input or ref)
 
