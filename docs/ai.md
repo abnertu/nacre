@@ -195,7 +195,7 @@ Do not run a skill updater against managed links.
 
 ### Develop the abnertu skills in place
 
-To edit the `abnertu` skills without a lock update or a deployment, point the account at a local checkout of `abnertu/skills`:
+To edit the `abnertu` skills without a deployment, set a local checkout of `abnertu/skills`:
 
 ```nix
 users.users.alice.development.skillsPath = "/home/alice/src/skills";
@@ -205,8 +205,10 @@ users.users.alice.development.skillsPath = "/home/alice/src/skills";
 - An edit in the checkout takes effect at once.
 - Activation stops when a linked skill has no `SKILL.md` in the checkout.
 - A new or renamed skill still needs an inventory entry and a lock update in Nacre.
-- A skill updater writes into the checkout through these links.
-- The option links nothing when AI, skills or the `abnertu` bundle is off, when the skill is excluded, or when a custom set replaces the bundle.
+- These links are the exception to the updater rule above. An updater writes into the checkout. Review and commit its changes there.
+- The option links nothing when AI, skills or the `abnertu` bundle is off.
+- It links no excluded skill.
+- It links nothing when a custom set replaces the bundle.
 
 Set it to `null` to restore the locked source.
 
