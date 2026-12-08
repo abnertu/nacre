@@ -167,9 +167,12 @@ def write_restore_configuration(core, config):
     config.write_text(
         config.read_text().replace(
             "  networking.hotspot.enable = false;\n",
-            f'  networking.hotspot.enable = false;\n  arch.snapshot = "{committed}";\n',
+            f'  networking.hotspot.enable = false;\n  arch.snapshot = "{committed}";\n'
+            "  arch.aurLock = ./aur.lock;\n",
         )
     )
+    # A restore keeps the committed lock, so the machine must commit one.
+    shutil.copyfile(core / "checks/fixtures/aur.lock", config.parent / "aur.lock")
 
 
 def release_fixture(repo, public, port, release_asset=None):

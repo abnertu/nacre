@@ -255,5 +255,74 @@ class RestoreCheckTests(unittest.TestCase):
         )
 
 
+class NewMachineTests(unittest.TestCase):
+    """nacre-continue locks the AUR packages of a new machine before its plan."""
+
+    def create(self, lock_status: int) -> tuple[Path, list[str]]:
+        sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(MODULES)]
+        from iso_bootstrap import Request, new_machine
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        fake = root / "bin"
+        fake.mkdir()
+        log = root / "calls"
+        launcher = fake / "nacre"
+        launcher.write_text(
+            f"#!{sys.executable}\n"
+            "import subprocess, sys\n"
+            "from pathlib import Path\n"
+            f"with open({str(log)!r}, 'a') as calls:\n"
+            "    print(' '.join(sys.argv[3:5]), file=calls)\n"
+            "target = Path(sys.argv[2])\n"
+            "if sys.argv[3] == 'install':\n"
+            "    target.mkdir(parents=True)\n"
+            "    (target / 'configuration.nix').write_text('{ }\\n')\n"
+            "    subprocess.run(['git', 'init', '-q', str(target)], check=True)\n"
+            "else:\n"
+            "    (target / 'aur.lock').write_text('{}\\n')\n"
+            f"    raise SystemExit({lock_status})\n"
+        )
+        launcher.chmod(0o755)
+        nix = fake / "nix"
+        nix.write_text('#!/bin/sh\ntouch "$3/flake.lock"\n')
+        nix.chmod(0o755)
+        request = Request(
+            user="fixture",
+            hostname="fresh",
+            timezone="UTC",
+            locale="en_US.UTF-8",
+            repo="",
+            revision="",
+            snapshot="2026-12-06",
+        )
+        machine = root / "home/.config/nacre"
+        path = os.environ["PATH"]
+        os.environ["PATH"] = f"{fake}:{path}"
+        try:
+            new_machine(machine, request, [str(launcher)], "github:abnertu/nacre")
+        finally:
+            os.environ["PATH"] = path
+            calls = log.read_text().splitlines() if log.exists() else []
+        return machine, calls
+
+    def test_locks_the_aur_packages_of_a_new_machine(self):
+        machine, calls = self.create(0)
+        self.assertEqual(calls, ["install --checkout-only", "upgrade aur"])
+        tracked = subprocess.run(
+            ["git", "-C", str(machine), "ls-files"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.split()
+        self.assertIn("aur.lock", tracked)
+
+    def test_a_failed_lock_stops_before_the_machine_exists(self):
+        with self.assertRaisesRegex(Exception, "run nacre-continue") as raised:
+            self.create(1)
+        self.assertEqual(type(raised.exception).__name__, "BootstrapError")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -580,7 +580,17 @@ def new_machine(machine: Path, request: Request, launcher: list[str], ref: str) 
             request.snapshot,
         )
         run("nix", "flake", "lock", target)
-        run("git", "-C", target, "add", "--", "flake.lock", "configuration.nix")
+        # A new machine locks its AUR packages at head before its first plan.
+        try:
+            run(*launcher, "--dir", target, "upgrade", "aur")
+        except subprocess.CalledProcessError as error:
+            raise BootstrapError(
+                "nacre upgrade aur failed; run nacre-continue when the AUR answers"
+            ) from error
+        tracked = ["flake.lock", "configuration.nix"]
+        if (target / "aur.lock").exists():
+            tracked.append("aur.lock")
+        run("git", "-C", target, "add", "--", *tracked)
         target.rename(machine)
 
 

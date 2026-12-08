@@ -105,13 +105,18 @@ attributes = json.load(open(sys.argv[1]))
 print(attributes["username"], attributes["homeDirectory"], attributes["hostname"], sep="\n")' \
   "$test_inputs/attributes.json")
 binary=$(find "$deployment/bin" -mindepth 1 -maxdepth 1 -printf '%f\n' | head -n1)
+# The AUR packages and versions that the deployment locks.
+switch=$(grep -o '/nix/store/[a-z0-9]*-arch-switch/bin/arch-switch' "$deployment/bin/$binary" | head -n1)
+mapfile -t locked < <(python3 -c 'import json, sys
+for name, entry in sorted(json.load(open(sys.argv[1]))["aurLock"].items()):
+    print(name, entry["version"])' "${switch%/bin/arch-switch}/share/arch-switch/config.json")
+((${#locked[@]})) || fail 'the container deployment locks no AUR package'
 
 step 'Start the systemd container'
 podman rm -f "$name" >/dev/null 2>&1 || true
 # Podman bind-mounts /etc/hostname, so the deployment can only confirm it.
 podman run -d --name "$name" --hostname "$hostname" --systemd=always --privileged \
   -v nacre-container-pacman:/var/cache/pacman/pkg \
-  -v nacre-container-yay:/var/cache/nacre-yay \
   "$image" /usr/lib/systemd/systemd >/dev/null
 for _ in $(seq 60); do
   state=$(podman exec "$name" systemctl is-system-running 2>/dev/null || true)
@@ -135,9 +140,7 @@ pacman -Syu --noconfirm --needed sudo >/dev/null
 pacman -S --noconfirm glibc >/dev/null # reinstall to extract the locale sources
 useradd -m -d "$home" -u 1000 -G wheel "$user"
 printf '%%wheel ALL=(ALL:ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/wheel
-chown "$user:" /var/cache/nacre-yay
 install -d -o "$user" -g "$user" "$home/.cache"
-ln -s /var/cache/nacre-yay "$home/.cache/yay"
 loginctl enable-linger "$user"
 # An active UFW from before Nacre, which the first deployment disables.
 pacman -S --noconfirm --needed ufw >/dev/null
@@ -221,6 +224,10 @@ deploy update.log --update || {
   show update.log
   fail 'update failed'
 }
+for package in "${locked[@]}"; do
+  [[ $(podman exec "$name" pacman -Q "${package% *}") == "$package" ]] ||
+    fail "AUR package ${package% *} is not installed at its locked version ${package#* }"
+done
 podman exec "$name" systemctl is-active --quiet nacre-demo.service ||
   fail 'the declared nacre-demo.service is not active'
 blob=$(sha256sum "$source_root/checks/container/blob.bin" | cut -d' ' -f1)
@@ -303,16 +310,16 @@ fi
 [[ $(as_user cat .config/vesktop/settings/settings.json) == "$vencord_settings" ]] ||
   fail 'the repeat deployment replaced Vencord preferences'
 
-step 'A second update builds no patched package again'
+step 'A second update builds no package again'
 installed=$(podman exec "$name" pacman -Qi tree | grep '^Install Date')
 deploy update-again.log --update || {
   show update-again.log
   fail 'the second update failed'
 }
-if grep -Fq 'Making package: tree' "$work/update-again.log" ||
+if grep -Fq 'Making package:' "$work/update-again.log" ||
   [[ $(podman exec "$name" pacman -Qi tree | grep '^Install Date') != "$installed" ]]; then
   show update-again.log
-  fail 'the second update built the patched tree again'
+  fail 'the second update built a package again'
 fi
 
 step 'Plan agrees that nothing is left to change'
@@ -477,6 +484,8 @@ sed 's#@url@#path:/tmp/nacre-src#' "$source_root/templates/machine/flake.nix" |
   as_user_in tee "$machine/flake.nix" >/dev/null
 as_user_in tee "$machine/container.nix" <"$source_root/checks/container/configuration.nix" >/dev/null
 as_user_in tee "$machine/blob.bin" <"$source_root/checks/container/blob.bin" >/dev/null
+# The fixture's lock: install adds only what it lacks, so CI builds fixed commits.
+as_user_in tee "$machine/aur.lock" <"$source_root/checks/fixtures/aur.lock" >/dev/null
 podman exec "$name" pacman -S --noconfirm --needed mkinitcpio >/dev/null
 podman exec -i "$name" bash -euo pipefail -s "$(uname -r)" <<'EOF'
 # The fresh install needs its own synthetic kernel prerequisites.
@@ -499,6 +508,8 @@ nacre install --yes --role minimal --timezone UTC --locale en_US.UTF-8 \
 }
 as_user grep -Fq 'role = "minimal";' "$machine/configuration.nix" ||
   fail 'install did not write the minimal role'
+as_user cat "$machine/aur.lock" | cmp -s - "$source_root/checks/fixtures/aur.lock" ||
+  fail 'install changed the AUR lock of the new machine'
 step 'nacre status and nacre changes read the installed machine'
 nacre status >"$work/status.log" 2>&1 || {
   show status.log
@@ -521,14 +532,11 @@ podman exec "$name" nix-store --verify --check-contents >"$work/verify.log" 2>&1
     fail 'store verification failed'
   }
 
-# The test container mounts both cache volumes; one version per package keeps them small.
-step 'Prune the package caches'
+# The test container mounts the package cache volume; one version per package keeps it small.
+step 'Prune the package cache'
 podman exec "$name" bash -euo pipefail -c '
   pacman -Sy --noconfirm --needed pacman-contrib >/dev/null
-  paccache -rk1 -c /var/cache/pacman/pkg
-  for directory in /var/cache/nacre-yay/*/; do
-    if [[ -d $directory ]]; then paccache -rk1 -c "$directory"; fi
-  done'
+  paccache -rk1 -c /var/cache/pacman/pkg'
 
 step_done
 printf '\ncontainer-test: passed\n'

@@ -14,8 +14,8 @@ usage: install.sh [--help] [--iso [--plan] [--disk PATH]]
 Install or upgrade Nacre on Arch Linux:
   1. When a prerequisite is missing: enable [multilib] and install
      base-devel, git, nix and just with pacman -Syu.
-  2. Configure /etc/nix/nix.conf, start nix-daemon.service, add the login
-     user to wheel, and install yay when it is absent.
+  2. Configure /etc/nix/nix.conf, start nix-daemon.service, and add the
+     login user to wheel.
   3. Find the checkout: NACRE_DIR, else $XDG_CONFIG_HOME/nacre
      (XDG_CONFIG_HOME defaults to ~/.config).
   4. With a flake there: run the newest release's `nacre upgrade self`.
@@ -107,7 +107,7 @@ else
   printf '==> Native packages are present\n'
 fi
 
-# 2. Nix, the daemon, wheel and yay.
+# 2. Nix, the daemon and wheel.
 nix_conf=/etc/nix/nix.conf
 if [[ ! -f $nix_conf ]] || ! grep -Fq experimental-features "$nix_conf"; then
   sudo mkdir -p /etc/nix
@@ -131,22 +131,6 @@ joined_wheel=0
 if ! id -nG "$login_user" | tr ' ' '\n' | grep -Fxq wheel; then
   sudo gpasswd -a "$login_user" wheel
   joined_wheel=1
-fi
-
-if ! command -v yay &>/dev/null; then
-  printf '==> Installing yay-bin from AUR...\n'
-  yay_dir=$(mktemp -d "/tmp/yay-bin.XXXXXX")
-  git clone https://aur.archlinux.org/yay-bin.git "$yay_dir"
-  # The system makepkg options without debug: no undeclared debug package.
-  cat >"$yay_dir/makepkg.conf" <<'EOF'
-source /etc/makepkg.conf
-for file in /etc/makepkg.conf.d/*.conf; do
-  [[ -r $file ]] && source "$file"
-done
-OPTIONS+=('!debug')
-EOF
-  (cd "$yay_dir" && makepkg --config makepkg.conf -si --noconfirm)
-  rm -rf "$yay_dir"
 fi
 
 if ((prepare_only)); then
