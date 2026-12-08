@@ -29,6 +29,27 @@ def core_kinds() -> tuple[str, ...]:
     return receipts.KINDS
 
 
+def lock_entry(base, commit, version="1.0-1", hold=False):
+    """An aur.lock entry as the deployment embeds it."""
+    return {
+        "base": base,
+        "commit": commit,
+        "version": version,
+        "maintainer": None,
+        "hold": hold,
+    }
+
+
+def aur_commit(base, version, names=None, depends=()):
+    """An AUR commit for the fake git: its .SRCINFO text and pkgnames."""
+    pkgver, pkgrel = version.split("-")
+    names = names or [base]
+    srcinfo = f"pkgbase = {base}\n\tpkgver = {pkgver}\n\tpkgrel = {pkgrel}\n"
+    srcinfo += "".join(f"\tmakedepends = {name}\n" for name in depends)
+    srcinfo += "".join(f"\npkgname = {name}\n" for name in names)
+    return {"srcinfo": srcinfo, "names": names, "version": version}
+
+
 class ArchSwitchTests(unittest.TestCase):
     state: dict[str, Any]
 
@@ -47,7 +68,7 @@ class ArchSwitchTests(unittest.TestCase):
             "sudo",
             "pacman",
             "pacman-conf",
-            "yay",
+            "git",
             "systemctl",
             "curl",
             "bsdtar",
@@ -95,8 +116,25 @@ class ArchSwitchTests(unittest.TestCase):
             ],
             "userServices": ["openrazer-daemon.service"],
             "snapshot": None,
+            "aurLock": {"extra": lock_entry("extra", "c" * 40)},
         }
         self.write_config()
+        self.state["aur"] = {"c" * 40: aur_commit("extra", "1.0-1")}
+        self.save()
+
+    def queue(self, *names):
+        """Let the fake core adapter mark these AUR builds."""
+        self.state["aur_queue"] = list(names)
+        self.save()
+        home = mock.patch.dict(
+            os.environ,
+            {
+                "HOME": str(self.root / "home"),
+                "XDG_CACHE_HOME": str(self.root / "home/.cache"),
+            },
+        )
+        home.start()
+        self.addCleanup(home.stop)
 
     def write_config(self):
         (self.root / "config.json").write_text(json.dumps(self.config))
@@ -154,7 +192,18 @@ class ArchSwitchTests(unittest.TestCase):
         )
 
     def test_routine_runs_every_core_phase_in_order(self):
+        # A pending AUR build waits for an update.
+        marker = self.root / "var/lib/nix-config/arch/aurbuild-extra.pending"
+        marker.parent.mkdir(parents=True)
+        marker.touch()
         self.invoke()
+        self.assertFalse(
+            any(
+                call[0] in ("git", "makepkg")
+                or call[:2] in (["pacman", "--upgrade"], ["pacman", "--sync"])
+                for call in self.commands()
+            )
+        )
         self.assertEqual(
             self.adapter_phases(CORE),
             ["preflight", "repositories", "converge", "finish"],
@@ -163,7 +212,7 @@ class ArchSwitchTests(unittest.TestCase):
             self.index(lambda call: call == [*SYSTEM, "converge"]),
             self.index(lambda call: call == [*CORE, "converge"]),
         )
-        self.assertFalse(any(call[0] in ("yay", "curl") for call in self.commands()))
+        self.assertFalse(any(call[0] == "curl" for call in self.commands()))
 
     def test_preflight_failure_precedes_packages_and_writes(self):
         for adapter in ("/fixture/core-adapter", "/fixture/system-adapter"):
@@ -181,31 +230,27 @@ class ArchSwitchTests(unittest.TestCase):
                 )
 
     def test_update_orders_packages_between_preflight_and_convergence(self):
+        self.queue("extra")
         self.invoke("--update")
         upgrade = self.index(
-            lambda call: call[0] == "pacman" and "--sysupgrade" in call
-        )
-        aur = self.index(lambda call: call[:3] == ["yay", "--sync", "--needed"])
-        self.assertLess(
-            self.index(lambda call: call == [*SYSTEM, "preflight"]), upgrade
-        )
-        self.assertLess(
-            self.index(lambda call: call == [*CORE, "repositories"]), upgrade
-        )
-        self.assertLess(upgrade, aur)
-        self.assertLess(aur, self.index(lambda call: call == [*SYSTEM, "converge"]))
-        # Packages are recorded before the transaction and withdrawn after it.
-        transaction = self.index(
             lambda call: (
                 call[0] == "pacman" and "--sysupgrade" in call and "--noconfirm" in call
             )
         )
-        self.assertLess(
-            self.index(lambda call: call == [*CORE, "packages"]), transaction
-        )
-        self.assertLess(
-            aur, self.index(lambda call: call == [*CORE, "withdrawpackages"])
-        )
+        order = [
+            self.index(lambda call: call == [*SYSTEM, "preflight"]),
+            self.index(lambda call: call == [*CORE, "repositories"]),
+            self.index(lambda call: call == [*CORE, "packages"]),
+            self.index(lambda call: call == [*CORE, "aurqueue"]),
+            self.index(lambda call: call[0] == "git" and "fetch" in call),
+            upgrade,
+            self.index(lambda call: call[0] == "makepkg"),
+            self.index(lambda call: call[:2] == ["pacman", "--upgrade"]),
+            self.index(lambda call: call == [*CORE, "aurrecord"]),
+            self.index(lambda call: call == [*CORE, "withdrawpackages"]),
+            self.index(lambda call: call == [*SYSTEM, "converge"]),
+        ]
+        self.assertEqual(order, sorted(order))
 
     def test_locked_date_refreshes_fully_and_allows_downgrades(self):
         for snapshot, flags in ((None, 1), ("2026-12-01", 2)):
@@ -229,7 +274,7 @@ class ArchSwitchTests(unittest.TestCase):
 
     def test_update_keeps_held_packages_but_installs_missing_ones(self):
         self.config["pacman"] = ["base", "kitty"]
-        self.config["hold"] = ["kitty", "extra"]
+        self.config["hold"] = ["kitty"]
         self.write_config()
         self.invoke("--update")
         upgrades = [
@@ -239,15 +284,12 @@ class ArchSwitchTests(unittest.TestCase):
         ]
         self.assertEqual(len(upgrades), 2)  # resolution, then the upgrade
         for call in upgrades:
-            self.assertEqual(call[call.index("--ignore") + 1], "kitty,extra")
+            self.assertEqual(call[call.index("--ignore") + 1], "kitty")
             self.assertNotIn("kitty", call[call.index("--") :])
             self.assertIn("base", call[call.index("--") :])
-        self.assertFalse(
-            any(call[:3] == ["yay", "--sync", "--needed"] for call in self.commands())
-        )
 
         (self.root / "commands.jsonl").unlink()
-        self.state["missing"] = ["kitty", "extra"]
+        self.state["missing"] = ["kitty"]
         self.save()
         self.invoke("--update")
         upgrade = self.commands()[
@@ -260,24 +302,6 @@ class ArchSwitchTests(unittest.TestCase):
             )
         ]
         self.assertIn("kitty", upgrade[upgrade.index("--") :])
-        yay = next(
-            call for call in self.commands() if call[0] == "yay" and "--needed" in call
-        )
-        configuration = yay.index("--makepkgconf")
-        del yay[configuration : configuration + 2]
-        self.assertEqual(
-            yay,
-            [
-                "yay",
-                "--sync",
-                "--needed",
-                "--noconfirm",
-                "--ignore",
-                "kitty,extra",
-                "--",
-                "extra",
-            ],
-        )
 
     def declare_patched(self):
         """Declare the patched noctalia over an installed repository build."""
@@ -478,27 +502,32 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertEqual(self.transactions(download=False), [])
 
     def test_locked_update_installs_aur_dependencies_from_the_archive(self):
-        self.state["missing"] = ["extra"]
-        self.save()
-        self.invoke("--update")
-        yay = next(call for call in self.commands() if call[0] == "yay")
-        self.assertNotIn("--config", yay)
-
         self.config["snapshot"] = "2026-12-01"
         self.write_config()
-        self.state["missing"] = ["extra"]
-        self.save()
+        self.state["aur"]["c" * 40] = aur_commit("extra", "1.0-1", depends=["libdep"])
+        self.state.update({"unsatisfied": ["libdep"], "download_failure": True})
+        self.queue("extra")
         self.invoke("--update")
-        self.assertNotIn("CacheServer", self.state["yay_config"])
-        self.assertIn("Server = https://archive.example", self.state["yay_config"])
+        downloads = [
+            call
+            for call in self.commands()
+            if call[0] == "pacman" and "--downloadonly" in call and "libdep" in call
+        ]
+        # A mirror failed: the retry downloads from the archive date alone.
+        self.assertEqual(len(downloads), 2)
+        self.assertIn("--config", downloads[1])
+        self.assertNotIn("CacheServer", self.state["retry_config"])
+        self.assertLess(
+            self.commands().index(downloads[1]),
+            self.index(lambda call: call[0] == "makepkg"),
+        )
 
     def test_update_builds_aur_packages_without_debug_packages(self):
         etc = self.root / "etc"
         (etc / "makepkg.conf.d").mkdir(parents=True, exist_ok=True)
         (etc / "makepkg.conf").write_text("OPTIONS=(strip debug)\n")
         (etc / "makepkg.conf.d/local.conf").write_text("OPTIONS+=(lto)\n")
-        self.state["missing"] = ["extra"]
-        self.save()
+        self.queue("extra")
         self.invoke("--update")
         config = self.root / "makepkg-config"
         config.write_text(self.state["makepkg_config"])
@@ -511,6 +540,145 @@ class ArchSwitchTests(unittest.TestCase):
         # The system options stay; the last word on debug turns it off.
         self.assertEqual(options[:3], ["strip", "debug", "lto"])
         self.assertEqual([o for o in options if o.endswith("debug")][-1], "!debug")
+
+    def test_update_builds_the_locked_commit_and_installs_it(self):
+        self.queue("extra")
+        self.invoke("--update")
+        calls = self.commands()
+        fetch = calls[self.index(lambda call: call[0] == "git" and "fetch" in call)]
+        self.assertEqual(fetch[-2:], ["https://aur.archlinux.org/extra.git", "c" * 40])
+        build = self.index(lambda call: call[0] == "makepkg")
+        self.assertEqual(calls[build][-3:], ["--syncdeps", "--rmdeps", "--noconfirm"])
+        work = Path(self.state["makepkg_cwd"]).parent
+        installs = [call for call in calls if call[:2] == ["pacman", "--upgrade"]]
+        self.assertEqual(
+            installs,
+            [
+                [
+                    "pacman",
+                    "--upgrade",
+                    "--noconfirm",
+                    str(work / "out/extra-1.0-1-x86_64.pkg.tar.zst"),
+                ]
+            ],
+        )
+        self.assertFalse(work.exists())
+
+    def test_split_base_installs_only_the_declared_package(self):
+        self.state["aur"]["c" * 40] = aur_commit(
+            "extra", "1.0-1", names=["extra", "extra-docs"]
+        )
+        self.queue("extra")
+        self.invoke("--update")
+        install = self.commands()[
+            self.index(lambda call: call[:2] == ["pacman", "--upgrade"])
+        ]
+        self.assertEqual(
+            [Path(path).name for path in install[3:]],
+            ["extra-1.0-1-x86_64.pkg.tar.zst"],
+        )
+
+    def test_split_base_installs_only_the_queued_package(self):
+        self.config["aur"] = ["extra", "extra-docs"]
+        self.config["aurLock"]["extra-docs"] = lock_entry("extra", "c" * 40)
+        self.write_config()
+        self.state["aur"]["c" * 40] = aur_commit(
+            "extra", "1.0-1", names=["extra", "extra-docs"]
+        )
+        self.queue("extra")
+        self.invoke("--update")
+        install = self.commands()[
+            self.index(lambda call: call[:2] == ["pacman", "--upgrade"])
+        ]
+        self.assertEqual(
+            [Path(path).name for path in install[3:]],
+            ["extra-1.0-1-x86_64.pkg.tar.zst"],
+        )
+
+    def test_failed_aur_build_installs_no_aur_package(self):
+        self.config["aur"] = ["extra", "other"]
+        self.config["aurLock"]["other"] = lock_entry("other", "d" * 40)
+        self.write_config()
+        self.state["aur"]["d" * 40] = aur_commit("other", "1.0-1")
+        self.state["build_failures"] = ["other"]
+        self.queue("extra", "other")
+        result = self.invoke("--update", code=1)
+        self.assertIn("AUR package other did not build", result.stderr)
+        self.assertFalse(
+            any(call[:2] == ["pacman", "--upgrade"] for call in self.commands())
+        )
+        self.assertNotIn([*CORE, "aurrecord"], self.commands())
+
+    def test_commit_missing_from_the_aur_comes_from_the_mirror(self):
+        self.state["aur_absent"] = ["c" * 40]
+        self.queue("extra")
+        self.invoke("--update")
+        fetches = [call for call in self.commands() if "fetch" in call]
+        self.assertEqual(
+            fetches[-1][-2:], ["https://github.com/archlinux/aur.git", "c" * 40]
+        )
+
+    def test_commit_that_no_server_has_stops_before_the_transaction(self):
+        self.state.update({"aur_absent": ["c" * 40], "mirror_absent": ["c" * 40]})
+        self.queue("extra")
+        result = self.invoke("--update", code=1)
+        self.assertIn(f"no AUR server has commit {'c' * 40} of extra", result.stderr)
+        self.assertEqual(self.transactions(download=False), [])
+
+    def test_commit_with_another_version_stops_before_the_transaction(self):
+        self.state["aur"]["c" * 40] = aur_commit("extra", "2.0-1")
+        self.queue("extra")
+        result = self.invoke("--update", code=1)
+        self.assertIn("builds 2.0-1, not the locked 1.0-1", result.stderr)
+        self.assertEqual(self.transactions(download=False), [])
+
+    def test_one_base_with_two_commits_stops_before_any_change(self):
+        self.config["aur"] = ["extra", "extra-docs"]
+        self.config["aurLock"]["extra-docs"] = lock_entry("extra", "d" * 40)
+        self.write_config()
+        result = self.invoke("--update", code=1)
+        self.assertIn("more than one commit", result.stderr)
+        self.assertEqual(self.adapter_phases(CORE), [])
+
+    def test_malformed_lock_entry_stops_before_any_change(self):
+        del self.config["aurLock"]["extra"]["commit"]
+        self.write_config()
+        result = self.invoke("--plan", code=1)
+        self.assertIn("the aur.lock entry of extra is malformed", result.stderr)
+        self.assertEqual(self.adapter_phases(CORE), [])
+
+    def test_one_base_with_two_commits_stops_no_switch(self):
+        self.config["aur"] = ["extra", "extra-docs"]
+        self.config["aurLock"]["extra-docs"] = lock_entry("extra", "d" * 40)
+        self.write_config()
+        self.invoke()
+        result = self.invoke("--plan")
+        self.assertIn(
+            "! aur.lock gives AUR base extra more than one commit", result.stdout
+        )
+
+    def test_unlocked_aur_package_stops_an_update_but_not_a_switch(self):
+        self.config["aurLock"] = {}
+        self.write_config()
+        result = self.invoke("--update", code=1)
+        self.assertIn("have no aur.lock entry; run nacre upgrade aur", result.stderr)
+        self.assertEqual(self.adapter_phases(CORE), [])
+        self.assertFalse(
+            any(call[0] == "pacman" and "--sync" in call for call in self.commands())
+        )
+        # An installed package without an entry still converges.
+        self.invoke()
+        result = self.invoke("--plan")
+        self.assertIn(
+            "! AUR package extra has no aur.lock entry; run nacre upgrade aur",
+            result.stdout,
+        )
+
+    def test_declared_aur_package_requires_makepkg(self):
+        (self.root / "bin/makepkg").unlink()
+        result = self.invoke(code=1)
+        self.assertIn("required command is missing", result.stderr)
+        self.assertEqual(self.adapter_phases(CORE), [])
 
     def test_failed_transaction_and_unlocked_update_are_not_retried(self):
         self.invoke("--update")
@@ -543,26 +711,20 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertIn("breaks dependency required by lib32-glibc", result.stderr)
         self.assertFalse(
             any(
-                call[0] in ("pacman", "yay")
-                and "--needed" in call
-                and "--print" not in call
+                call[0] == "pacman" and "--needed" in call and "--print" not in call
                 for call in self.commands()
             )
         )
 
     def test_failed_upgrade_stops_before_aur_and_policy(self):
+        self.queue("extra")
         for key, code in (("upgrade_failure", 1), ("kernel_upgrade", 75)):
             with self.subTest(key=key):
                 (self.root / "commands.jsonl").unlink(missing_ok=True)
                 self.state[key] = True
                 self.save()
                 self.invoke("--update", code=code)
-                self.assertFalse(
-                    any(
-                        call[:3] == ["yay", "--sync", "--needed"]
-                        for call in self.commands()
-                    )
-                )
+                self.assertFalse(any(call[0] == "makepkg" for call in self.commands()))
                 self.assertNotIn("converge", self.adapter_phases(CORE))
                 self.state.pop(key)
 
@@ -679,7 +841,9 @@ class ArchSwitchTests(unittest.TestCase):
                 [*CORE, "purge"],
             ],
         )
-        self.assertFalse(any(call[0] in ("pacman", "yay") for call in self.commands()))
+        self.assertFalse(
+            any(call[0] in ("pacman", "git", "makepkg") for call in self.commands())
+        )
 
     def test_plan_reads_without_changing_anything(self):
         self.state["missing"] = ["extra"]
@@ -696,7 +860,9 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertIn("~ enable user service openrazer-daemon.service", result.stdout)
         self.assertEqual(self.adapter_phases(CORE), ["plan"])
         self.assertEqual(self.adapter_phases(SYSTEM), ["plan"])
-        self.assertFalse(any(call[0] in ("yay", "curl") for call in self.commands()))
+        self.assertFalse(
+            any(call[0] in ("git", "makepkg", "curl") for call in self.commands())
+        )
         self.assertFalse(
             any(call[0] == "pacman" and "--sync" in call for call in self.commands())
         )

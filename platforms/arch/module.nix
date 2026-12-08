@@ -148,7 +148,7 @@ in
       type = types.listOf types.str;
       internal = true;
       readOnly = true;
-      description = "AUR packages, installed through yay as the login user. Derived from the package resolution.";
+      description = "AUR packages, which arch-switch builds from their `arch.aurLock` commit as the login user. Derived from the package resolution.";
     };
     aurLocked = mkOption {
       type = types.attrsOf (types.attrsOf types.anything);

@@ -87,7 +87,8 @@ def setup(paths, executable):
         "sudo": "/run/wrappers/bin/sudo",
         "pacman": executable,
         "pacman-conf": executable,
-        "yay": executable,
+        "git": executable,
+        "makepkg": executable,
     }.items():
         (STATE / "bin" / name).symlink_to(source)
     # Never let NixOS-generated symlinks stand in for native writable files.
@@ -185,7 +186,7 @@ def main():
         # These boundaries have their own real Arch/container tests.
         with (STATE / "adapter-calls").open("a") as stream:
             stream.write(" ".join(arguments) + "\n")
-    elif Path(sys.argv[0]).name not in ("pacman", "pacman-conf", "yay"):
+    elif Path(sys.argv[0]).name not in ("pacman", "pacman-conf", "git", "makepkg"):
         raise SystemExit("unexpected native fixture command")
 
 

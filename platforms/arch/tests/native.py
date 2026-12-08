@@ -2,10 +2,12 @@
 #!/usr/bin/env python3
 """Fake Arch commands. Only the test harness installs these executables."""
 
+import io
 import json
 import os
 import shutil
 import sys
+import tarfile
 from pathlib import Path
 
 # makepkg runs in a clean environment; the fakes live in <root>/bin.
@@ -67,7 +69,17 @@ if command == "python":
             "patchedrecord",
             "patchedwithdraw",
             "patcheddrop",
+            "aurqueue",
+            "aurrecord",
         )
+        markers = root / "var/lib/nix-config/arch"
+        if phase == "aurqueue":
+            markers.mkdir(parents=True, exist_ok=True)
+            for name in state.get("aur_queue", []):
+                (markers / f"aurbuild-{name}.pending").touch()
+        if phase == "aurrecord":
+            for marker in markers.glob("aurbuild-*.pending"):
+                marker.unlink()
     elif adapter == "/fixture/system-adapter":
         assert phase in ("preflight", "plan", "converge", "purge", "purgecheck"), args
     else:
@@ -106,6 +118,19 @@ elif command == "pacman":
             sys.exit(1)
         print(state["noctalia"])
         sys.exit(0)
+    if args[:2] == ["--upgrade", "--noconfirm"] and "noctalia" not in args[2]:
+        # AUR builds: NAME-PKGVER-PKGREL-ARCH.pkg.tar.zst
+        for path in args[2:]:
+            name = Path(path).name.rsplit("-", 3)[0]
+            state["missing"] = [p for p in state.get("missing", []) if p != name]
+        save()
+        sys.exit(0)
+    if args[:2] == ["-T", "--"]:
+        unsatisfied = [
+            name for name in args[2:] if name in state.get("unsatisfied", [])
+        ]
+        print("\n".join(unsatisfied))
+        sys.exit(127 if unsatisfied else 0)
     if args[:2] == ["--upgrade", "--noconfirm"]:
         package = Path(args[2]).name
         state["noctalia"] = "noctalia " + package.removeprefix(
@@ -147,42 +172,67 @@ elif command == "pacman":
     if "--sysupgrade" in args:
         if state.get("upgrade_failure"):
             sys.exit(1)
-        # Repository packages only: yay installs the AUR ones.
+        # Repository packages only: arch-switch builds the AUR ones.
         aur = json.loads((root / "config.json").read_text())["aur"]
         state["missing"] = [p for p in state.get("missing", []) if p in aur]
         if state.get("kernel_upgrade"):
             shutil.rmtree(root / "usr/lib/modules")
         save()
-elif command == "yay":
-    if "--makepkgconf" in args:
-        path = Path(args[args.index("--makepkgconf") + 1])
-        state["makepkg_config"] = path.read_text()
+elif command == "git":
+    # The AUR: state "aur" maps each commit to its .SRCINFO text and its
+    # pkgnames; "aur_absent" and "mirror_absent" list commits a server lacks.
+    _, clone, verb, *rest = args
+    commits = state.get("aur", {})
+    fetched = state.setdefault("fetched", [])
+    if verb == "cat-file":
+        sys.exit(0 if rest[1].removesuffix("^{commit}") in fetched else 1)
+    elif verb == "init":
+        pass
+    elif verb == "fetch":
+        url, commit = rest[-2], rest[-1]
+        absent = state.get("mirror_absent" if "github.com" in url else "aur_absent", [])
+        if commit not in commits or commit in absent:
+            print(f"fatal: no commit {commit} at {url}", file=sys.stderr)
+            sys.exit(128)
+        fetched.append(commit)
         save()
-    if "--config" in args:
-        state["yay_config"] = Path(args[args.index("--config") + 1]).read_text()
-        save()
-    if "--needed" in args:
-        installed = args[args.index("--") + 1 :]
-        state["missing"] = [p for p in state.get("missing", []) if p not in installed]
-        save()
+    elif verb == "show":
+        print(commits[rest[0].removesuffix(":.SRCINFO")]["srcinfo"], end="")
+    elif verb == "archive":
+        output = rest[0].removeprefix("--output=")
+        commit = commits[rest[1]]
+        pkgbuild = (
+            f"pkgname=({' '.join(commit['names'])})\n"
+            f"pkgver={commit['version'].split('-')[0]}\n"
+            f"pkgrel={commit['version'].split('-')[1]}\n"
+        ).encode()
+        with tarfile.open(output, "w") as tar:
+            info = tarfile.TarInfo("PKGBUILD")
+            info.size = len(pkgbuild)
+            tar.addfile(info, io.BytesIO(pkgbuild))
+    else:
+        raise AssertionError(args)
 elif command == "makepkg":
-    # Records the build directory; builds a package named by the PKGBUILD.
+    # Records the build directory; builds each package that the PKGBUILD names.
     state["makepkg_cwd"] = os.getcwd()
     state["makepkg_env"] = dict(os.environ)
+    if "--config" in args:
+        state["makepkg_config"] = Path(args[args.index("--config") + 1]).read_text()
     save()
-    if state.get("build_failure"):
-        sys.exit(4)
     fields = dict(
         line.split("=", 1)
         for line in Path("PKGBUILD").read_text().splitlines()
-        if line.startswith(("pkgver=", "pkgrel="))
+        if line.startswith(("pkgname=", "pkgver=", "pkgrel="))
     )
+    names = fields["pkgname"].strip("()").split()
+    if state.get("build_failure") or set(names) & set(state.get("build_failures", [])):
+        sys.exit(4)
     out = Path(os.environ["PKGDEST"])
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"noctalia-{fields['pkgver']}-{fields['pkgrel']}-x86_64.pkg.tar.zst").touch()
-    (
-        out / f"noctalia-debug-{fields['pkgver']}-{fields['pkgrel']}-x86_64.pkg.tar.zst"
-    ).touch()
+    for name in names:
+        version = f"{fields['pkgver']}-{fields['pkgrel']}"
+        (out / f"{name}-{version}-x86_64.pkg.tar.zst").touch()
+        (out / f"{name}-debug-{version}-x86_64.pkg.tar.zst").touch()
 elif command == "noctalia":
     sys.exit(1 if state.get("noctalia_broken") else 0)
 elif command == "curl":

@@ -1,7 +1,7 @@
 """arch-switch: converge Arch-native policy, then leave Home Manager to its stage.
 
-Package operations run here because yay must run as the login user; the
-privileged adapters own every file, unit and runtime change. package.nix
+Package operations and AUR builds run here because makepkg must run as the
+login user; the privileged adapters own every file, unit and runtime change. package.nix
 supplies every path and declared value as one JSON config; tests supply an
 isolated filesystem and fake native commands the same way.
 """
@@ -12,14 +12,16 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from collections.abc import Callable, Generator
 from pathlib import Path
-from typing import NoReturn, TypedDict
+from typing import NoReturn, TypedDict, cast
 
 from nix_adapter import Progress
 from nix_adapter.plan import STYLES
@@ -46,6 +48,13 @@ CORE_KINDS = (
 )
 # An optional adapter exits 20 only while its preparation has never completed.
 NOT_READY = 20
+# Where arch-switch fetches a locked AUR commit: the AUR, else its GitHub mirror.
+AUR_SOURCES = (
+    "https://aur.archlinux.org/{base}.git",
+    "https://github.com/archlinux/aur.git",
+)
+# The core adapter's pending markers (core/store.py STATE).
+STATE = "var/lib/nix-config/arch"
 
 
 class Adapter(TypedDict):
@@ -327,15 +336,13 @@ class Switch:
     def resolve_inventory(self) -> None:
         """Check that every declared package resolves; change nothing.
 
-        Raise `Failure` with pacman's, the repository's or yay's diagnostics
-        when a package does not resolve.
+        Raise `Failure` with pacman's or the repository's diagnostics when a
+        package does not resolve. The AUR lock resolves the AUR packages.
         """
         self.require_multilib()
         self.resolve_pacman()
         if self.config["lizardbyte"]:
             self.resolve_lizardbyte()
-        if self.config["aur"]:
-            self.resolve_aur()
 
     def resolve_pacman(self) -> None:
         """Resolve the repository packages as the update transaction would."""
@@ -414,21 +421,6 @@ class Switch:
             if line == "%NAME%"
         }
 
-    def resolve_aur(self) -> None:
-        """Ask yay for each declared AUR package."""
-        info = self.native(
-            "yay",
-            "--sync",
-            "--info",
-            "--",
-            *self.config["aur"],
-            capture=True,
-            check=False,
-        )
-        if info.returncode != 0:
-            self.report("AUR package resolution error", info.stderr)
-            raise Failure("AUR package inventory did not resolve")
-
     @contextlib.contextmanager
     def lock(self) -> Generator[None]:
         """Serialize deployments in the login user's runtime directory.
@@ -462,7 +454,10 @@ class Switch:
                 "deployment user is not in required administrator group: wheel"
             )
         # The adapters check their own commands; these are the orchestration's.
-        for command in ("id", "sudo", "pacman", "pacman-conf", "yay", "systemctl"):
+        commands = ["id", "sudo", "pacman", "pacman-conf", "systemctl"]
+        if self.config["aur"]:
+            commands += ["git", "makepkg"]
+        for command in commands:
             if not os.access(self.bin / command, os.X_OK):
                 raise Failure(f"required command is missing: {self.bin / command}")
 
@@ -475,21 +470,35 @@ class Switch:
             == 0
         )
 
+    def plan_packages(self) -> None:
+        """Plan lines for missing and unlocked packages."""
+        missing = self.missing_packages()
+        for package in missing:
+            self.plan_line(
+                "+",
+                f"package {package} (missing; installed by nacre upgrade system)",
+            )
+        for name in self.unlocked():
+            self.plan_line(
+                "!",
+                f"AUR package {name} has no aur.lock entry; run nacre upgrade aur",
+            )
+        for base in self.split_bases():
+            self.plan_line(
+                "!",
+                f"aur.lock gives AUR base {base} more than one commit; nacre upgrade system stops",
+            )
+        if missing:
+            noun = "package" if len(missing) == 1 else "packages"
+            self.plan_line(
+                "!",
+                f"nacre switch stops until nacre upgrade system installs {len(missing)} missing {noun}",
+            )
+
     def plan(self) -> None:
         """Print what a deployment would change; change nothing."""
         with self.progress.task("Plan Arch changes", total=1) as task:
-            missing = self.missing_packages()
-            for package in missing:
-                self.plan_line(
-                    "+",
-                    f"package {package} (missing; installed by nacre upgrade system)",
-                )
-            if missing:
-                noun = "package" if len(missing) == 1 else "packages"
-                self.plan_line(
-                    "!",
-                    f"nacre switch stops until nacre upgrade system installs {len(missing)} missing {noun}",
-                )
+            self.plan_packages()
             if (self.bin / "checkupdates").exists():
                 result = self.native("checkupdates", capture=True, check=False)
                 upgrades = (
@@ -598,8 +607,40 @@ class Switch:
             self.require("core", "finish")
             self.converge_user_services()
 
+    def unlocked(self) -> list[str]:
+        """Declared AUR packages without an aur.lock entry."""
+        return [
+            name for name in self.config["aur"] if name not in self.config["aurLock"]
+        ]
+
+    def split_bases(self) -> list[str]:
+        """AUR bases that the lock gives more than one commit."""
+        commits: dict[str, set[str]] = {}
+        for entry in self.config["aurLock"].values():
+            commits.setdefault(entry["base"], set()).add(entry["commit"])
+        return sorted(base for base, found in commits.items() if len(found) > 1)
+
+    def validate_lock(self, update: bool) -> None:
+        """Stop an update when the lock lacks entries or gives one base two commits."""
+        if not update:
+            return
+        split = self.split_bases()
+        if split:
+            raise Failure(
+                f"aur.lock gives AUR base {split[0]} more than one commit; "
+                "give its packages one commit in aur.lock"
+            )
+        unlocked = self.unlocked()
+        if unlocked:
+            raise Failure(
+                "declared AUR packages have no aur.lock entry; run nacre upgrade aur, "
+                "and declare arch.aurLock = ./aur.lock with the file in Git:\n"
+                + "\n".join(f"  {name}" for name in unlocked)
+            )
+
     def validate_packages(self, update: bool) -> None:
         """Stop with exit 3 when declared packages are missing, unless updating."""
+        self.validate_lock(update)
         missing = self.missing_packages()
         if missing and not update:
             raise Failure(
@@ -624,6 +665,13 @@ class Switch:
         self.resolve_inventory()
         # Record each declared package before the transaction installs it.
         self.require("core", "packages")
+        # Mark the AUR builds, then fetch their commits before any upgrade:
+        # a commit that no server has stops the update with nothing changed.
+        self.require("core", "aurqueue")
+        queue = self.aur_queue()
+        sources = {
+            base: self.fetch_commit(base, commit) for base, commit in queue.items()
+        }
         repository = [*c["pacman"], *(f"lizardbyte/{name}" for name in c["lizardbyte"])]
         transaction = [
             "--sync",
@@ -636,26 +684,168 @@ class Switch:
             self.download(transaction)
         self.root_command("pacman", *transaction)
         self.check_kernel()
-        aur = self.held_upgrade(c["aur"])
-        # Nothing after "--": no AUR package left to install or upgrade.
-        if aur[-1] != "--":
-            # yay installs repository dependencies outside the download pass;
-            # with a locked date, the archive alone serves them.
-            archive = ["--config", str(self.archive_config())] if locked else []
-            self.native(
-                "yay",
-                *archive,
-                "--sync",
-                "--needed",
-                "--noconfirm",
-                "--makepkgconf",
-                str(self.makepkg_config()),
-                *aur,
-            )
+        # A host build links against the upgraded libraries: build after it.
+        if queue:
+            self.build_aur(queue, sources)
         self.require("core", "patchedwithdraw")
         for patched in self.unbuilt_patched():
             self.build_patched(patched)
         self.require("core", "withdrawpackages")
+
+    def queued(self, name: str) -> bool:
+        """Whether core marked the AUR package `name` for a build."""
+        return (self.root / STATE / f"aurbuild-{name}.pending").exists()
+
+    def aur_queue(self) -> dict[str, str]:
+        """The base and locked commit of each AUR build that core marked."""
+        lock = self.config["aurLock"]
+        return {
+            lock[name]["base"]: lock[name]["commit"]
+            for name in sorted(lock)
+            if self.queued(name)
+        }
+
+    def git(self, clone: Path, *args: str) -> subprocess.CompletedProcess[str]:
+        return self.native("git", "-C", str(clone), *args, capture=True, check=False)
+
+    def fetch_commit(self, base: str, commit: str) -> str:
+        """Fetch the locked commit of `base` by id; return its `.SRCINFO` text.
+
+        Stop when no server has the commit, or when its version is not the
+        locked one.
+        """
+        clone = aur_cache() / "clones" / base
+        clone.mkdir(parents=True, exist_ok=True)
+        if self.git(clone, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
+            if self.git(clone, "init", "--quiet", "--bare").returncode != 0:
+                raise Failure(f"cannot create the AUR clone of {base} in {clone}")
+            errors: list[str] = []
+            for url in AUR_SOURCES:
+                fetched = self.git(
+                    clone,
+                    "fetch",
+                    "--quiet",
+                    "--no-tags",
+                    url.format(base=base),
+                    commit,
+                )
+                if fetched.returncode == 0:
+                    break
+                errors.append(fetched.stderr.strip())
+            else:
+                self.report(f"AUR fetch error for {base}", "\n".join(errors))
+                raise Failure(f"no AUR server has commit {commit} of {base}")
+        shown = self.git(clone, "show", f"{commit}:.SRCINFO")
+        if shown.returncode != 0:
+            raise Failure(f"commit {commit} of {base} has no .SRCINFO")
+        try:
+            version = srcinfo_version(shown.stdout)
+        except (KeyError, IndexError):
+            raise Failure(
+                f"the .SRCINFO of {base} at {commit} names no version"
+            ) from None
+        locked = {
+            entry["version"]
+            for entry in self.config["aurLock"].values()
+            if entry["base"] == base
+        }
+        if version not in locked:
+            raise Failure(
+                f"commit {commit} of {base} builds {version}, not the locked "
+                + ", ".join(sorted(locked))
+            )
+        return shown.stdout
+
+    def build_aur(self, queue: dict[str, str], sources: dict[str, str]) -> None:
+        """Build each queued base, then install the declared packages in one transaction.
+
+        A failed build installs no AUR package; the build directories go either way.
+        """
+        lock = self.config["aurLock"]
+        cache = aur_cache()
+        cache.mkdir(parents=True, exist_ok=True)
+        # A run that was killed leaves its build directories behind.
+        for leftover in cache.glob("build-*"):
+            remove_tree(leftover)
+        works: list[Path] = []
+        try:
+            files: list[str] = []
+            for base, commit in queue.items():
+                names = sorted(n for n, e in lock.items() if e["base"] == base)
+                work = Path(tempfile.mkdtemp(prefix=f"build-{base}-", dir=cache))
+                works.append(work)
+                self.build_base(base, commit, names, sources[base], work)
+                # A held, installed sibling that core did not queue stays.
+                for name in (n for n in names if self.queued(n)):
+                    built = sorted(
+                        (work / "out").glob(
+                            f"{name}-{lock[name]['version']}-*.pkg.tar.*"
+                        )
+                    )
+                    if not built:
+                        raise Failure(f"the AUR build of {base} made no {name} package")
+                    files.append(str(built[0]))
+            self.native("sudo", "-v")
+            self.root_command("pacman", "--upgrade", "--noconfirm", *files)
+            self.require("core", "aurrecord")
+        finally:
+            for work in works:
+                remove_tree(work)
+
+    def build_base(
+        self, base: str, commit: str, names: list[str], srcinfo: str, work: Path
+    ) -> None:
+        """Export the locked commit of `base` and build it with makepkg."""
+        clone = aur_cache() / "clones" / base
+        archive = work / "source.tar"
+        if self.git(clone, "archive", f"--output={archive}", commit).returncode != 0:
+            raise Failure(f"cannot export commit {commit} of {base}")
+        source = work / "source"
+        try:
+            with tarfile.open(archive) as tar:
+                tar.extractall(source, filter="data")
+        except (tarfile.TarError, OSError) as error:
+            raise Failure(f"cannot unpack commit {commit} of {base}: {error}") from None
+        archive.unlink()
+        # With a locked date, the archive serves the dependencies that
+        # makepkg installs; download them first, as for the transaction.
+        if self.config["snapshot"] is not None:
+            needed = srcinfo_dependencies(srcinfo, names)
+            if needed:
+                result = self.native(
+                    "pacman", "-T", "--", *needed, capture=True, check=False
+                )
+                missing = result.stdout.split() if result.returncode == 127 else []
+                if missing:
+                    self.download(["--sync", "--needed", "--noconfirm", "--", *missing])
+        self.native("sudo", "-v")
+        environment = {
+            "PATH": "/usr/local/sbin:/usr/local/bin:/usr/bin",
+            "HOME": str(Path.home()),
+            "USER": os.environ.get("USER", ""),
+            "LANG": "C.UTF-8",
+            "TERM": os.environ.get("TERM", "dumb"),
+            "BUILDDIR": str(work / "build"),
+            "PKGDEST": str(work / "out"),
+            "SRCDEST": str(work / "sources"),
+            "PKGEXT": ".pkg.tar.zst",
+        }
+        with self.progress.external_output():
+            built = subprocess.run(
+                [
+                    str(self.bin / "makepkg"),
+                    "--config",
+                    str(self.makepkg_config()),
+                    "--syncdeps",
+                    "--rmdeps",
+                    "--noconfirm",
+                ],
+                cwd=source,
+                env=environment,
+                check=False,
+            )
+        if built.returncode != 0:
+            raise Failure(f"the AUR package {base} did not build")
 
     def download(self, transaction: list[str]) -> None:
         """Download the transaction's packages into the cache, the archive alone on a retry.
@@ -706,8 +896,7 @@ class Switch:
         """The system makepkg configuration with the debug option off.
 
         A debug package is no declaration, so its withdrawal would never
-        remove it. An `any` package also lists a debug archive that its build
-        never makes, so yay finds it unbuilt and builds it on every update.
+        remove it, and its build costs time on every update.
         """
         config = self.work / "makepkg.conf"
         if not config.exists():
@@ -805,6 +994,50 @@ class Switch:
         )
 
 
+def srcinfo_sections(
+    text: str,
+) -> tuple[dict[str, list[str]], dict[str, dict[str, list[str]]]]:
+    """The base fields of a `.SRCINFO`, and the fields of each pkgname."""
+    base: dict[str, list[str]] = {}
+    packages: dict[str, dict[str, list[str]]] = {}
+    section = base
+    for line in text.splitlines():
+        key, separator, value = line.strip().partition(" = ")
+        if not separator:
+            continue
+        if key == "pkgname":
+            section = packages.setdefault(value, {})
+            continue
+        section.setdefault(key, []).append(value)
+    return base, packages
+
+
+def aur_cache() -> Path:
+    """Where the AUR clones and builds live, as `nacre upgrade aur` keeps them."""
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / "nacre/aur"
+
+
+def srcinfo_version(text: str) -> str:
+    """The full version that a `.SRCINFO` builds: [epoch:]pkgver-pkgrel."""
+    base, _ = srcinfo_sections(text)
+    epoch = base.get("epoch", [""])[0]
+    return f"{epoch + ':' if epoch else ''}{base['pkgver'][0]}-{base['pkgrel'][0]}"
+
+
+def srcinfo_dependencies(text: str, names: list[str]) -> list[str]:
+    """What makepkg --syncdeps installs to build and run `names`."""
+    base, packages = srcinfo_sections(text)
+    found: list[str] = []
+    for key in ("depends", "makedepends", "checkdepends"):
+        for field in (key, f"{key}_x86_64"):
+            found += base.get(field, [])
+            if key == "depends":
+                for name in names:
+                    found += packages.get(name, {}).get(field, [])
+    return list(dict.fromkeys(found))
+
+
 def remove_tree(path: Path) -> None:
     """Remove a build directory, including read-only copies of store files."""
 
@@ -844,8 +1077,28 @@ def parse(args: list[str]) -> tuple[str, bool, str | None]:
     return mode, "--verbose" in args, record
 
 
+def check_lock_entries(config: Config) -> None:
+    """Stop when a hand-edited aur.lock entry lacks a field or has a wrong type."""
+    for name, entry in config["aurLock"].items():
+        fields = cast(dict[str, object], entry)
+        if not (
+            all(
+                isinstance(fields.get(key), str)
+                for key in ("base", "commit", "version")
+            )
+            and re.fullmatch(r"[0-9a-f]{40}", str(fields["commit"]))
+            and isinstance(fields.get("maintainer"), (str, type(None)))
+        ):
+            raise Failure(
+                f"the aur.lock entry of {name} is malformed; restore it from Git "
+                "or remove it and run nacre upgrade aur"
+            )
+
+
 def run_mode(switch: Switch, mode: str, record: str | None) -> None:
     """Run one arch-switch mode; the changing modes hold the deployment lock."""
+    if mode in ("plan", "deploy", "update"):
+        check_lock_entries(switch.config)
     if mode == "plan":
         switch.plan()
     else:
