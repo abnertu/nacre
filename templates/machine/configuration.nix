@@ -34,10 +34,8 @@
   # describes them.
   # Run `nacre packages` to see each package, its manager and its state.
   # packages = {
-  #   remmina = { }; # add a distribution package
+  #   remmina = { }; # add a package
   #   onlyoffice.arch.aur = "onlyoffice-bin"; # add an AUR package
-  #   yq.source = "nix"; # add a Nix package to every home
-  #   ripgrep.source = "native"; # change the source of a Nix default to native
   #   yt-dlp.enable = false; # withdraw a default package
   #   ghostty.hold = true; # keep the installed version through upgrades
   #   linux = { manage = false; hold = true; }; # hold a package that Nacre does not install

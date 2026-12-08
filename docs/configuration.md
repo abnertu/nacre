@@ -44,7 +44,7 @@ Optional features include local AI, virtualization, a NetworkManager hotspot and
 
 | Feature | Guide |
 | --- | --- |
-| Packages, their sources and holds | [Packages](packages.md) |
+| Packages, their managers and holds | [Packages](packages.md) |
 | Native settings, kernel settings, PowerPanel and the hotspot | [System settings](system-settings.md) |
 | Firewall ports, trusted interfaces and forwarding | [Firewall](firewall.md) |
 | Desktop session, themes and Noctalia | [Desktop](desktop.md) |
@@ -58,6 +58,7 @@ When you disable a feature, the next `nacre switch` withdraws what the feature d
 `deployment.username` selects an existing login account declared in `users.users`. To select another user, change both declarations. Service accounts are [system accounts](#system-accounts) without home composition.
 
 Shared profiles provide shell, development tools, themes and default application configuration.
+A profile selects configuration for one account. The machine installs the [packages](packages.md#required-and-default-packages) of each selected profile, for all accounts.
 Enable `users.users.<name>.profiles.workstation-tools.enable` for the deployment user to add GIMP, OBS Studio, Qalculate and VLC to a graphical machine.
 
 Add personal settings with a machine-owned home module:

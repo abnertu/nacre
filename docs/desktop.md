@@ -40,6 +40,7 @@ On NixOS, run `nacre switch` to install them.
 Enable the desktop, KVM, and Podman before you set `programs.winboat.enable = true;`.
 On Arch, run `nacre upgrade system` if you also enabled the desktop, KVM, or Podman.
 Otherwise, run `nacre switch`.
+Home Manager installs WinBoat into every home, on Arch and on NixOS, because a Nix overlay patches it.
 Open WinBoat from the application menu.
 Select Podman in the [WinBoat setup](https://www.winboat.app/).
 Keep USB passthrough disabled with Podman.

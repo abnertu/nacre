@@ -13,7 +13,7 @@ Nacre evaluates machine policy into a fixed deployment with the selected Home Ma
 | NixOS platform | `platforms/nixos/` | The NixOS module that realizes the checked configuration, the embedded homes and the deployment program |
 | Firewall | `modules/firewall/` | The `inet nacre` nftables table and its units on both platforms; features add rules through `networking.firewall` |
 | Feature realization on NixOS | Each feature module, through `nixos.modules` | The NixOS module of a feature that needs D-Bus, polkit or udev wiring |
-| Home | `profiles/`, `lib/home/`, the home parts in `modules/default.nix`, applied by Home Manager | Nix packages from the package resolution, static configuration and user services |
+| Home | `profiles/`, `lib/home/`, the home parts in `modules/default.nix`, applied by Home Manager | The catalog's Home Manager packages, static configuration and user services |
 | Hyprland startup | UWSM | The Hyprland session entry point |
 | Runtime preparation | Operator and feature preparation commands | Credentials, mutable data, native builds and model downloads |
 

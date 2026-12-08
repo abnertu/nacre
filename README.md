@@ -66,7 +66,7 @@ To withdraw a resource, remove its declaration and switch again.
 | [Native files](docs/native-files.md) | Files under `/etc`, system units and machine extensions |
 | [System settings](docs/system-settings.md) | Native settings, kernel settings, GRUB, PowerPanel and the hotspot |
 | [Firewall](docs/firewall.md) | The nftables firewall, its rules, logging and troubleshooting |
-| [Packages](docs/packages.md) | Add, withdraw and hold packages, and change their source |
+| [Packages](docs/packages.md) | Add, withdraw and hold packages |
 | [Desktop](docs/desktop.md) | Session, themes, application settings, Noctalia and Hyprland sources |
 | [Local AI](docs/ai.md) | Prepare models and serve loopback APIs |
 | [GitLab Runner](docs/gitlab-runner.md) | Declare Runner instances and manage their deployment boundary |
