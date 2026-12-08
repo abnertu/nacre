@@ -127,7 +127,6 @@ in
           "libva-utils"
           "linux-headers"
           "mtr"
-          "nvtop"
           "pacman-contrib"
           "realtime-privileges"
           "rt-tests"

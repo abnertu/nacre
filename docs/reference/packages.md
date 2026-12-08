@@ -115,7 +115,7 @@ The Arch name is a pacman package unless it names the AUR or LizardByte.
 | `noto-fonts` | desktop | default | native | `noto-fonts` | yes |  |
 | `noto-fonts-emoji` | desktop | default | native | `noto-fonts-emoji` | yes |  |
 | `noto-fonts-tc-vf` | desktop | default | native | `noto-fonts-tc-vf` (AUR) | yes |  |
-| `nvtop` | base | default | native | `nvtop` |  |  |
+| `nvtop` | amd-graphics | default | native | `nvtop` |  |  |
 | `nwg-displays` | desktop | default | native | `nwg-displays` | yes |  |
 | `nwg-look` | desktop | default | native | `nwg-look` | yes |  |
 | `obs-studio` | workstation-tools | default | native | `obs-studio` | yes |  |

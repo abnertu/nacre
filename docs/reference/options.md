@@ -313,7 +313,7 @@ CPU vendor for the native microcode package. Null leaves microcode unmanaged.
 
 ### `hardware.graphics`
 
-Declared graphics hardware. `amd` enables the ROCm and Vulkan paths.
+Declared graphics hardware. `amd` enables the ROCm and Vulkan paths and adds `nvtop`, which supports only AMD on NixOS.
 
 - Type: `one of "amd", "generic"`
 - Default: `"generic"`

@@ -22,7 +22,7 @@ in
         "generic"
       ];
       default = "generic";
-      description = "Declared graphics hardware. `amd` enables the ROCm and Vulkan paths.";
+      description = "Declared graphics hardware. `amd` enables the ROCm and Vulkan paths and adds `nvtop`, which supports only AMD on NixOS.";
     };
   };
   # Package inventory of logical names. modules/packages/catalog.nix maps them
@@ -43,7 +43,10 @@ in
         "lib32-vulkan-radeon"
         "vulkan-radeon"
       ];
-      defaults = [ "amdgpu_top" ];
+      defaults = [
+        "amdgpu_top"
+        "nvtop"
+      ];
     };
   };
   # NixOS loads microcode and the Mesa drivers through its own options.

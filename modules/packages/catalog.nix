@@ -354,7 +354,8 @@ distroOnly [
     nix = "networkmanagerapplet";
     distroOnly = true;
   };
-  nvtop.nix = "nvtopPackages.full";
+  # The AMD variant: the full one builds the unfree CUDA toolkit.
+  nvtop.nix = "nvtopPackages.amd";
   procps-ng.nix = "procps";
   qemu-desktop.nix = "qemu";
   # Arch-only packages: Arch tooling, Arch package groups, and packages that
