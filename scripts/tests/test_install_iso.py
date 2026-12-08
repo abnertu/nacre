@@ -8,7 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from unittest import mock
 
 ENTRY = Path(sys.argv.pop()).resolve()
 # The CLI modules that the ISO bundle carries beside the scripts.
@@ -322,6 +324,99 @@ class NewMachineTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "run nacre-continue") as raised:
             self.create(1)
         self.assertEqual(type(raised.exception).__name__, "BootstrapError")
+
+
+class RestoreTests(unittest.TestCase):
+    """nacre-continue restores a machine repository to its first deployment."""
+
+    def test_restore_keeps_the_committed_aur_lock(self):
+        sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(MODULES)]
+        import iso_bootstrap
+
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        home = root / "home/fixture"
+        home.mkdir(parents=True)
+        state = root / "state"
+        state.mkdir()
+        (state / "install.sh").write_text("exit 0\n")
+        bundle = root / "launcher.pyz"
+        with zipfile.ZipFile(bundle, "w") as archive:
+            archive.writestr(
+                "release.json",
+                json.dumps(
+                    {"flake": "path:/synthetic/nacre", "machineInput": "path:/x"}
+                ),
+            )
+        work = root / "machine-work"
+        work.mkdir()
+        files = {
+            "flake.nix": b"{ }\n",
+            "flake.lock": b"{}\n",
+            "aur.lock": b'{\n  "packages": {},\n  "version": 1\n}\n',
+            "configuration.nix": b'{\n  arch.snapshot = "2026-01-01";\n}\n',
+        }
+        for name, content in files.items():
+            (work / name).write_bytes(content)
+        git = ["git", "-C", str(work), "-c", "user.name=t", "-c", "user.email=t@t"]
+        subprocess.run([*git, "init", "--quiet"], check=True)
+        subprocess.run([*git, "add", "."], check=True)
+        subprocess.run([*git, "commit", "--quiet", "-m", "machine"], check=True)
+        revision = subprocess.run(
+            [*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True
+        ).stdout.strip()
+        fake = root / "bin"
+        fake.mkdir()
+        log = root / "launches"
+        (fake / "nix").write_text(
+            f"#!{sys.executable}\n"
+            "import json, os, sys\n"
+            "args = sys.argv[1:]\n"
+            "if args[0] == 'run':\n"
+            "    rest = args[args.index('--') + 1 :]\n"
+            f"    with open({str(log)!r}, 'a') as launches:\n"
+            "        keep = os.environ.get('NACRE_KEEP_SNAPSHOT', '')\n"
+            "        print(keep, *rest[2:], file=launches)\n"
+            "elif args[0] == 'eval':\n"
+            f"    print(json.dumps({{'user': 'fixture', 'home': {str(home)!r}}}))\n"
+        )
+        (fake / "sudo").write_text('#!/bin/sh\nexec "$@"\n')
+        for program in fake.iterdir():
+            program.chmod(0o755)
+        request = iso_bootstrap.Request(
+            user="fixture",
+            hostname="restored",
+            timezone="UTC",
+            locale="en_US.UTF-8",
+            repo=str(work),
+            revision=revision,
+            snapshot="2026-12-06",
+        )
+        with (
+            mock.patch.object(iso_bootstrap, "STATE", state),
+            mock.patch.object(iso_bootstrap, "SAVED_MIRRORLIST", state / "mirrorlist"),
+            mock.patch.object(iso_bootstrap, "require_running_kernel", lambda: None),
+            mock.patch.object(sys, "argv", [str(bundle)]),
+            mock.patch("builtins.input", side_effect=["CONTINUE", "y"]),
+            mock.patch.dict(os.environ, {"PATH": f"{fake}:{os.environ['PATH']}"}),
+        ):
+            iso_bootstrap.complete_setup(request, home)
+        machine = home / ".config/nacre"
+        self.assertEqual(log.read_text().splitlines(), ["1 plan", "1 upgrade system"])
+        self.assertEqual((machine / "aur.lock").read_bytes(), files["aur.lock"])
+        changed = subprocess.run(
+            ["git", "-C", str(machine), "status", "--porcelain"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.splitlines()
+        self.assertEqual(changed, [" M configuration.nix"])
+        self.assertEqual(
+            (machine / "configuration.nix").read_bytes(),
+            b'{\n  arch.snapshot = "2026-12-06";\n}\n',
+        )
+        self.assertTrue((state / "completed").is_file())
 
 
 if __name__ == "__main__":
