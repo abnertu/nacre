@@ -739,7 +739,13 @@ class NacreTests(unittest.TestCase):
             ("noctalia 5.6.0-2.1", "source-1", "5.6.0-2", None),
             ("noctalia 5.6.0-2", "", "5.6.0-2", "run nacre upgrade system"),
             ("noctalia 5.6.0-2.1", "source-0", "5.6.0-2", "run nacre upgrade system"),
-            ("noctalia 5.6.0-2.1", "source-1", "5.6.0-3", "repository has 5.6.0-3"),
+            (
+                "noctalia 5.6.0-2.1",
+                "source-1",
+                "5.6.0-3",
+                "repository has 5.6.0-3, the patch follows 5.6.0-2; "
+                "adopt a Nacre that follows",
+            ),
             (
                 "noctalia 5.6.0-2.1",
                 "source-1",

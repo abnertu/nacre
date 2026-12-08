@@ -512,7 +512,7 @@ def resume(guest, revision, lock_hash, patched_noctalia=False):
     )
     print(f"The first deployment took {time.monotonic() - started:.0f} s", flush=True)
     # The base and the first deployment must come from one package date, so
-    # the deployment changes no installed version.
+    # the deployment changes no installed version but the patched Noctalia.
     guest.shell(version_check(patched_noctalia, "/var/log/pacman.log"))
     if status != b"0":
         raise RuntimeError(

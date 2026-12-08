@@ -33,7 +33,7 @@ If the installer reports a kernel change, reboot. Then run `nacre-continue` agai
 The generated machine flake follows the release channel of the ISO launcher.
 
 A new machine installs its packages from yesterday's Arch Linux Archive date, in UTC.
-Its `arch.snapshot` starts at that date. The first deployment keeps that date, so it changes no package version.
+Its `arch.snapshot` starts at that date. The first deployment keeps that date. It changes no package version, except that the patched Noctalia replaces the archive build.
 To lock another date, pass `--snapshot YYYY-MM-DD` to `nacre install`. The date must be a valid calendar date.
 Before it installs the base, the installer keeps the five fastest of the 20 most recently synced `https` mirrors, through `reflector`. When `reflector` fails, it keeps the live mirrorlist.
 These mirrors serve package files, and the archive date serves the databases.
@@ -159,7 +159,7 @@ If the selected revision needs a lock update, commit a valid lock on a separate 
 
 A restore installs its base from yesterday's Arch Linux Archive date, in UTC, as a fresh installation does.
 When the revision has one literal `arch.snapshot` line with an older date, `nacre-continue` moves that line to the base date.
-It changes nothing else in the checkout, so the first deployment upgrades and downgrades no package.
+It changes nothing else in the checkout. The first deployment upgrades and downgrades no package, except the patched Noctalia.
 At the end, it prints the new date.
 Commit `configuration.nix` on a branch. Then run `nacre switch`.
 Until that switch, `nacre checkhealth` warns that the checkout differs from the last switch.
