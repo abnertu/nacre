@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.24.0 (2026-12-08)
+
+### Fixes
+
+- **winboat**: Give RemoteApp classes a namespace prefix (breaking)
+- **noctalia**: Replace application names in the patch with generic rules
+
 ## 0.23.0 (2026-12-08)
 
 ### Features
