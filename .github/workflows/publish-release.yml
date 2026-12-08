@@ -33,7 +33,7 @@ jobs:
     name: Verify Version and Publish GitHub Release
     needs: [validate, verify_lifecycle, verify_iso, verify_patched_noctalia]
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     timeout-minutes: 15
@@ -42,8 +42,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Install Nix
-        uses: ./.github/actions/install-nix
       - name: Verify the Tag Matches VERSION
         run: |
           [[ $GITHUB_REF_NAME == "v$(cat VERSION)" ]] || {
