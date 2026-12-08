@@ -26,6 +26,9 @@ spec = importlib.util.spec_from_file_location("core_runtime", RUNTIME_PATH)
 assert spec is not None and spec.loader is not None
 runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
+import accounts  # noqa: E402
+import receipts  # noqa: E402
+
 GRUB_POLICY = json.loads(Path(sys.argv.pop()).read_text())
 
 INCLUDE = "Include = /etc/pacman.d/nix-config-lizardbyte.conf"
@@ -1207,7 +1210,7 @@ class EtcTests(EtcHarness):
     def test_block_with_the_receipt_line_is_a_lost_receipt_not_an_old_host(self):
         self.deploy()
         self.assertIn(
-            runtime.RECEIPT_LINE, (self.root / "etc/nix/nix.conf").read_text()
+            receipts.RECEIPT_LINE, (self.root / "etc/nix/nix.conf").read_text()
         )
         (self.root / STATE / "receipts/core.json").unlink()
         self.core().preflight()
@@ -1882,7 +1885,7 @@ class BinaryAndLinkTests(EtcHarness):
         receipt = self.receipt()
         record = receipt["records"].pop("file:zone")
         (self.root / STATE / "receipts/core.json").write_text(json.dumps(receipt))
-        (self.root / runtime.INTENT.lstrip("/")).write_text(
+        (self.root / receipts.INTENT.lstrip("/")).write_text(
             json.dumps({"op": "write", "key": "file:zone", "record": record})
         )
         self.core().preflight()
@@ -2179,7 +2182,7 @@ class ServiceAccountTests(EtcHarness):
     def test_repeat_is_quiet_and_the_run_is_one_action(self):
         self.deploy()
         first = self.output.getvalue()
-        self.assertIn(f"updated {runtime.SYSUSERS}", first)
+        self.assertIn(f"updated {accounts.SYSUSERS}", first)
         before = self.native.calls.copy()
         self.output.truncate(0)
         self.output.seek(0)

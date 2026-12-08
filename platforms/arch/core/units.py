@@ -1,0 +1,329 @@
+"""Converge, restart and withdraw systemd units."""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Literal, cast
+
+from nix_adapter import Change, Conflict
+from receipts import (
+    STATE,
+)
+from schema import UnitEntry
+from store import Store, reload_action, restart_action, upgrade_action
+
+# Units that carry the deploying session; purge stops them last.
+NETWORK_UNITS = frozenset({"NetworkManager.service", "tailscaled.service"})
+
+
+class Units(Store):
+    def start_unit(self, unit: UnitEntry) -> None:
+        """Enable and start a unit; a unit started now needs no trigger restart."""
+        name = unit["name"]
+        running = self.systemctl_ok("is-active", "--quiet", name)
+        key = f"unit:{name}"
+        if self.packaged(name) and key not in self.state_records:
+            # Record its state before Nacre, which withdrawal restores.
+            enabled = self.systemctl_ok("is-enabled", "--quiet", name)
+            self.record_state(
+                key,
+                {"kind": "unit", "name": name, "enabled": enabled, "active": running},
+            )
+        self.converge_unit(name)
+        # A socket restart that stopped after its stops still has units to start.
+        if not running and self.saved_triggered(name) is None:
+            self.settle(unit)
+
+    def restart_units(self) -> None:
+        """Restart or reload running units whose file, triggers or package changed.
+
+        A restart also applies changed reload triggers. Record the applied
+        hashes and clear the markers before a restart: systemd finishes a
+        restart job even when it ends the session that runs the deployment,
+        such as SSH over Tailscale, so a rerun must not restart again. A
+        restart that fails stays pending.
+        """
+        declared = {unit["name"]: unit for unit in self.desired["units"]}
+        for name, unit in declared.items():
+            restart = (
+                self.changed("triggers", name, unit["triggers"])
+                or self.pending(restart_action(name))
+                or self.upgraded(unit)
+            )
+            reload = self.changed("reloads", name, unit["reloads"])
+            running = self.systemctl_ok("is-active", "--quiet", name)
+            saved = self.saved_triggered(name)
+            if saved is not None:
+                self.start_socket(name, saved)
+                self.actions += 1
+            elif restart and running:
+                self.restart_and_settle(unit)
+                self.actions += 1
+                continue
+            elif (reload or self.pending(reload_action(name))) and running:
+                self.systemd.reload(name)
+                self.actions += 1
+            self.settle(unit)
+        self.forget_withdrawn_units(declared)
+
+    def restart_and_settle(self, unit: UnitEntry) -> None:
+        """Settle before restarting and restore the reason if the command fails."""
+        name = unit["name"]
+        triggers = self.receipt["triggers"].get(name)
+        reloads = self.receipt["reloads"].get(name)
+        markers = {
+            action: self.files.read(self.marker(action))
+            for action in (
+                restart_action(name),
+                reload_action(name),
+                upgrade_action(name),
+            )
+            if self.pending(action)
+        }
+        self.settle(unit)
+        try:
+            self.restart_unit(name)
+        except Conflict:
+            for action, contents in markers.items():
+                # A socket restart can leave a newer list of units to start.
+                if not self.pending(action):
+                    self.files.write(self.marker(action), contents)
+            self.apply("triggers", name, triggers)
+            self.apply("reloads", name, reloads)
+            raise
+        self.clear(restart_action(name))
+
+    def forget_withdrawn_units(self, declared: dict[str, UnitEntry]) -> None:
+        """Withdrawn units keep no hashes and have nothing left to restart or reload."""
+        for name in set(self.receipt["triggers"]) | set(self.receipt["reloads"]):
+            if name not in declared:
+                self.apply("triggers", name, None)
+                self.apply("reloads", name, None)
+        for prefix in ("restart-", "reload-", "upgrade-"):
+            for marker in self.files.path(STATE).glob(f"{prefix}*.pending"):
+                unit = marker.name.removeprefix(prefix).removesuffix(".pending")
+                if unit not in declared:
+                    marker.unlink()
+
+    def settle(self, unit: UnitEntry) -> None:
+        """Record the hashes of `unit` and clear its pending markers."""
+        name = unit["name"]
+        self.apply("triggers", name, unit["triggers"])
+        self.apply("reloads", name, unit["reloads"])
+        self.clear(restart_action(name))
+        self.clear(reload_action(name))
+        self.clear(upgrade_action(name))
+
+    def changed(
+        self, kind: Literal["triggers", "reloads"], name: str, wanted: str | None
+    ) -> bool:
+        return wanted is not None and self.receipt[kind].get(name) != wanted
+
+    def apply(
+        self, kind: Literal["triggers", "reloads"], name: str, wanted: str | None
+    ) -> None:
+        """Record the applied trigger hash of `name`, or drop it without triggers."""
+        applied = self.receipt[kind]
+        if applied.get(name) == wanted:
+            return
+        if wanted is None:
+            del applied[name]
+        else:
+            applied[name] = wanted
+        self.save_receipt()
+
+    def stopping_triggers(self, name: str) -> list[str] | None:
+        """The units that a restart of `name` must stop, or None for a plain restart.
+
+        systemd refuses to restart an Accept=no socket while its service
+        runs. An Accept=yes socket restarts and keeps its connections.
+        """
+        if not name.endswith(".socket"):
+            return None
+        props = self.systemd.show(name, properties=["Accept", "Triggers"])
+        if props.get("Accept") == "yes":
+            return None
+        return props.get("Triggers", "").split()
+
+    def restart_unit(self, name: str) -> None:
+        triggered = self.stopping_triggers(name)
+        if triggered is None:
+            self.systemd.restart(name)
+            return
+        active = [
+            unit
+            for unit in triggered
+            if self.systemctl_ok("is-active", "--quiet", unit)
+        ]
+        # Record the units to start again before the first stop.
+        self.files.write(self.marker(restart_action(name)), json.dumps(active) + "\n")
+        self.systemd.stop(name)
+        for unit in triggered:
+            self.systemd.stop(unit)
+        self.start_socket(name, active)
+
+    def saved_triggered(self, name: str) -> list[str] | None:
+        """The units that an interrupted socket restart still has to start."""
+        text = self.files.read(self.marker(restart_action(name))).strip()
+        if not text:
+            return None
+        try:
+            saved = json.loads(text)
+        except json.JSONDecodeError:
+            saved = None
+        if not isinstance(saved, list) or not all(
+            isinstance(unit, str) for unit in cast(list[Any], saved)
+        ):
+            raise Conflict(f"invalid restart marker of {name}")
+        return cast(list[str], saved)
+
+    def start_socket(self, name: str, triggered: list[str]) -> None:
+        self.systemd.start(name)
+        for unit in triggered:
+            self.systemd.start(unit)
+
+    def upgraded(self, unit: UnitEntry) -> bool:
+        """Whether the package of `unit` changed since its upgrade marker."""
+        package = unit["package"]
+        action = upgrade_action(unit["name"])
+        if package is None or not unit["restartIfChanged"] or not self.pending(action):
+            return False
+        before = self.files.read(self.marker(action)).strip()
+        return before != self.package_version(package, unit["name"])
+
+    def plan_restart(self, unit: UnitEntry) -> list[Change]:
+        """The start, enable and restart changes of one unit."""
+        name = unit["name"]
+        authored = {
+            entry["unit"]: entry["path"]
+            for entry in self.desired["etc"]
+            if entry["unit"] is not None and not entry["dropin"]
+        }
+        if name in authored and self.state(authored[name]) is None:
+            # systemd cannot know a unit whose file convergence writes first.
+            return [Change("+", f"enable and start {name}")] if unit["start"] else []
+        if (
+            unit["start"]
+            and (package := unit["package"])
+            and self.package_missing(package)
+        ):
+            state = self.unit(name)
+            if state.get("LoadState") == "not-found" and not state.get(
+                "UnitFileState", ""
+            ).startswith("masked"):
+                return [
+                    Change("+", f"enable and start {name} after installing {package}")
+                ]
+        changes = self.plan_unit(name) if unit["start"] else []
+        if not self.systemctl_ok("is-active", "--quiet", name):
+            return changes
+        if self.pending(restart_action(name)):
+            changes.append(Change("~", f"{self.restart_label(name)} (pending)"))
+        elif self.changed("triggers", name, unit["triggers"]):
+            changes.append(
+                Change("~", f"{self.restart_label(name)} (triggers changed)")
+            )
+        elif self.upgraded(unit):
+            changes.append(
+                Change(
+                    "~",
+                    f"{self.restart_label(name)} (after the upgrade of {unit['package']})",
+                )
+            )
+        elif self.pending(reload_action(name)):
+            changes.append(Change("~", f"reload {name} (pending)"))
+        elif self.changed("reloads", name, unit["reloads"]):
+            changes.append(Change("~", f"reload {name} (reload triggers changed)"))
+        return changes
+
+    def restart_label(self, name: str) -> str:
+        triggered = self.stopping_triggers(name) or []
+        if any(self.systemctl_ok("is-active", "--quiet", unit) for unit in triggered):
+            return f"restart {name} and its service"
+        return f"restart {name}"
+
+    def purge_units(self, network: bool) -> None:
+        """Disable the authored units of one group; restore its packaged units."""
+        d = self.desired
+        for unit in d["units"]:
+            name = unit["name"]
+            if (
+                unit["start"]
+                and not self.packaged(name)
+                and (name in NETWORK_UNITS) == network
+                and self.systemctl_ok("is-enabled", "--quiet", name)
+            ):
+                self.systemd.disable(name, now=True)
+        for key in self.state_withdrawn("unit", set(), purge=True):
+            if (self.state_records[key]["name"] in NETWORK_UNITS) == network:
+                self.restore_unit(key)
+
+    def packaged(self, name: str) -> bool:
+        """Whether a package supplies the whole unit file of `name`."""
+        return not any(
+            entry["unit"] == name and not entry["dropin"]
+            for entry in self.desired["etc"]
+        )
+
+    def unit_changes(self, key: str) -> list[str]:
+        """The systemctl verbs that return a packaged unit to its state before Nacre."""
+        record = self.state_records[key]
+        name = record["name"]
+        verbs: list[str] = []
+        if not record["enabled"] and self.systemctl_ok("is-enabled", "--quiet", name):
+            verbs.append("disable")
+        if not record["active"] and self.systemctl_ok("is-active", "--quiet", name):
+            verbs.append("stop")
+        return verbs
+
+    def restore_unit(self, key: str) -> None:
+        name = self.state_records[key]["name"]
+        for verb in self.unit_changes(key):
+            if verb == "disable":
+                self.systemd.disable(name)
+            else:
+                self.systemd.stop(name)
+            self.actions += 1
+            print(
+                f"{verb}d {name}, as before Nacre"
+                if verb == "disable"
+                else f"stopped {name}, as before Nacre"
+            )
+        self.drop_state(key)
+
+    def withdraw_units(self) -> None:
+        """Return each withdrawn packaged unit to its state before Nacre."""
+        declared = {unit["name"] for unit in self.desired["units"] if unit["start"]}
+        for key in self.state_withdrawn("unit", declared, purge=False):
+            self.restore_unit(key)
+
+    def reloads_withdrawn(self, declared: set[str]) -> list[str]:
+        """The withdrawn packaged units with reload triggers that keep running."""
+        return [
+            name
+            for name in sorted(self.receipt["reloads"])
+            if name not in declared
+            # An authored unit file stops before it goes away.
+            and not any(
+                record["unit"] == name and not record["dropin"]
+                for record in self.records.values()
+            )
+            and self.systemctl_ok("is-active", "--quiet", name)
+            and (
+                f"unit:{name}" not in self.state_records
+                or "stop" not in self.unit_changes(f"unit:{name}")
+            )
+        ]
+
+    def reload_withdrawn(self, declared: set[str]) -> None:
+        """Reload each withdrawn unit that keeps running, after its files went.
+
+        It then drops the configuration that Nacre withdrew. A unit without
+        reload triggers is never reloaded.
+        """
+        for name in self.reloads_withdrawn(declared):
+            self.systemd.reload(name)
+            self.actions += 1
+            print(f"reloaded {name}, as before Nacre")
+        for name in set(self.receipt["reloads"]) - declared:
+            self.apply("reloads", name, None)
