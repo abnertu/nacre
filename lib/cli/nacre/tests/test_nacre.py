@@ -2004,17 +2004,134 @@ class NacreTests(unittest.TestCase):
         self.assertNotIn("flags:", result.stderr)
         self.assertEqual(self.aur_lock(), locked)
 
+    # The AUR review in nacre upgrade system and nacre install.
+
+    def snapshot_date(self):
+        text = (self.flake / "configuration.nix").read_text()
+        match = re.search(r'arch\.snapshot = "([^"]+)"', text)
+        self.assertIsNotNone(match, text)
+        assert match is not None
+        return match.group(1)
+
+    def test_upgrade_system_stops_when_the_review_stops(self):
+        self.aur_setup({"alpha": False, "beta": False})
+        alpha_old, alpha_new = self.aur_moved("alpha", "1.1-1")
+        beta_old, _ = self.aur_moved("beta", "1.1-1")
+        self.aur_lock({"alpha": alpha_old, "beta": beta_old})
+        (self.flake / "configuration.nix").write_text(
+            '{\n  arch.snapshot = "2020-01-01";\n}\n'
+        )
+        status, output = self.run_nacre_answering(
+            ["upgrade", "system"], "a\nq\n", NACRE_ROOT=str(self.root)
+        )
+        self.assertEqual(status, 130, output)
+        self.assertEqual(self.aur_lock(), {"alpha": alpha_new, "beta": beta_old})
+        self.assertEqual(self.snapshot_date(), "2020-01-01")
+        self.assertFalse(any(" build " in call for call in self.recorded()))
+        self.assertEqual(self.deploys(), [])
+
+    def test_upgrade_system_warns_about_unreviewed_aur_changes(self):
+        warning = "keep their locked commit while the repository packages upgrade"
+        for case in ("no-terminal", "skip", "accept", "maintainer-only"):
+            with self.subTest(case):
+                name = f"pkg-{case}"
+                self.aur_setup({name: False})
+                self.calls.unlink(missing_ok=True)
+                (self.flake / "configuration.nix").write_text(
+                    '{\n  arch.snapshot = "2020-01-01";\n}\n'
+                )
+                if case == "maintainer-only":
+                    head = self.aur_commit(name, "1.0-1")
+                    old = self.entry(name, head, "1.0-1")
+                    new = self.entry(name, head, "1.0-1", "bob")
+                    self.aur_rpc[name]["Maintainer"] = "bob"
+                    self.write_rpc()
+                else:
+                    old, new = self.aur_moved(name, "1.1-1")
+                self.aur_lock({name: old})
+                args = ["upgrade", "system"]
+                env = {"NACRE_ROOT": str(self.root)}
+                if case in ("no-terminal", "maintainer-only"):
+                    result = self.run_nacre(*args, **env)
+                    status, output = result.returncode, result.stderr
+                else:
+                    answer = "s\n" if case == "skip" else "a\n"
+                    status, output = self.run_nacre_answering(args, answer, **env)
+                    self.assertEqual(output.count(QUESTION), 1, output)
+                self.assertEqual(status, 0, output)
+                self.assertNotEqual(self.snapshot_date(), "2020-01-01")
+                self.assertIn("deploy --update", self.recorded())
+                warned = [line for line in output.splitlines() if warning in line]
+                if case in ("no-terminal", "skip"):
+                    self.assertEqual(self.aur_lock(), {name: old})
+                    self.assertEqual(len(warned), 1, output)
+                    self.assertIn(f"{name} ({old['commit'][:12]})", warned[0])
+                else:
+                    self.assertEqual(warned, [], output)
+                if case == "accept":
+                    self.assertEqual(self.aur_lock(), {name: new})
+                if case == "maintainer-only":
+                    self.assertEqual(self.aur_lock(), {name: old})
+                    self.assertIn(f"1 change waits for a review: {name}", output)
+
+    def test_install_without_yes_refuses_an_unlocked_aur_package(self):
+        env = self.prepare_install()
+        self.aur_setup({"foo": False})
+        self.aur_commit("foo", "1.0-1")
+        result = self.run_nacre("install", "--role", "minimal", **env)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        refusal = result.stderr.strip().splitlines()[-1]
+        self.assertIn("foo", refusal)
+        self.assertIn("--yes", refusal)
+        self.assertEqual(self.deploys(), [])
+
+    def test_install_reviews_the_first_aur_entries(self):
+        env = self.prepare_install()
+        values = "\n" * 5
+        for case, count, answers, expected in (
+            ("accept", 1, "a\nn\n", 0),
+            ("skip", 2, "a\ns\n", 2),
+            ("quit", 2, "a\nq\n", 130),
+        ):
+            with self.subTest(case):
+                packages = [f"{case}-{n}" for n in range(1, count + 1)]
+                self.aur_setup(dict.fromkeys(packages, False))
+                heads = {name: self.aur_commit(name, "1.0-1") for name in packages}
+                (self.flake / "aur.lock").unlink(missing_ok=True)
+                self.calls.unlink(missing_ok=True)
+                status, output = self.run_nacre_answering(
+                    ["install", "--role", "minimal", "--force"],
+                    values + answers,
+                    **env,
+                )
+                self.assertEqual(status, expected, output)
+                self.assertEqual(output.count(QUESTION), count, output)
+                first = packages[0]
+                self.assertEqual(
+                    self.aur_lock(), {first: self.entry(first, heads[first], "1.0-1")}
+                )
+                if case == "accept":
+                    self.assertEqual(self.deploys(), ["deploy --plan"])
+                    self.assertIn("Apply this plan", output)
+                    continue
+                self.assertEqual(self.deploys(), [])
+                self.assertNotIn("Traceback", output)
+                # Both stops name the unlocked package and the way on.
+                message = output.strip().splitlines()[-1]
+                for text in (packages[1], "nacre upgrade aur", "upgrade system"):
+                    self.assertIn(text, message)
+
     def test_upgrade_system_goes_on_with_the_lock_when_the_aur_does_not_answer(self):
         self.aur_setup({"foo": False})
         old = self.aur_commit("foo", "1.0-1")
         self.aur_lock({"foo": self.entry("foo", old, "1.0-1")})
         (self.aur / "rpc/v5/info").unlink()
         before = (self.flake / "aur.lock").read_bytes()
-        result = self.run_nacre("upgrade", "system", NACRE_ROOT=str(self.root))
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(
-            "warning: nacre upgrade aur did not move every entry", result.stderr
+        status, output = self.run_nacre_answering(
+            ["upgrade", "system"], "", NACRE_ROOT=str(self.root)
         )
+        self.assertEqual(status, 0, output)
+        self.assertIn("warning: nacre upgrade aur did not move every entry", output)
         self.assertEqual((self.flake / "aur.lock").read_bytes(), before)
         self.assertIn("deploy --update", self.recorded())
 
@@ -2034,10 +2151,15 @@ class NacreTests(unittest.TestCase):
         self.aur_lock({"foo": self.entry("foo", old, "1.0-1")})
         self.aur_commit("foo", "1.1-1")
         before = (self.flake / "aur.lock").read_bytes()
-        result = self.run_nacre(
-            "upgrade", "system", NACRE_ROOT=str(self.root), NACRE_KEEP_SNAPSHOT="1"
+        # A gate that runs would take the typed accept and move the lock.
+        status, output = self.run_nacre_answering(
+            ["upgrade", "system"],
+            "a\n",
+            NACRE_ROOT=str(self.root),
+            NACRE_KEEP_SNAPSHOT="1",
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(status, 0, output)
+        self.assertNotIn(QUESTION, output)
         self.assertEqual((self.flake / "aur.lock").read_bytes(), before)
 
     def test_iso_bootstrap_refuses_an_unlocked_package_before_any_build(self):

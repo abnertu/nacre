@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from . import hardware, releases
-from .aur import require_locked, upgrade_aur
+from .aur import ReviewStopped, require_locked, unlocked, upgrade_aur
 from .common import Refusal, Usage, on_nixos, query
 from .deploy import deploy
 from .machine import Machine
@@ -129,10 +129,31 @@ class Installer:
         if self.checkout_only:
             return 0
         if not on_nixos():
-            # A new machine locks its AUR packages at head; no entry moves.
-            upgrade_aur(self.machine, add_only=True, yes=True)
-            require_locked(self.machine)
+            self.lock_aur(interactive)
         return self.apply(interactive)
+
+    def lock_aur(self, interactive: bool) -> None:
+        """Lock each AUR package without an entry at head, after a review or
+        with --yes; no entry moves. Refuse while a package stays unlocked."""
+        way_on = "; run nacre upgrade aur, then nacre upgrade system"
+        try:
+            upgrade_aur(self.machine, add_only=True, yes=self.yes)
+        except ReviewStopped:
+            names = " ".join(unlocked(self.machine))
+            if names:
+                print(f"nacre: {names} stay unlocked{way_on}", file=sys.stderr)
+            raise
+        names = " ".join(unlocked(self.machine))
+        if names and not (self.yes or interactive):
+            raise Refusal(
+                f"declared AUR packages have no aur.lock entry: {names}; "
+                "review them on a terminal, or lock them at the AUR head with "
+                "nacre install --yes"
+            )
+        if names:
+            raise Refusal(
+                f"declared AUR packages have no aur.lock entry: {names}{way_on}"
+            )
 
     def apply(self, interactive: bool) -> int:
         """Plan, then upgrade system on consent: a new host lacks the packages."""

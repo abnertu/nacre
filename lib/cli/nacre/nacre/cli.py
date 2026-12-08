@@ -31,6 +31,7 @@ Setup
                            --user NAME --hostname NAME --role minimal|workstation|runner
                            --runner-config FILE (repeat for each runner instance)
                            --timezone ZONE --locale LOCALE --yes --force --checkout-only
+                           --yes also locks each AUR package at the AUR head without a review
                            --snapshot DATE locks the Arch Linux Archive date (default: yesterday, UTC)
                            --checkout-only creates the machine checkout without planning or deploying
                            --nacre-input REF selects the Nacre input with --checkout-only
@@ -40,7 +41,8 @@ Setup
 Deployment
   plan                     show what switch would change; changes nothing
   switch                   converge Arch, then activate the home generation
-  upgrade system           move aur.lock to the AUR head and arch.snapshot to yesterday, then switch and upgrade packages
+  upgrade system           review AUR changes, move arch.snapshot to yesterday, then switch and upgrade packages
+                           without a terminal, AUR changes wait for nacre upgrade aur
   upgrade self [--yes]     pin the newest Nacre on the checkout's channel, plan, then switch
   upgrade aur [--yes]      review each AUR change, then move aur.lock to the accepted heads; installs nothing
                            --yes accepts each change without a question

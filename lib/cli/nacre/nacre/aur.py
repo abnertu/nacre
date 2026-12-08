@@ -886,27 +886,50 @@ def upgrade_aur(
     return LockResult(failed=failed, unaccepted=unaccepted)
 
 
+def unlocked(machine: Machine) -> list[str]:
+    """The declared AUR packages without an aur.lock entry."""
+    return sorted(set(declared(machine)) - set(read_lock(lock_path(machine))))
+
+
 def require_locked(machine: Machine) -> None:
     """Refuse while a declared AUR package has no aur.lock entry."""
-    unlocked = sorted(set(declared(machine)) - set(read_lock(lock_path(machine))))
-    if unlocked:
+    names = unlocked(machine)
+    if names:
         raise Refusal(
             "declared AUR packages have no aur.lock entry: "
-            + " ".join(unlocked)
+            + " ".join(names)
             + "; run nacre upgrade aur"
         )
 
 
 def lock_before_upgrade(machine: Machine) -> None:
-    """Move aur.lock for `nacre upgrade system`; refuse while a package stays unlocked.
+    """Review aur.lock for `nacre upgrade system`; refuse while a package stays unlocked.
 
-    A failed lock command keeps the entries that it could not move, so the
-    upgrade goes on with them.
+    A stop of the review ends the upgrade (ReviewStopped). A failed lock
+    command keeps the entries that it could not move, so the upgrade goes on
+    with them. A new commit that waits for a review keeps its package on the
+    locked commit; a warning names it.
     """
-    if upgrade_aur(machine, yes=True).failed:
+    result = upgrade_aur(machine)
+    if result.failed:
         print(
             "warning: nacre upgrade aur did not move every entry; "
             "the upgrade keeps the entries above",
             file=sys.stderr,
         )
     require_locked(machine)
+    lock = read_lock(lock_path(machine))
+    kept = [
+        f"{name} ({lock[name]['commit'][:12]})"
+        for name, entry in sorted(result.unaccepted.items())
+        if name in lock and lock[name]["commit"] != entry["commit"]
+    ]
+    if kept:
+        print(
+            shown(
+                f"warning: {len(kept)} AUR {'package' if len(kept) == 1 else 'packages'} "
+                "keep their locked commit while the repository packages upgrade: "
+                f"{', '.join(kept)}; review them with nacre upgrade aur"
+            ),
+            file=sys.stderr,
+        )

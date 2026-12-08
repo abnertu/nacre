@@ -61,8 +61,8 @@ def target(text: str, match: re.Match[str], ref: str, old_rev: str) -> str | Non
 
 
 def upgrade_system(machine: Machine) -> int:
-    """Move aur.lock to the AUR head and arch.snapshot to yesterday, then
-    deploy in update mode."""
+    """Review the AUR changes, move arch.snapshot to yesterday, then deploy in
+    update mode."""
     if not on_nixos():
         # The ISO bootstrap keeps the date that the base system came from.
         if os.environ.get("NACRE_KEEP_SNAPSHOT"):
