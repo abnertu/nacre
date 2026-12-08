@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.23.0 (2026-12-08)
+
+### Features
+
+- **ai**: Stop a deployment that leaves loopback
+- **cli**: Review each AUR change before aur.lock moves (breaking)
+- **cli**: Review AUR changes in upgrade system and install (breaking)
+
+### Fixes
+
+- **arch**: Keep patched builds under the XDG cache
+
+### Refactoring
+
+- **arch**: Name the exit statuses
+- **arch**: Build one makepkg environment
+- **arch**: Name the state root and the AUR marker once in each unit
+- **ai**: Read the AI paths from the manifest
+- **arch**: Derive the reserved and text paths from their owners
+- **firewall**: Bind the firewall names once
+- **cli**: Name the project source, profile and timeouts once
+- **scripts**: Declare the install script's names at the top
+
+### Documentation
+
+- Describe the AUR review
+
 ## 0.22.0 (2026-12-08)
 
 ### Features
