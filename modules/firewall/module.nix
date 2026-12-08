@@ -9,10 +9,14 @@ let
   cfg = config.networking.firewall;
   arch = config.deployment.platform == "arch";
   nft = if arch then "/usr/bin/nft" else "/run/current-system/sw/bin/nft";
-  rulesets = import ./ruleset.nix { inherit lib cfg; };
-  file = "/etc/nacre-firewall.nft";
-  fallbackFile = "/etc/nacre-firewall-fallback.nft";
-  stop = "${nft} destroy table inet nacre";
+  # The unit and file names, and the nftables table that both rulesets replace.
+  unit = "nacre-firewall";
+  fallback = "${unit}-fallback";
+  table = "inet nacre";
+  rulesets = import ./ruleset.nix { inherit lib cfg table; };
+  file = "/etc/${unit}.nft";
+  fallbackFile = "/etc/${fallback}.nft";
+  stop = "${nft} destroy table ${table}";
   disableUfw = "if command -v ufw >/dev/null && ufw status | grep -qx \"Status: active\"; then ufw disable && echo \"disabled UFW: Nacre owns the host firewall\"; fi";
   # Started early and stopped only by withdrawal; OnFailure fails closed.
   oneshot = {
@@ -24,11 +28,11 @@ let
     description = "Nacre nftables firewall";
     wants = [ "network-pre.target" ];
     before = [ "network-pre.target" ];
-    after = [ "nacre-firewall-fallback.service" ];
+    after = [ "${fallback}.service" ];
     unitConfig = {
       DefaultDependencies = false;
-      Conflicts = "nacre-firewall-fallback.service";
-      OnFailure = "nacre-firewall-fallback.service";
+      Conflicts = "${fallback}.service";
+      OnFailure = "${fallback}.service";
     };
     serviceConfig = oneshot // {
       ExecStart = "${nft} -f ${file}";
@@ -73,9 +77,9 @@ in
           message = "a firewall forward rule needs an input or an output interface";
         }
       ];
-      environment.etc."nacre-firewall.nft".text = cfg.ruleset;
-      environment.etc."nacre-firewall-fallback.nft".text = cfg.fallbackRuleset;
-      systemd.services.nacre-firewall = service // {
+      environment.etc."${unit}.nft".text = cfg.ruleset;
+      environment.etc."${fallback}.nft".text = cfg.fallbackRuleset;
+      systemd.services.${unit} = service // {
         # A change reloads the table in one transaction; it never restarts.
         restartIfChanged = false;
         reloadTriggers = [
@@ -83,7 +87,7 @@ in
           service
         ];
       };
-      systemd.services.nacre-firewall-fallback = {
+      systemd.services.${fallback} = {
         description = "Nacre nftables firewall fallback that drops input and forwarding";
         unitConfig.DefaultDependencies = false;
         serviceConfig = oneshot // {
@@ -93,7 +97,7 @@ in
       # Nacre owns the firewall: each boot disables UFW again, after the table loaded.
       systemd.services.nacre-ufw-disable = lib.mkIf arch {
         description = "Disable UFW in favor of the Nacre nftables firewall";
-        after = [ "nacre-firewall.service" ];
+        after = [ "${unit}.service" ];
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;

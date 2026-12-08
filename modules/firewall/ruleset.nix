@@ -1,7 +1,12 @@
 # The nftables rulesets of the firewall. Each replaces `table inet nacre` in
 # one transaction and touches no other table. The default accepts follow UFW's
 # before.rules and before6.rules.
-{ lib, cfg }:
+{
+  lib,
+  cfg,
+  # The table, such as `inet nacre`.
+  table,
+}:
 let
   inherit (lib) concatStringsSep concatMapStrings optionalString;
   quote = name: "\"${name}\"";
@@ -18,9 +23,9 @@ let
       line "ct state new limit rate 5/minute burst 10 packets log prefix ${quote prefix} level info"
     );
   # One transaction: drop the old table, if any, then define the new one.
-  table = chains: ''
-    destroy table inet nacre
-    table inet nacre {
+  replace = chains: ''
+    destroy table ${table}
+    table ${table} {
     ${chains}}
   '';
   chain = name: hook: policy: body: ''
@@ -79,13 +84,13 @@ let
   ];
 in
 {
-  ruleset = table (
+  ruleset = replace (
     chain "input" "input" "drop" input
     + chain "forward" "forward" "drop" forward
     + chain "output" "output" "accept" ""
   );
   # Loaded when the ruleset does not load: the host fails closed.
-  fallback = table (
+  fallback = replace (
     chain "input" "input" "drop" (line "iif \"lo\" accept" + line "ct state established,related accept")
     + chain "forward" "forward" "drop" (line "ct state established,related accept")
   );
