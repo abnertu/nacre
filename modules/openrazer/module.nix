@@ -13,10 +13,17 @@ in
       internal = true;
       description = "Whether OpenRazer is enabled with the desktop.";
     };
+    unit = lib.mkOption {
+      type = lib.types.str;
+      readOnly = true;
+      internal = true;
+      description = "The systemd user unit of the OpenRazer daemon.";
+    };
   };
   config = {
     hardware.openrazer.active = config.hardware.openrazer.enable && config.desktop.enable;
-    systemd.user.enabledUnits = lib.mkIf active [ "openrazer-daemon.service" ];
+    hardware.openrazer.unit = "openrazer-daemon.service";
+    systemd.user.enabledUnits = lib.mkIf active [ config.hardware.openrazer.unit ];
     # Package inventory of logical names. modules/packages/catalog.nix maps them
     # and tells you how to change them. `required` lists the packages that a Nacre
     # unit, session, alias or configuration file starts or loads.

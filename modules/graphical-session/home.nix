@@ -11,6 +11,7 @@ let
   # Each default at priority 1100: a machine's plain definition replaces it.
   when = condition: body: lib.mkIf condition (baseline body);
   systemBin = nacreConfig.desktop.paths.bin;
+  openrazerUnit = nacreConfig.hardware.openrazer.unit;
   bin = name: "${systemBin}/${name}";
   hyprpolkitagentExecutable = nacreConfig.desktop.paths.hyprpolkitagent;
   # Vesktop 1.6.7 on this Hyprland/Electron combination fails to remap a hidden
@@ -100,8 +101,8 @@ in
       polychromatic-tray = when nacreConfig.hardware.openrazer.active {
         Unit = trayConsumerUnit // {
           Description = "Polychromatic tray applet";
-          After = trayConsumerUnit.After ++ [ "openrazer-daemon.service" ];
-          Wants = trayConsumerUnit.Wants ++ [ "openrazer-daemon.service" ];
+          After = trayConsumerUnit.After ++ [ openrazerUnit ];
+          Wants = trayConsumerUnit.Wants ++ [ openrazerUnit ];
         };
         Service = restartableService // {
           ExecStart = bin "polychromatic-tray-applet";
@@ -153,7 +154,7 @@ in
         };
       };
     };
-    "systemd/user/openrazer-daemon.service.d/delay.conf" = when nacreConfig.hardware.openrazer.active {
+    "systemd/user/${openrazerUnit}.d/delay.conf" = when nacreConfig.hardware.openrazer.active {
       text = ''
         [Service]
         ExecStartPre=${bin "sleep"} 20
