@@ -38,7 +38,7 @@ Home Manager installs these packages into every home, on Arch and on NixOS:
 | `winboat` | A Nix overlay patches it. See [WinBoat](desktop.md#winboat). |
 
 Only a Nacre inventory installs such a package. A machine can withdraw `nix-output-monitor`, which is a default package.
-On Arch, Nacre builds a patched native package where that is possible, as for [Noctalia](desktop.md#patched-noctalia).
+On Arch, Nacre builds a patched pacman package where that is possible, as for [Noctalia](desktop.md#patched-noctalia).
 
 For a package that Arch does not have, add the nixpkgs package to `home.packages` in the home configuration of the account.
 `nacre packages` lists it as a `home` row.
@@ -112,7 +112,7 @@ These declarations fail evaluation. The message names the package:
 - `hold`, `manage = false` or `arch` for a package that Home Manager installs.
 - A machine entry that adds a package that Home Manager installs, such as `winboat` without `programs.winboat.enable`.
 - Two logical names that select the same Arch package.
-- On NixOS, a `nix` path that nixpkgs does not provide as a package.
+- A `nix` path that nixpkgs does not provide as a package. This rule applies on NixOS, and on Arch to a package that Home Manager installs.
 
 ## Inspect packages
 

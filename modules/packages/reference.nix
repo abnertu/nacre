@@ -17,7 +17,7 @@ let
         lizardbyte = " (LizardByte)";
       };
     in
-    if (catalog.${name}.home or false) then "-" else "`${arch.name}`${repository.${arch.manager}}";
+    "`${arch.name}`${repository.${arch.manager}}";
   flag = value: if value then "yes" else "";
   row = name: owner: kind: {
     inherit name owner;
@@ -55,6 +55,7 @@ in
   A machine can withdraw a `default` entry, but not a `required` one.
   The Arch name is a pacman package unless it names the AUR or LizardByte.
   Home Manager installs a package with `yes` into every home, on Arch and on NixOS.
+  Its Arch name is the pacman package that `nacre packages` reports as a duplicate.
 
 ''
 + line [

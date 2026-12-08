@@ -226,7 +226,7 @@ in
     type = types.listOf types.str;
     default = [ ];
     internal = true;
-    description = "Logical names of the installed native packages that a feature's NixOS module loads. The NixOS platform keeps them out of the system packages.";
+    description = "Logical names of the installed packages that a feature's NixOS module loads. The NixOS platform keeps them out of the system packages.";
   };
 
   deployment = {

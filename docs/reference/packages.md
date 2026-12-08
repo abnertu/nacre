@@ -5,6 +5,7 @@ Each row is one inventory entry, or a catalog entry that no inventory offers.
 A machine can withdraw a `default` entry, but not a `required` one.
 The Arch name is a pacman package unless it names the AUR or LizardByte.
 Home Manager installs a package with `yes` into every home, on Arch and on NixOS.
+Its Arch name is the pacman package that `nacre packages` reports as a duplicate.
 
 | Name | Owner | Kind | Arch name | Home Manager |
 | --- | --- | --- | --- | --- |
@@ -108,7 +109,7 @@ Home Manager installs a package with `yes` into every home, on Arch and on NixOS
 | `networkmanager-openvpn` | networkmanager | default | `networkmanager-openvpn` |  |
 | `nftables` | firewall | required | `nftables` |  |
 | `nftables` | virt-manager | required | `nftables` |  |
-| `nix-output-monitor` | profile-dev | default | - | yes |
+| `nix-output-monitor` | profile-dev | default | `nix-output-monitor` | yes |
 | `nlohmann-json` | noctalia-build | required | `nlohmann-json` |  |
 | `nm-connection-editor` | networkmanager | default | `nm-connection-editor` |  |
 | `noctalia` | noctalia | required | `noctalia` |  |
@@ -191,7 +192,7 @@ Home Manager installs a package with `yes` into every home, on Arch and on NixOS
 | `vulkan-tools` | base | default | `vulkan-tools` |  |
 | `wayland-protocols` | noctalia-build | required | `wayland-protocols` |  |
 | `wget` | profile-base | default | `wget` |  |
-| `winboat` | winboat | required | - | yes |
+| `winboat` | winboat | required | `winboat` | yes |
 | `wine` | wine | default | `wine` |  |
 | `winetricks` | wine | default | `winetricks` |  |
 | `wireplumber` | desktop | required | `wireplumber` |  |

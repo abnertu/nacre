@@ -42,11 +42,11 @@ A system rollback also rolls back that home.
 
 - Nacre declares the login accounts. They need not exist before deployment.
 - Nacre gives the deployment user zsh as its login shell, the shell that its home configures. Other accounts keep the NixOS default. On Arch, each account keeps its own shell.
-- A native package comes from its nixpkgs path in the [package catalog](../modules/packages/catalog.nix). NixOS skips a package with `nix = false` unless a NixOS module loads it.
+- The system installs each package from its nixpkgs path in the [package catalog](../modules/packages/catalog.nix). NixOS skips a package with `nix = false` unless a NixOS module loads it.
 - NixOS modules load some desktop packages: fcitx5 and its addons, the PipeWire parts, Thunar and its plugins, mpv with its MPRIS script and the portals. Each follows its package declaration.
-- A native package whose name starts with `fcitx5-` is a fcitx5 addon. `fcitx5-gtk`, `fcitx5-qt` and `fcitx5-configtool` are part of fcitx5. A withdrawn `fcitx5-configtool` leaves the fcitx5 package.
+- A package whose name starts with `fcitx5-` is a fcitx5 addon. `fcitx5-gtk`, `fcitx5-qt` and `fcitx5-configtool` are part of fcitx5. A withdrawn `fcitx5-configtool` leaves the fcitx5 package.
 - Give a Qt-based fcitx5 addon its `qt6Packages` path in `packages.<name>.nix`.
-- fontconfig finds the fonts of each native package, as on Arch.
+- fontconfig finds the fonts of each system package, as on Arch.
 - A plugin also loads its parent package, as pacman installs a dependency on Arch. For example, `mpv-mpris` without `mpv` loads mpv with its MPRIS script.
 - The `gvfs-*` backend packages are part of gvfs. While all of them are declared, NixOS uses the prebuilt gvfs.
 - A withdrawn backend gives a gvfs that is built without it. This build runs from source.
