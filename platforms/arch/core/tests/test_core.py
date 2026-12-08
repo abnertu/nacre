@@ -375,7 +375,7 @@ class Fake(FakeNative):
             for name in rest[2:]:
                 self.versions[name] = "repository"
             return 0, ""
-        if rest[0] in ("-Qi", "-D", "-Rs") or (
+        if rest[0] in ("-Qi", "-Qqd", "-D", "-Rs") or (
             rest[0] == "-Q" and rest[1] in self.packages
         ):
             return self.package_command(rest)
@@ -389,14 +389,27 @@ class Fake(FakeNative):
         raise AssertionError(rest)
 
     def package_command(self, rest):
-        """pacman -Q, -Qi, -D --asdeps and -Rs over the installed packages."""
+        """pacman -Q, -Qi, -D and -Rs over the installed packages."""
+        if rest[0] == "-Qqd":
+            dependency = rest[1] in self.packages & self.dependencies
+            return (0, rest[1]) if dependency else (1, "")
         if rest[0] == "-Qi":
             required = " ".join(self.required_by.get(rest[1], [])) or "None"
             return 0, f"Name            : {rest[1]}\nRequired By     : {required}\n"
-        if rest[0] == "-D":
+        if rest[:2] == ["-D", "--asdeps"]:
             self.dependencies |= set(rest[2:])
+        elif rest[:2] == ["-D", "--asexplicit"]:
+            self.dependencies -= set(rest[2:])
         elif rest[0] == "-Rs":
-            self.packages -= set(rest[2:])
+            # -Rs also removes the dependencies that only the targets require.
+            removed = set(rest[2:])
+            while orphans := {
+                name
+                for name in (self.packages & self.dependencies) - removed
+                if self.required_by.get(name) and set(self.required_by[name]) <= removed
+            }:
+                removed |= orphans
+            self.packages -= removed
         else:
             return 0, f"{rest[1]} {self.versions.get(rest[1], '1.0')}"
         return 0, ""
@@ -2260,6 +2273,25 @@ class PackageTests(EtcHarness):
         self.update()
         self.assertIn("lib", self.native.packages)
         self.assertEqual(self.native.dependencies, {"lib"})
+
+    def test_declared_dependency_outlives_its_withdrawn_requirer(self):
+        # ripgrep was a dependency of opencode before Nacre declared it.
+        self.native.packages.add("ripgrep")
+        self.native.dependencies.add("ripgrep")
+        self.native.required_by["ripgrep"] = ["opencode"]
+        self.update("opencode", "ripgrep")
+        self.update("ripgrep")
+        self.assertIn("ripgrep", self.native.packages)
+        # Its own withdrawal returns it to a dependency, as before Nacre.
+        self.manifest["packages"] = []
+        self.assertIn(
+            "~ mark package ripgrep as a dependency (by nacre upgrade system)",
+            self.plan(),
+        )
+        self.update()
+        self.assertIn("ripgrep", self.native.packages)
+        self.assertIn("ripgrep", self.native.dependencies)
+        self.assertNotIn("dependency:ripgrep", self.receipt()["state"])
 
     def test_purge_removes_created_packages_but_keeps_a_login_shell(self):
         (self.root / "etc/passwd").write_text(

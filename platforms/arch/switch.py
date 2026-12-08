@@ -38,6 +38,7 @@ CORE_KINDS = (
     "account",
     "system-group",
     "package",
+    "dependency",
     "patchedpackage",
     "unit",
 )

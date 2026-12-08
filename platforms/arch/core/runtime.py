@@ -1524,6 +1524,10 @@ class Core(BaseAdapter[CoreRequest]):
     def package_installed(self, name: str) -> bool:
         return self.run("pacman", "-Q", name, check=False).returncode == 0
 
+    def package_dependency(self, name: str) -> bool:
+        """Whether `name` is installed as a dependency of another package."""
+        return self.run("pacman", "-Qqd", name, check=False).returncode == 0
+
     def requirers(self, name: str) -> set[str]:
         """The installed packages that depend on `name`."""
         info = self.run("pacman", "-Qi", name).stdout
@@ -1558,6 +1562,12 @@ class Core(BaseAdapter[CoreRequest]):
                 self.record_state(
                     key, {"kind": "package", "name": name, "created": created}
                 )
+            # A declared package that pacman holds as a dependency would go
+            # with its last requirer in a -Rs; mark it explicit while declared.
+            key = f"dependency:{name}"
+            if key not in self.state_records and self.package_dependency(name):
+                self.record_state(key, {"kind": "dependency", "name": name})
+                self.run("pacman", "-D", "--asexplicit", name)
         for unit in self.desired["units"]:
             action = upgrade_action(unit["name"])
             if (
@@ -1647,6 +1657,30 @@ class Core(BaseAdapter[CoreRequest]):
         self.actions += bool(keep) + bool(remove)
         for key in keys:
             self.drop_state(key)
+        # A package that was a dependency before Nacre becomes one again.
+        dependencies = self.withdrawn_dependencies(purge)
+        restore = sorted(
+            {self.state_records[key]["name"] for key in dependencies}
+            & self.installed_of(dependencies)
+        )
+        if restore:
+            self.run("pacman", "-D", "--asdeps", *restore)
+            print("marked as dependencies: " + " ".join(restore))
+            self.actions += 1
+        for key in dependencies:
+            self.drop_state(key)
+
+    def withdrawn_dependencies(self, purge: bool) -> list[str]:
+        """The dependency records whose package is no longer declared."""
+        return self.state_withdrawn("dependency", set(self.desired["packages"]), purge)
+
+    def installed_of(self, keys: list[str]) -> set[str]:
+        """The names of the records `keys` whose package is installed."""
+        return {
+            self.state_records[key]["name"]
+            for key in keys
+            if self.package_installed(self.state_records[key]["name"])
+        }
 
     # Patched packages: arch-switch builds them from a rendered PKGBUILD and
     # installs them over the repository package, which withdrawal restores.
@@ -1725,6 +1759,15 @@ class Core(BaseAdapter[CoreRequest]):
                     f"keep package {name} as a dependency (by nacre upgrade system)",
                 )
                 for name in sorted(keep)
+            ]
+            + [
+                Change(
+                    "~",
+                    f"mark package {name} as a dependency (by nacre upgrade system)",
+                )
+                for name in sorted(
+                    self.installed_of(self.withdrawn_dependencies(purge=False))
+                )
             ]
         )
 

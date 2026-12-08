@@ -95,6 +95,7 @@ arch.mirrors = [
 
 - `nacre upgrade system` removes a withdrawn package that Nacre installed. `nacre plan` lists the removal first.
 - A package that existed before Nacre stays. A package that another installed package needs stays as a dependency.
+- A declared package that pacman installed as a dependency becomes explicit while it is declared, so the removal of its last requirer keeps it. Its withdrawal marks it as a dependency again.
 - `nacre uninstall` removes each package that Nacre installed, except the owner of an account's login shell.
 - Only `nacre upgrade system` and `nacre install` install and upgrade packages on Arch. A new declared package stops `nacre switch` until then.
 - Arch and NixOS install different versions of one package. The Arch repositories and the nixpkgs lock set them.
