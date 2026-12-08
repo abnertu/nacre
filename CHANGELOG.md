@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.25.0 (2026-12-08)
+
+### Features
+
+- **cli**: Record a rejected AUR commit in aur.lock
+- **arch**: Stop when a PKGBUILD does not generate its .SRCINFO
+
+### Fixes
+
+- **install**: Accept a second nacre install in a checkout without a commit
+
+### Documentation
+
+- **packages**: Describe undeclared packages and AUR helpers
+
 ## 0.24.1 (2026-12-08)
 
 ### Fixes
