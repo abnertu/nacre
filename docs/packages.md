@@ -103,7 +103,7 @@ When the AUR does not answer, the lock stays unchanged. Then `nacre upgrade syst
 - `nacre switch` never builds. `nacre plan` lists each pending build with its version and commit.
 - `nacre checkhealth` warns about a package without an entry, and about an unheld package whose installed version differs from the lock.
 - To rebuild a package at the same commit, run `nacre forget aurbuild:NAME`, then `nacre upgrade system`.
-- Clones stay in `$XDG_CACHE_HOME/nacre/aur`, by default `~/.cache/nacre/aur`.
+- Clones stay in `$XDG_CACHE_HOME/nacre/aur`, by default `~/.cache/nacre/aur`. Patched package builds use `$XDG_CACHE_HOME/nacre` too.
 
 Limits:
 

@@ -53,7 +53,9 @@ AUR_SOURCES = (
     "https://aur.archlinux.org/{base}.git",
     "https://github.com/archlinux/aur.git",
 )
-# The core adapter's pending markers (core/store.py STATE).
+# The directory under the XDG cache home that holds Nacre's builds.
+CACHE = "nacre"
+# The core adapter's pending markers (core/receipts.py STATE).
 STATE = "var/lib/nix-config/arch"
 
 
@@ -714,7 +716,7 @@ class Switch:
         Stop when no server has the commit, or when its version is not the
         locked one.
         """
-        clone = aur_cache() / "clones" / base
+        clone = aur_clones() / base
         clone.mkdir(parents=True, exist_ok=True)
         if self.git(clone, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
             if self.git(clone, "init", "--quiet", "--bare").returncode != 0:
@@ -796,7 +798,7 @@ class Switch:
         self, base: str, commit: str, names: list[str], srcinfo: str, work: Path
     ) -> None:
         """Export the locked commit of `base` and build it with makepkg."""
-        clone = aur_cache() / "clones" / base
+        clone = aur_clones() / base
         archive = work / "source.tar"
         if self.git(clone, "archive", f"--output={archive}", commit).returncode != 0:
             raise Failure(f"cannot export commit {commit} of {base}")
@@ -917,7 +919,7 @@ class Switch:
         repository package back and stops the deployment.
         """
         name = patched["name"]
-        cache = Path.home() / ".cache/nacre"
+        cache = cache_home()
         # A run that was killed leaves its build directory behind.
         for leftover in cache.glob(f"{name}-*"):
             remove_tree(leftover)
@@ -1012,10 +1014,20 @@ def srcinfo_sections(
     return base, packages
 
 
+def cache_home() -> Path:
+    """Nacre's cache directory: `$XDG_CACHE_HOME/nacre`, by default `~/.cache/nacre`."""
+    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
+    return Path(base) / CACHE
+
+
 def aur_cache() -> Path:
     """Where the AUR clones and builds live, as `nacre upgrade aur` keeps them."""
-    base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
-    return Path(base) / "nacre/aur"
+    return cache_home() / "aur"
+
+
+def aur_clones() -> Path:
+    """The bare clone of each AUR base, shared with `nacre upgrade aur`."""
+    return aur_cache() / "clones"
 
 
 def srcinfo_version(text: str) -> str:

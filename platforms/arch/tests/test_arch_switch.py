@@ -328,6 +328,11 @@ class ArchSwitchTests(unittest.TestCase):
         home = mock.patch.dict(os.environ, {"HOME": str(self.root / "home")})
         home.start()
         self.addCleanup(home.stop)
+        # The default cache under HOME, whatever the caller's environment sets.
+        cache = mock.patch.dict(os.environ)
+        cache.start()
+        self.addCleanup(cache.stop)
+        os.environ.pop("XDG_CACHE_HOME", None)
 
     def test_patched_package_builds_after_the_repository_transaction(self):
         self.declare_patched()
@@ -395,6 +400,17 @@ class ArchSwitchTests(unittest.TestCase):
         self.save()
         self.invoke("--update")
         self.assertTrue(any(call[0] == "makepkg" for call in self.commands()))
+
+    def test_patched_build_follows_the_xdg_cache(self):
+        self.declare_patched()
+        cache = mock.patch.dict(os.environ, {"XDG_CACHE_HOME": str(self.root / "xdg")})
+        cache.start()
+        self.addCleanup(cache.stop)
+        self.invoke("--update")
+        self.assertEqual(
+            Path(self.state["makepkg_cwd"]).parent, self.root / "xdg/nacre"
+        )
+        self.assertFalse((self.root / "home/.cache/nacre").exists())
 
     def test_routine_switch_and_plan_report_a_pending_patched_build(self):
         self.declare_patched()
