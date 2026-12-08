@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.21.0 (2026-12-08)
+
+### Features
+
+- **packages**: Name the Home Manager manager Home Manager (breaking)
+- **cli**: Offer nacre upgrade system when a switch lacks packages
+
+### Fixes
+
+- **hotspot**: Wake the password prompt on a signal
+- **packages**: Keep a declared package that pacman holds as a dependency
+- **arch**: Build AUR packages without debug packages
+
+### Refactoring
+
+- **ai**: Name the AI pending markers ai-<action> (breaking)
+- **hotspot**: Read connection properties through one reader
+- **vesktop**: Keep the default settings in the feature
+- **arch**: Move the deployment wrapper to the Arch platform
+- **arch**: Name the uninstall path with withdraw and uninstall
+- **core**: Split the core runtime by resource kind
+
 ## 0.20.0 (2026-12-08)
 
 ### Features
