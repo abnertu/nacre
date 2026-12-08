@@ -1,4 +1,4 @@
-From ad48ebd98f012af7998f8c30c6b4e00197704ebd Mon Sep 17 00:00:00 2001
+From 4406591c49e0ef8219e98e2103297f114f3bc7d6 Mon Sep 17 00:00:00 2001
 From: abner <qw0207060413@gmail.com>
 Date: Wed, 9 Dec 2026 00:57:59 +0800
 Subject: [PATCH] fix(hyprland): focus a taskbar window by its stableId
@@ -18,7 +18,7 @@ refresh, and log a warning when the identifier still names no client.
  3 files changed, 137 insertions(+), 3 deletions(-)
 
 diff --git a/src/compositors/hyprland/hyprland_workspace_backend.cpp b/src/compositors/hyprland/hyprland_workspace_backend.cpp
-index 9ed32e1..a31779f 100644
+index 70c4b70..096b192 100644
 --- a/src/compositors/hyprland/hyprland_workspace_backend.cpp
 +++ b/src/compositors/hyprland/hyprland_workspace_backend.cpp
 @@ -222,15 +222,43 @@ std::optional<std::string> HyprlandWorkspaceBackend::focusedWindowId() const {

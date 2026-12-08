@@ -148,7 +148,7 @@ Recovery restores content only if the current state matches the recorded transit
 
 ## Patched Noctalia
 
-Noctalia 5.6.0 lists every Hyprland client in its taskbar and workspaces.
+Noctalia 5.7.0 lists every Hyprland client in its taskbar and workspaces.
 Nacre applies four patches to its Hyprland backend:
 
 - A taskbar click focuses a window that Hyprland 0.57 names by its stableId instead of its address. Without this patch, a click on such an entry does nothing.
@@ -166,7 +166,7 @@ Limits:
 `desktop.noctalia.patch` is on by default. Set it to `false` to use the unpatched package.
 
 On Arch, `nacre upgrade system` builds the patched package with `makepkg` after the repository transaction. It runs the upstream tests first.
-The build follows the repository package, such as `noctalia 5.6.0-2.1` for `5.6.0-2`.
+The build follows the repository package, such as `noctalia 5.7.0-1.1` for `5.7.0-1`.
 Then pacman installs it, and the shell restarts.
 A failed build or test installs nothing.
 A build that does not start puts the repository package back, and the upgrade stops.
@@ -178,8 +178,9 @@ To keep a build installed but unmanaged, set `desktop.noctalia.patch = false`. T
 `nacre checkhealth` warns when the installed build differs from the declaration. It also warns when the repository release moved on. Then adopt a Nacre that follows the new release, or turn the option off.
 A build that no longer starts after a library upgrade is rebuilt by the next `nacre upgrade system`.
 
-On NixOS, the Noctalia package of the overlay carries the patch.
-Evaluation fails when `nixpkgs-unstable` has a Noctalia version that the patch does not target.
+Nacre pins the Noctalia source of the version that the patches target.
+On NixOS, the Noctalia package of the overlay builds the patched source with the nixpkgs recipe.
+Evaluation fails when `nixpkgs-unstable` has a newer Noctalia than the patches target.
 
 ## Noctalia encrypted storage
 

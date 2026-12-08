@@ -14,23 +14,31 @@ let
   pkgs = inputs.nixpkgs.legacyPackages.${config.nixpkgs.hostPlatform};
   unstable = inputs.nixpkgs-unstable.legacyPackages.${config.nixpkgs.hostPlatform};
   # The Noctalia version that the patches target.
-  version = "5.6.0";
+  version = "5.7.0";
   # The Arch package release that the patched package follows. Bump
-  # patchRevision with each change of the patches or the source.
-  archRelease = "2";
-  patchRevision = 5;
-  # The one patched source of both platforms. The hyprland-* patches are an
-  # ordered series; each applies on the one before it. toml-test.patch is
-  # upstream's fix of a serialization test that fails with Arch's tomlplusplus.
+  # patchRevision with each change of the patches or the source. It restarts
+  # at 1 with a new version.
+  archRelease = "1";
+  patchRevision = 1;
+  # The one patched source of both platforms. Nacre pins the Noctalia source,
+  # so the target version does not wait for nixpkgs. plugin-file-cache-test.patch
+  # is upstream's fix of a test that reads the host HOME; drop it with the
+  # first release that contains it. The hyprland-* patches are an ordered
+  # series; each applies on the one before it.
   source = unstable.applyPatches {
     name = "noctalia-${version}-patched-source";
-    inherit (unstable.noctalia) src;
+    src = unstable.fetchFromGitHub {
+      owner = "noctalia-dev";
+      repo = "noctalia";
+      tag = "v${version}";
+      hash = "sha256-cYii5OGvs1KscSM72T1zr0BuTxSM6OyaRiGtIzCTwxs=";
+    };
     patches = [
+      ./plugin-file-cache-test.patch
       ./hyprland-stable-id-focus.patch
       ./hyprland-hidden-clients.patch
       ./hyprland-window-title-event.patch
       ./hyprland-untitled-xwayland-floats.patch
-      ./toml-test.patch
     ];
   };
   release = "${archRelease}.${toString patchRevision}";
@@ -134,15 +142,25 @@ in
     nixos.modules = lib.optional config.desktop.enable {
       nixpkgs.overlays = [
         (_: _: {
+          # The recipe's own patches belong to its version; the pinned source
+          # holds what the target version needs.
           noctalia =
-            if cfg.patch then unstable.noctalia.overrideAttrs { src = source; } else unstable.noctalia;
+            if cfg.patch then
+              unstable.noctalia.overrideAttrs {
+                inherit version;
+                src = source;
+                patches = [ ];
+              }
+            else
+              unstable.noctalia;
         })
       ];
     };
     assertions = [
       {
-        assertion = !(config.desktop.enable && cfg.patch) || unstable.noctalia.version == version;
-        message = "desktop.noctalia.patch targets Noctalia ${version}, but nixpkgs-unstable has ${unstable.noctalia.version}; update the patches in modules/noctalia/ or set desktop.noctalia.patch = false";
+        assertion =
+          !(config.desktop.enable && cfg.patch) || lib.versionAtLeast version unstable.noctalia.version;
+        message = "desktop.noctalia.patch targets Noctalia ${version}, but nixpkgs-unstable has the newer ${unstable.noctalia.version}; rebase the patches in modules/noctalia/ onto it or set desktop.noctalia.patch = false";
       }
     ];
   };

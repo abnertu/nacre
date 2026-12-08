@@ -1,4 +1,4 @@
-From 203af101ddcb7c92596acec7ba27ef9742f7a064 Mon Sep 17 00:00:00 2001
+From e190531687fb01a60cbda0872e1de6600ebbd298 Mon Sep 17 00:00:00 2001
 From: abner <qw0207060413@gmail.com>
 Date: Wed, 9 Dec 2026 01:48:39 +0800
 Subject: [PATCH] fix(hyprland): skip clients that Hyprland reports as hidden
@@ -20,7 +20,7 @@ the list follows at the next client refresh.
  2 files changed, 104 insertions(+)
 
 diff --git a/src/compositors/hyprland/hyprland_workspace_backend.cpp b/src/compositors/hyprland/hyprland_workspace_backend.cpp
-index a31779f..2e591f2 100644
+index 096b192..7efdcef 100644
 --- a/src/compositors/hyprland/hyprland_workspace_backend.cpp
 +++ b/src/compositors/hyprland/hyprland_workspace_backend.cpp
 @@ -575,6 +575,12 @@ void HyprlandWorkspaceBackend::refreshClients() {
