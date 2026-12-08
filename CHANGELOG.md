@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.1 (2026-12-08)
+
+### Fixes
+
+- **noctalia**: Follow Noctalia 5.7.0
+
 ## 0.24.0 (2026-12-08)
 
 ### Fixes
