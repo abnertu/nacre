@@ -17,7 +17,7 @@ The home generation supplies `nacre` and bash and zsh completions. Before the fi
 
 `plan` compares packages, native state, module readiness and the home generation. Its prefixes are `=` unchanged, `~` changed, `+` added and `!` conflict. A conflict fails the plan. System settings show preflight results, not individual changes.
 
-A routine `switch` installs nothing. It exits 3 when packages are missing. Then run `nacre upgrade system`. It moves `aur.lock` to the AUR head and `arch.snapshot` to yesterday. Then it fully upgrades pacman and builds the AUR packages whose lock moved. [Locked package versions](packages.md#locked-package-versions) and [AUR packages](packages.md#aur-packages) describe the locks. On Arch, an upgrade restarts a running unit when its declared `package` changes and `restartIfChanged` is `true`. Over SSH, such as through Tailscale, the session can drop. Then rerun `nacre switch` to finish. A kernel upgrade can need a reboot. The final `checkhealth` report does not change the exit status of the upgrade.
+A routine `switch` installs nothing. It exits 3 when packages are missing. Then run `nacre upgrade system`. On a terminal, it asks you to review each AUR change before `aur.lock` moves. Then it moves `arch.snapshot` to yesterday, fully upgrades pacman and builds the AUR packages whose lock moved. When a new AUR commit waits for a review, a warning names the package. That package keeps its locked commit while the repository packages upgrade. A new maintainer at the same commit gives no warning. [Locked package versions](packages.md#locked-package-versions) and [AUR packages](packages.md#aur-packages) describe the locks. On Arch, an upgrade restarts a running unit when its declared `package` changes and `restartIfChanged` is `true`. Over SSH, such as through Tailscale, the session can drop. Then rerun `nacre switch` to finish. A kernel upgrade can need a reboot. The final `checkhealth` report does not change the exit status of the upgrade.
 
 `build` prints the deployment artifact path, also after a cached build.
 
@@ -137,6 +137,8 @@ Adapter failures report the command, exit code, stdout, stderr and partial timeo
 | --- | --- |
 | Exit 2 | Correct the arguments |
 | Exit 3 | Review missing packages and run `upgrade system` |
+| Exit 130 | The review stopped. Run the command again |
+| AUR changes wait for a review, exit 0 | Run `nacre upgrade aur` on a terminal, or `nacre upgrade aur --yes`. Then run `nacre upgrade system` |
 | Exit 75 | Wait for the lock or boot a kernel matching installed modules |
 | Module skipped | Complete its preparation |
 | Native or home failure | Fix the reported cause, then run again |

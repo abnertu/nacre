@@ -32,7 +32,7 @@ The test disables hardware and kernel features that the container cannot use.
 
 Each step prints its duration. The installation of a new machine prints three durations: the source copy and prerequisites, `nacre install`, and `nacre status` with `nacre changes`. The pacman cache persists in the `nacre-container-pacman` volume, pruned to one version of each package. The new machine gets a copy of `checks/fixtures/aur.lock`, so the AUR builds use fixed commits. `--keep` keeps the test container and the logs. A failed test keeps its logs and prints their directory. In Actions, Test Deployment Lifecycle uploads them as the `container-test-logs` artifact.
 
-`just aur-lock` moves `checks/fixtures/aur.lock` to the AUR head. It sets `NACRE_AUR_LOCK`, which replaces the lock path of `nacre upgrade aur`. Run it when the fixture declares a new AUR package.
+`just aur-lock` moves `checks/fixtures/aur.lock` to the AUR head with `--yes`, without a review. It sets `NACRE_AUR_LOCK`, which replaces the lock path of `nacre upgrade aur`. Run it when the fixture declares a new AUR package.
 
 `just check-noctalia` builds, tests and installs the patched Noctalia package with makepkg in an Arch container. It keeps a ccache in `~/.cache/nacre/ccache` unless you give another directory.
 

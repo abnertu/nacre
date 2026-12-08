@@ -39,6 +39,7 @@ Before it installs the base, the installer keeps the five fastest of the 20 most
 These mirrors serve package files, and the archive date serves the databases.
 Before the first plan, `nacre-continue` restores the live mirrorlist that the base installation copied.
 The new machine's `arch.mirrors` declares the mirrors of that list.
+A new machine locks its AUR packages at the AUR head without a question. You review the plan after that.
 Later `nacre upgrade system` runs move the date forward.
 
 ## Install on a booted system
@@ -65,18 +66,21 @@ When a prerequisite is missing, the script enables `[multilib]` and installs bas
 1. Detects AMD graphics, the CPU vendor, and usable initramfs images in `/boot`.
 2. Writes the [machine template](../templates/machine/configuration.nix) and a flake that follows Nacre into `~/.config/nacre`.
 3. Stages the generated files, so that Nix can see them.
-4. Shows a preview of the machine and asks before `nacre upgrade system`.
+4. Asks you to review each AUR package that has no `aur.lock` entry. See [Review of AUR changes](packages.md#review-of-aur-changes).
+5. Shows a preview of the machine and asks before `nacre upgrade system`.
+
+A skip or a stop at the AUR review ends the installation before the plan. The machine files stay. Run `nacre upgrade aur`, then `nacre upgrade system`.
 
 The new flake follows the release tag of the running `nacre`, such as `github:abnertu/nacre/v0.11.0`. A `nacre` from another commit writes `github:abnertu/nacre`, which follows `main`.
 
-For unattended installation, supply each value and `--yes`. Use the newest release tag, so that the machine flake follows it:
+For unattended installation, supply each value and `--yes`. `--yes` also locks each AUR package at the AUR head without a review. Use the newest release tag, so that the machine flake follows it:
 
 ```bash
 nix run github:abnertu/nacre/v0.11.0#nacre -- install --user alice --hostname box \
   --role minimal --timezone Europe/Berlin --locale en_US.UTF-8 --yes
 ```
 
-Without a terminal or `--yes`, installation stops after the plan. In an existing flake, installation protects uncommitted `configuration.nix` changes, unless you pass `--force`.
+Without a terminal or `--yes`, installation stops after the plan. Without a terminal and without `--yes`, it stops before the plan while a declared AUR package has no entry. In an existing flake, installation protects uncommitted `configuration.nix` changes, unless you pass `--force`.
 
 For the `runner` role, select at least one public instance file with `--runner-config FILE`. Repeat that flag for each instance:
 

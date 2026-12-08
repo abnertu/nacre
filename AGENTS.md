@@ -145,6 +145,7 @@ One configuration gives the same effect on Arch and NixOS. These rules apply on 
 - Withdrawn group memberships, file capabilities, sysctl keys, kernel modules, the repository and the AI services return to their state before Nacre. `wheel` stays, because removing it can lock the operator out of sudo.
 - A withdrawn service account is disabled and stays, so its UID is never reused. Withdrawn system groups stay. Nacre drops their records and their sysusers lines.
 - `--update` builds each AUR package at its `aur.lock` commit. A declared AUR package without an entry stops the update.
+- `aur.lock` moves only after an operator review or `--yes`.
 - `--update` removes a withdrawn package that Nacre installed. A package that existed before Nacre stays. A package that another package needs stays as a dependency.
 - A declared package that existed as a dependency is explicit while declared. Its withdrawal marks it as a dependency again.
 - Record the intent and each receipt record before its native change, and clear the intent after success. A crash in between then leaves a record that withdrawal can revert.

@@ -76,13 +76,13 @@ arch.aurLock = ./aur.lock;
 ```
 
 - A lock path that does not exist reads as an empty lock.
-- `nacre upgrade aur` moves each entry to the AUR head and prints each move. It installs nothing.
-- It removes the entries of undeclared packages. It gives two packages of one AUR base the same commit.
+- `nacre upgrade aur` moves an entry to the AUR head only after a [review](#review-of-aur-changes). It installs nothing.
+- It removes the entries of undeclared packages without a review. It gives two packages of one AUR base the same commit.
 - A held package keeps its entry. It gets a first entry when it has none.
-- `nacre upgrade system` runs `nacre upgrade aur`, moves `arch.snapshot`, then upgrades. Commit `aur.lock` with `configuration.nix`.
-- `nacre install` adds the entries that a new machine lacks. `nacre install --repo` uses the committed lock.
+- `nacre upgrade system` reviews the AUR changes, moves `arch.snapshot`, then upgrades. Commit `aur.lock` with `configuration.nix`.
+- `nacre install` reviews the entries that a new machine lacks. `nacre install --repo` uses the committed lock.
 - Both commands stop before any change while a declared AUR package has no entry.
-- `NACRE_KEEP_SNAPSHOT=1` keeps both locks.
+- `NACRE_KEEP_SNAPSHOT=1` keeps both locks. Then no review occurs.
 
 `nacre upgrade aur` keeps the entry of a package and exits 1 when one of these occurs:
 
@@ -90,9 +90,63 @@ arch.aurLock = ./aur.lock;
 - The head has a VCS source, such as `git+https://`.
 - No sync package satisfies a dependency. An AUR package that needs another AUR package fails here.
 - The fetch fails.
+- Git cannot read the `.SRCINFO` or the files of the head or of the locked commit.
 - Another package of its AUR base keeps its commit, because it is held or has a problem. Release the hold to move the base.
 
 When the AUR does not answer, the lock stays unchanged. Then `nacre upgrade system` prints a warning and upgrades with the committed lock.
+
+### Review of AUR changes
+
+A change is a new commit, a first entry or a new maintainer of an AUR base. A package problem gives no change. A held package gives a change only for its first entry. For each change, Nacre prints these lines:
+
+- One line for each declared package of the base: the name, the locked version, the new version and the short commit.
+- One `flags:` line with the risk flags of the base, or `none`.
+
+On a terminal, Nacre then asks one question for each base, in name order:
+
+| Answer | Effect |
+| --- | --- |
+| `a` or `accept` | Write the new entries of the base |
+| `d` or `diff` | Show the change, then ask again |
+| `s` or `skip` | Keep the entries of the base |
+| `q` or `quit` | Stop the review |
+
+- Nacre asks again after any other answer.
+- The review base is the locked commit of the base, when it is an ancestor of the head. A first entry has no review base. A package that moved from another base has none either.
+- `diff` shows `git diff` from the review base to the head. Without a review base, it shows each file of the head.
+- Without a review base, a binary file shows as one line with its size. A text file shows its first 1000 lines. The clone under `~/.cache/nacre/aur/clones` holds the rest.
+- The PKGBUILD and the install scripts always show as text, also with a NUL byte.
+- Nacre shows control characters, bidirectional controls and bytes that are not UTF-8 as escapes, such as `\x1b`.
+- A skip is no failure. The skipped change comes back at the next review. A skipped first entry leaves the package without an entry.
+- Quit, end of input and Ctrl-C stop the review. The lock keeps the changes that you accepted before the stop. The command exits 130.
+- `--yes` accepts each change without a question. The lines of each change still print.
+- Without a terminal and without `--yes`, no entry moves. One line names the waiting changes. The exit status is 0, or 1 after a package problem.
+
+| Flag | Shows when |
+| --- | --- |
+| `new-package` | A package of the base has no entry |
+| `history` | A package has an entry, and the base has no review base |
+| `maintainer` | The AUR maintainer differs from the entry, or the package has no maintainer |
+| `source-host` | A source of the head downloads from a new host |
+| `unverified-source` | Only `SKIP` covers the checksum of a source |
+| `install-script` | The install script of a declared package is new, renamed or changed |
+| `pgp-keys` | The head has `validpgpkeys`, or the set of keys changed |
+| `new-file` | The head adds a file besides `PKGBUILD` and `.SRCINFO` |
+| `dependency` | A declared package gets a new dependency name |
+| `downgrade` | The new version is lower than the locked version |
+| `same-version` | The commit changed and the version did not |
+
+- `source-host`, `new-file` and `dependency` compare with the review base. Without a review base, such as for a first entry, they do not show.
+- Without a review base, `install-script` and `pgp-keys` show when the head has a script or keys.
+- A source URL whose host does not parse shows `source-host`.
+
+`nacre upgrade system` reviews before `arch.snapshot` moves:
+
+- On a terminal, it asks as `nacre upgrade aur` does. Without a terminal, no entry moves.
+- A stop exits 130 before `arch.snapshot` moves and before the build.
+- When a new commit waits for a review, a warning names the package. That package keeps its locked commit while the repository packages upgrade.
+- A new maintainer at the same commit gives no warning. Only the line of the waiting changes names it.
+- `nacre upgrade system` has no `--yes`. For an unattended upgrade, run `nacre upgrade aur --yes`, then `nacre upgrade system`.
 
 `nacre upgrade system` builds each AUR package whose locked commit is not installed:
 
@@ -107,8 +161,9 @@ When the AUR does not answer, the lock stays unchanged. Then `nacre upgrade syst
 
 Limits:
 
-- The lock moves to the AUR head without a review. Inspect a PKGBUILD change in the clone before you upgrade.
-- No Arch packager vouches for an AUR package. A source with checksum `SKIP` is unverified.
+- No Arch packager vouches for the package. A review covers the PKGBUILD, not the content of a `-bin` download.
+- The flags read `.SRCINFO`. They do not compare it with the PKGBUILD.
+- A source with checksum `SKIP` is unverified.
 - The AUR and upstream hosts can delete a commit or a download. An old lock then cannot build, and a rollback to it stops.
 - The build runs on the host as the login user. Host packages can change its result. A killed build can leave make dependencies installed.
 - pacman installs the built packages without a signature.
