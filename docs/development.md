@@ -12,7 +12,7 @@ Run `just docs` after a change to an option declaration, `nacre --help`, the pac
 
 `just check` builds every flake check. It runs one Nix process for the other checks, one for the package checks and one for each VM check. A failed group does not stop the next group; the recipe fails at the end and names each failed group.
 
-`just check` does not evaluate the other flake outputs. To evaluate them, run `nix flake check --no-build`. The `Evaluate Flake Outputs` job of Validate runs it on each change. A whole-flake evaluation needs about 16 GB of memory.
+`just check` does not evaluate the other flake outputs. The `Evaluate Flake Outputs` job of Validate evaluates them on each change. To evaluate them locally, run `nix flake check --no-build` after `just check`. It evaluates with a read-only store, so it fails while a generated file of a check is missing from the store. A whole-flake evaluation needs about 16 GB of memory.
 
 `just check-fast` builds the format, lint, type, interface and reference checks.
 
