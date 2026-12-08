@@ -93,6 +93,8 @@ arch.aurLock = ./aur.lock;
 - Git cannot read the `.SRCINFO` or the files of the head or of the locked commit.
 - Another package of its AUR base keeps its commit, because it is held or has a problem. Release the hold to move the base.
 
+The dependency check reads the sync databases of the current `arch.snapshot`. A head that needs a newer repository package moves at the next upgrade. Declare a new package of that kind after that upgrade.
+
 When the AUR does not answer, the lock stays unchanged. Then `nacre upgrade system` prints a warning and upgrades with the committed lock.
 
 ### Review of AUR changes
@@ -187,7 +189,6 @@ Limits:
 - The AUR and upstream hosts can delete a commit or a download. An old lock then cannot build, and a rollback to it stops.
 - The build runs on the host as the login user. Host packages can change its result. A killed build can leave make dependencies installed.
 - pacman installs the built packages without a signature.
-- A rollback to a 0.21 generation needs yay installed and builds the AUR head again.
 - A generation with a declared AUR package that its lock lacks stops its `--update`, so a rollback to it stops too.
 
 ## Mirrors
@@ -213,6 +214,16 @@ arch.mirrors = [
 - When the options go away, Nacre restores the original mirrorlist.
 - `nacre install` declares the first five `https` mirrors of `/etc/pacman.d/mirrorlist` that contain `$repo` and `$arch`. It skips the Arch Linux Archive.
 - `arch.mirrors` is Arch-only.
+
+## Undeclared packages
+
+Nacre uses no AUR helper.
+
+- `nacre upgrade system` upgrades each installed repository package, also an undeclared one. With `arch.snapshot`, it moves each one to the archive date.
+- Nacre never removes, locks or builds an undeclared package. An AUR helper upgrades an undeclared AUR package.
+- An AUR helper that upgrades a declared AUR package moves it off its lock. For a package without `hold`, `nacre checkhealth` warns, and the next `nacre upgrade system` builds the locked commit again.
+- A held package keeps the build of the AUR helper.
+- To lock an AUR helper itself, declare it, such as `yay.arch.aur = true;`.
 
 ## Limits
 
