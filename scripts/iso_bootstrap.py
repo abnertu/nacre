@@ -596,6 +596,14 @@ def new_machine(machine: Path, request: Request, launcher: list[str], ref: str) 
         target.rename(machine)
 
 
+def machine_checkout(home: Path) -> Path:
+    """The machine checkout: `$XDG_CONFIG_HOME/nacre`, else `~/.config/nacre`."""
+    config = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    if not config.is_absolute():
+        raise BootstrapError("XDG_CONFIG_HOME must be an absolute path")
+    return config / "nacre"
+
+
 def complete_setup(request: Request, home: Path) -> None:
     complete = STATE / "completed"
     if complete.is_file():
@@ -607,7 +615,8 @@ def complete_setup(request: Request, home: Path) -> None:
     run("bash", STATE / "install.sh", "--prepare-only")
     require_running_kernel()
     restore_mirrorlist()
-    machine = home / ".config/nacre"
+    # The checkout rule of nacre's common.config_home and install.sh.
+    machine = machine_checkout(home)
     ref = release["flake"]
     launcher = ["nix", "run", "--no-update-lock-file", f"{ref}#nacre", "--"]
     if request.repo and not (machine / "flake.nix").exists():

@@ -326,16 +326,30 @@ class NewMachineTests(unittest.TestCase):
         self.assertEqual(type(raised.exception).__name__, "BootstrapError")
 
 
+RESTORED_FILES = {
+    "flake.nix": b"{ }\n",
+    "flake.lock": b"{}\n",
+    "aur.lock": b'{\n  "packages": {},\n  "version": 1\n}\n',
+    "configuration.nix": b'{\n  arch.snapshot = "2026-01-01";\n}\n',
+}
+
+
 class RestoreTests(unittest.TestCase):
     """nacre-continue restores a machine repository to its first deployment."""
 
-    def test_restore_keeps_the_committed_aur_lock(self):
+    def root(self) -> Path:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        return Path(directory.name)
+
+    def restore(self, root: Path, environment: dict[str, str]) -> dict[str, Path]:
+        """Run nacre-continue for a synthetic machine revision under `root`.
+
+        Each key of `environment` with an empty value is removed.
+        """
         sys.path[:0] = [str(Path(__file__).resolve().parent.parent), str(MODULES)]
         import iso_bootstrap
 
-        directory = tempfile.TemporaryDirectory()
-        self.addCleanup(directory.cleanup)
-        root = Path(directory.name)
         home = root / "home/fixture"
         home.mkdir(parents=True)
         state = root / "state"
@@ -351,13 +365,7 @@ class RestoreTests(unittest.TestCase):
             )
         work = root / "machine-work"
         work.mkdir()
-        files = {
-            "flake.nix": b"{ }\n",
-            "flake.lock": b"{}\n",
-            "aur.lock": b'{\n  "packages": {},\n  "version": 1\n}\n',
-            "configuration.nix": b'{\n  arch.snapshot = "2026-01-01";\n}\n',
-        }
-        for name, content in files.items():
+        for name, content in RESTORED_FILES.items():
             (work / name).write_bytes(content)
         git = ["git", "-C", str(work), "-c", "user.name=t", "-c", "user.email=t@t"]
         subprocess.run([*git, "init", "--quiet"], check=True)
@@ -369,6 +377,7 @@ class RestoreTests(unittest.TestCase):
         fake = root / "bin"
         fake.mkdir()
         log = root / "launches"
+        dirs = root / "dirs"
         (fake / "nix").write_text(
             f"#!{sys.executable}\n"
             "import json, os, sys\n"
@@ -378,6 +387,8 @@ class RestoreTests(unittest.TestCase):
             f"    with open({str(log)!r}, 'a') as launches:\n"
             "        keep = os.environ.get('NACRE_KEEP_SNAPSHOT', '')\n"
             "        print(keep, *rest[2:], file=launches)\n"
+            f"    with open({str(dirs)!r}, 'a') as selected:\n"
+            "        print(rest[1], file=selected)\n"
             "elif args[0] == 'eval':\n"
             f"    print(json.dumps({{'user': 'fixture', 'home': {str(home)!r}}}))\n"
         )
@@ -401,7 +412,18 @@ class RestoreTests(unittest.TestCase):
             mock.patch("builtins.input", side_effect=["CONTINUE", "y"]),
             mock.patch.dict(os.environ, {"PATH": f"{fake}:{os.environ['PATH']}"}),
         ):
+            for name, value in environment.items():
+                if value:
+                    os.environ[name] = value
+                else:
+                    os.environ.pop(name, None)
             iso_bootstrap.complete_setup(request, home)
+        return {"home": home, "state": state, "launches": log, "dirs": dirs}
+
+    def test_restore_keeps_the_committed_aur_lock(self):
+        paths = self.restore(self.root(), {"XDG_CONFIG_HOME": ""})
+        home, state, log = paths["home"], paths["state"], paths["launches"]
+        files = RESTORED_FILES
         machine = home / ".config/nacre"
         self.assertEqual(log.read_text().splitlines(), ["1 plan", "1 upgrade system"])
         self.assertEqual((machine / "aur.lock").read_bytes(), files["aur.lock"])
@@ -417,6 +439,26 @@ class RestoreTests(unittest.TestCase):
             b'{\n  arch.snapshot = "2026-12-06";\n}\n',
         )
         self.assertTrue((state / "completed").is_file())
+
+    def test_restore_follows_xdg_config_home(self):
+        root = self.root()
+        config = root / "home/config"
+        paths = self.restore(root, {"XDG_CONFIG_HOME": str(config)})
+        machine = config / "nacre"
+        dirs = paths["dirs"].read_text().splitlines()
+        self.assertEqual(dirs, [str(machine), str(machine)])
+        self.assertEqual(
+            (machine / "aur.lock").read_bytes(), RESTORED_FILES["aur.lock"]
+        )
+        self.assertFalse((paths["home"] / ".config/nacre").exists())
+
+    def test_restore_refuses_a_relative_xdg_config_home(self):
+        from iso_bootstrap import BootstrapError
+
+        with self.assertRaisesRegex(
+            BootstrapError, "XDG_CONFIG_HOME must be an absolute path"
+        ):
+            self.restore(self.root(), {"XDG_CONFIG_HOME": "relative/config"})
 
 
 if __name__ == "__main__":

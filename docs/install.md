@@ -147,11 +147,12 @@ Before you reinstall, review uncaptured Noctalia preferences. [Capture](desktop.
 6. Run `nacre-continue`. Review the plan before you confirm the deployment.
 
 Before the first home activation, run the preparation commands of the enabled features from the locked checkout.
-For example, run this command to recreate a hotspot connection:
+For example, run these commands to recreate a hotspot connection:
 
 ```bash
-NACRE_NO_UPDATE_LOCK_FILE=1 nix run --no-update-lock-file "$HOME/.config/nacre#nacre" -- \
-  --dir "$HOME/.config/nacre" hotspot prepare
+machine="${XDG_CONFIG_HOME:-$HOME/.config}/nacre"
+NACRE_NO_UPDATE_LOCK_FILE=1 nix run --no-update-lock-file "$machine#nacre" -- \
+  --dir "$machine" hotspot prepare
 ```
 
 If the installer reports a kernel change, reboot before you resume.
