@@ -176,6 +176,7 @@ When you turn the option off, the next `nacre upgrade system` installs the repos
 Without the desktop, it removes the package if Nacre installed it and no other package needs it. Otherwise it restores the repository package. `nacre uninstall` does the same.
 To keep a build installed but unmanaged, set `desktop.noctalia.patch = false`. Then run `nacre forget patchedpackage:noctalia` before the next `nacre upgrade system`.
 `nacre checkhealth` warns when the installed build differs from the declaration. It also warns when the repository release moved on. Then adopt a Nacre that follows the new release, or turn the option off.
+It also warns when the repository holds an older release than the build follows, as after an archive date that lags. Then run `nacre upgrade system` again when the repository has that release.
 A build that no longer starts after a library upgrade is rebuilt by the next `nacre upgrade system`.
 
 Nacre pins the Noctalia source of the version that the patches target.

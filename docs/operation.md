@@ -55,7 +55,7 @@ To try local Nacre changes, pass `--override-input nacre path:<checkout>` to `pl
 - Uncaptured Noctalia preferences.
 - Backup files beside managed home files.
 - Packages that two managers install.
-- A patched package that differs from its declared build, or whose repository release moved on.
+- A patched package that differs from its declared build, or whose repository release is newer or older than the release that the build follows.
 
 `changes` reads package changes from the pacman log since the start of the last update. `--since` takes an ISO date or time.
 `packages` is described in [Inspect packages](packages.md#inspect-packages).

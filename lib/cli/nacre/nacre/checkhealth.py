@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from .aur import lock_path, read_lock
+from .aur import lock_path, read_lock, vercmp
 from .common import ROOT, Refusal, config_home, on_nixos, pending_work, query, revision
 from .generations import current_generation, link
 from .machine import Machine, last_switch
@@ -290,11 +290,19 @@ def check_patched(machine: Machine) -> Finding:
         follows = version.rpartition(".")[0]
         # -dd leaves out the dependencies that a sync of `name` would add.
         repository = query("pacman", "-Sddp", "--print-format", "%v", name) or follows
-        if repository != follows:
+        order = vercmp(repository, follows)
+        if order > 0:
             problems.append(
                 f"{name}: the repository has {repository}, the patch follows {follows}; "
                 f"adopt a Nacre that follows {repository}, "
                 "or set desktop.noctalia.patch = false"
+            )
+        elif order < 0:
+            # An archive date can lag the release that the build follows.
+            problems.append(
+                f"{name}: the repository has the older {repository}, "
+                f"the patch follows {follows}; "
+                f"run nacre upgrade system later, when the repository has {follows}"
             )
     return Finding(
         "patched",

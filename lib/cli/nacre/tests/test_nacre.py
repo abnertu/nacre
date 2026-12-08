@@ -740,6 +740,13 @@ class NacreTests(unittest.TestCase):
             ("noctalia 5.6.0-2", "", "5.6.0-2", "run nacre upgrade system"),
             ("noctalia 5.6.0-2.1", "source-0", "5.6.0-2", "run nacre upgrade system"),
             ("noctalia 5.6.0-2.1", "source-1", "5.6.0-3", "repository has 5.6.0-3"),
+            (
+                "noctalia 5.6.0-2.1",
+                "source-1",
+                "5.5.0-1",
+                "repository has the older 5.5.0-1, the patch follows 5.6.0-2; "
+                "run nacre upgrade system later",
+            ),
         )
         for installed, source, repository, problem in cases:
             with self.subTest(
@@ -758,6 +765,8 @@ class NacreTests(unittest.TestCase):
                     self.assertTrue(found[0].startswith("ok"), found[0])
                 else:
                     self.assertTrue(found[0].startswith("warn"), found[0])
+                    if repository == "5.5.0-1":
+                        self.assertNotIn("adopt a Nacre", found[0])
                     self.assertIn(problem, found[0])
 
     def test_packages_reports_a_manifest_that_does_not_evaluate(self):
