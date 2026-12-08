@@ -54,6 +54,7 @@ let
   ] (name: "skills/${name}");
   bySource.abnertu = lib.genAttrs [
     "blueprint"
+    "record-demo"
     "setup-agent-prefs"
     "setup-repo-docs"
   ] (name: "skills/${name}");
