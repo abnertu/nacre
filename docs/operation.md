@@ -41,7 +41,7 @@ A withdrawn resource returns to its state before Nacre. [Native files](native-fi
 - `github:abnertu/nacre/vX.Y.Z` moves to the newest release tag.
 - A branch pin, such as `github:abnertu/nacre` for `main`, keeps its URL and refreshes its lock entry.
 
-A pin newer than the newest release is refused. A failed lookup or lock update restores `flake.nix` and `flake.lock`. The command prints the old and the new revision, shows the plan and asks before `switch`. Without `--yes` and without a terminal, it stops after the plan. After the switch, review and commit `flake.nix` and `flake.lock`.
+A pin newer than the newest release is refused. A failed lookup or lock update restores `flake.nix` and `flake.lock`. The command prints the old and the new revision, shows the plan and asks before `switch`. Without `--yes` and without a terminal, it stops after the plan. A switch that stops at missing packages exits 3. On a terminal without `--yes`, the command then asks to run `nacre upgrade system`. After the switch, review and commit `flake.nix` and `flake.lock`.
 
 To try local Nacre changes, pass `--override-input nacre path:<checkout>` to `plan` or `switch`. It applies to each Nix evaluation. Before routine use, publish the change and adopt it with `nacre upgrade self`.
 

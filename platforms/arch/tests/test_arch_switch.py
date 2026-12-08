@@ -664,6 +664,10 @@ class ArchSwitchTests(unittest.TestCase):
             "+ package extra (missing; installed by nacre upgrade system)",
             result.stdout,
         )
+        self.assertIn(
+            "! nacre switch stops until nacre upgrade system installs 1 missing package",
+            result.stdout,
+        )
         self.assertIn("~ enable user service openrazer-daemon.service", result.stdout)
         self.assertEqual(self.adapter_phases(CORE), ["plan"])
         self.assertEqual(self.adapter_phases(SYSTEM), ["plan"])

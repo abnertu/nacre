@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -10,8 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from . import releases
-from .common import Refusal, Usage
-from .deploy import deploy
+from .common import Refusal, Usage, on_nixos
+from .deploy import advance_snapshot, deploy
 from .machine import Machine
 
 # `inputs.nacre.url = "...";` or `nacre.url = "...";` inside `inputs = { ... }`.
@@ -57,6 +58,14 @@ def target(text: str, match: re.Match[str], ref: str, old_rev: str) -> str | Non
     return text[: match.start(2)] + url + text[match.end(2) :]
 
 
+def upgrade_system(machine: Machine) -> int:
+    """Move arch.snapshot to yesterday, then deploy in update mode."""
+    # The ISO bootstrap keeps the date that the base system came from.
+    if not on_nixos() and not os.environ.get("NACRE_KEEP_SNAPSHOT"):
+        advance_snapshot(machine)
+    return deploy(machine, "update")
+
+
 def upgrade_self(machine: Machine, args: list[str]) -> int:
     """Pin the newest Nacre, plan, ask, and switch."""
     if args not in ([], ["--yes"]):
@@ -74,11 +83,20 @@ def upgrade_self(machine: Machine, args: list[str]) -> int:
         print("Not applied. Run nacre switch when ready.", file=sys.stderr)
         return 0
     status = deploy(machine, "switch")
-    if status == MISSING_PACKAGES:
-        print(
-            "Declared packages are missing; run nacre upgrade system to install them.",
-            file=sys.stderr,
-        )
+    if status != MISSING_PACKAGES:
+        return status
+    # The switch stopped before any change. --yes agrees to the switch only,
+    # not to a full system upgrade, which can need a reboot.
+    if (
+        not yes
+        and interactive
+        and input("Run nacre upgrade system now? [y/N] ").lower().startswith("y")
+    ):
+        return upgrade_system(machine)
+    print(
+        "Declared packages are missing; run nacre upgrade system to install them.",
+        file=sys.stderr,
+    )
     return status
 
 

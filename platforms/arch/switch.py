@@ -463,10 +463,17 @@ class Switch:
     def plan(self) -> None:
         """Print what a deployment would change; change nothing."""
         with self.progress.task("Plan Arch changes", total=1) as task:
-            for package in self.missing_packages():
+            missing = self.missing_packages()
+            for package in missing:
                 self.plan_line(
                     "+",
                     f"package {package} (missing; installed by nacre upgrade system)",
+                )
+            if missing:
+                noun = "package" if len(missing) == 1 else "packages"
+                self.plan_line(
+                    "!",
+                    f"nacre switch stops until nacre upgrade system installs {len(missing)} missing {noun}",
                 )
             if (self.bin / "checkupdates").exists():
                 result = self.native("checkupdates", capture=True, check=False)

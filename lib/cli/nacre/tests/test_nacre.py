@@ -1041,6 +1041,46 @@ class NacreTests(unittest.TestCase):
         self.assertEqual(result.returncode, 3)
         self.assertIn("nacre upgrade system", result.stderr)
 
+    def test_upgrade_self_offers_upgrade_system_for_missing_packages(self):
+        env, _ = self.upgrade_machine("github:abnertu/nacre", "a" * 40)
+        status, output = self.run_nacre_answering(
+            ["upgrade", "self"], "y\ny\n", SWITCH_STATUS="3", **env
+        )
+        self.assertEqual(status, 0, output)
+        self.assertIn("Run nacre upgrade system now?", output)
+        self.assertEqual(self.deploys(), ["deploy --plan", "deploy", "deploy --update"])
+
+    def run_nacre_answering(self, args, answers, **env):
+        """Run nacre on a terminal that has `answers` typed ahead."""
+        master, slave = pty.openpty()
+        try:
+            os.write(master, answers.encode())
+            result = subprocess.run(
+                [NACRE, *args],
+                env=(self.env | env),
+                stdin=slave,
+                stdout=slave,
+                stderr=slave,
+                timeout=10,
+            )
+        finally:
+            os.close(slave)
+        output = bytearray()
+        try:
+            while True:
+                try:
+                    chunk = os.read(master, 65536)
+                except OSError as error:
+                    if error.errno != errno.EIO:
+                        raise
+                    break
+                if not chunk:
+                    break
+                output.extend(chunk)
+        finally:
+            os.close(master)
+        return result.returncode, output.decode().replace("\r\n", "\n")
+
     def runner_install(self):
         env = self.prepare_install()
         source = self.root / "public"

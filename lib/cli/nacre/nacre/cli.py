@@ -11,13 +11,13 @@ from pathlib import Path
 
 from .checkhealth import checkhealth
 from .common import Refusal, Usage, config_home, on_nixos, revision, styled
-from .deploy import advance_snapshot, deploy, forget
+from .deploy import deploy, forget
 from .generations import list_generations, rollback
 from .install import Installer
 from .machine import Machine, find_flake, record_switch
 from .packages import packages
 from .status import changes, status
-from .upgrade import upgrade_self
+from .upgrade import upgrade_self, upgrade_system
 
 # Packaging substitutes the VERSION file.
 VERSION = "@version@"
@@ -256,10 +256,7 @@ def forget_command(machine: Machine, args: list[str]) -> int:
 def upgrade_command(machine: Machine, args: list[str]) -> int:
     """upgrade system | upgrade self [--yes]."""
     if args == ["system"]:
-        # The ISO bootstrap keeps the date that the base system came from.
-        if not on_nixos() and not os.environ.get("NACRE_KEEP_SNAPSHOT"):
-            advance_snapshot(machine)
-        return deploy(machine, "update")
+        return upgrade_system(machine)
     if args[:1] == ["self"]:
         return upgrade_self(machine, args[1:])
     raise Usage
