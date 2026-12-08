@@ -23,6 +23,14 @@ if not NIX:
     raise RuntimeError("nix is required for installer fixtures")
 
 
+def table_cells(stdout: str) -> list[list[str]]:
+    """The cells of the first table: columns are two or more spaces apart."""
+    return [
+        re.split(r"\s{2,}", line.strip())
+        for line in stdout.split("\n\n")[0].splitlines()[1:]
+    ]
+
+
 class NacreTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
@@ -497,14 +505,14 @@ class NacreTests(unittest.TestCase):
             row("linux", "linux", "pacman", "machine", "hold-only"),
             row("onlyoffice", "onlyoffice-bin", "aur", "machine", "machine"),
             row("fixture-app", "fixture-app", "pacman", "machine", "machine"),
-            row("gh", "github-cli", "nix", "profile-dev", "default", [user]),
-            row("bat", "bat", "nix", "profile-base", "default", [user]),
-            row("jq", "jq", "nix", "profile-base", "default", [user]),
-            row("yq", "yq", "nix", "machine", "machine", ["someone-else"]),
-            row("nacre", None, "nix", "nacre", "required", [user]),
+            row("gh", "github-cli", "home-manager", "profile-dev", "default", [user]),
+            row("bat", "bat", "home-manager", "profile-base", "default", [user]),
+            row("jq", "jq", "home-manager", "profile-base", "default", [user]),
+            row("yq", "yq", "home-manager", "machine", "machine", ["someone-else"]),
+            row("nacre", None, "home-manager", "nacre", "required", [user]),
             # A home's own gh and jq: a name with two rows.
-            row("gh", None, "nix", "home-manager", "home", [user]),
-            row("jq", None, "nix", "home-manager", "home", [user]),
+            row("gh", None, "home-manager", "home-manager", "home", [user]),
+            row("jq", None, "home-manager", "home-manager", "home", [user]),
         ]
         (self.root / "manifest.json").write_text(json.dumps(manifest))
         pacman = self.root / "pacman"
@@ -552,12 +560,10 @@ class NacreTests(unittest.TestCase):
     def test_packages_lists_each_package_with_its_manager_and_state(self):
         result = self.run_nacre("packages", **self.packages_fixture())
         self.assertEqual(result.returncode, 0, result.stderr)
-        cells = [
-            line.split() for line in result.stdout.split("\n\n")[0].splitlines()[1:]
-        ]
+        cells = table_cells(result.stdout)
         rows = {cell[0]: cell for cell in cells if cell[4] != "home"}
         home = {cell[0]: cell for cell in cells if cell[4] == "home"}
-        self.assertEqual(home["jq"][-3:], ["in", "this", "home"])
+        self.assertEqual(home["jq"][-1], "in this home")
         self.assertEqual(
             rows["ripgrep"],
             ["ripgrep", "ripgrep", "pacman", "machine", "machine", "missing"],
@@ -571,17 +577,15 @@ class NacreTests(unittest.TestCase):
             [
                 "gh",
                 "github-cli",
-                "Nix",
+                "Home Manager",
                 "profile-dev",
                 "default",
-                "in",
-                "this",
-                "home",
+                "in this home",
             ],
         )
         self.assertEqual(rows["jq"][-1], "pending")
-        self.assertEqual(rows["yq"][-4:], ["not", "in", "this", "home"])
-        self.assertEqual(rows["nacre"][1:5], ["-", "Nix", "nacre", "required"])
+        self.assertEqual(rows["yq"][-1], "not in this home")
+        self.assertEqual(rows["nacre"][1:5], ["-", "Home Manager", "nacre", "required"])
         self.assertEqual(len(rows), 12)
 
     def test_packages_reports_unmanaged_and_duplicate_packages(self):
@@ -642,22 +646,20 @@ class NacreTests(unittest.TestCase):
         result = self.run_nacre("packages", FAKE_EVAL=manifest)
         self.assertEqual(result.returncode, 0, result.stderr)
         # A name can have two rows, one of kind home.
-        cells = [
-            line.split() for line in result.stdout.split("\n\n")[0].splitlines()[1:]
-        ]
+        cells = table_cells(result.stdout)
         rows = {cell[0]: cell for cell in cells if cell[4] != "home"}
         home = {cell[0]: cell for cell in cells if cell[4] == "home"}
         for name in ("nacre", "noctalia-config", "nix-output-monitor"):
             with self.subTest(name):
-                self.assertEqual(rows[name][2], "Nix")
-                self.assertEqual(rows[name][5:], ["in", "this", "home"])
+                self.assertEqual(rows[name][2], "Home Manager")
+                self.assertEqual(rows[name][5], "in this home")
         # The platform installs the packages of a profile, not the home.
         self.assertEqual(rows["neovim"][1:3], ["neovim", "pacman"])
         self.assertEqual(rows["gh"][1:3], ["github-cli", "pacman"])
         for name in ("fzf", "git", "password-store", "zsh"):
             with self.subTest(name):
-                self.assertEqual(home[name][1:4], ["-", "Nix", "home-manager"])
-                self.assertEqual(home[name][5:], ["in", "this", "home"])
+                self.assertEqual(home[name][1:4], ["-", "Home Manager", "home-manager"])
+                self.assertEqual(home[name][5], "in this home")
         self.assertNotIn("noctalia-config", home)
         self.assertEqual(rows["nacre"][1], "-")
         # A Home Manager package keeps its Arch name for duplicate detection.
@@ -1498,7 +1500,7 @@ class NacreTests(unittest.TestCase):
             {
                 "name": "nix-output-monitor",
                 "native": None,
-                "manager": "nix",
+                "manager": "home-manager",
                 "owner": "profile-dev",
                 "kind": "default",
                 "hold": False,

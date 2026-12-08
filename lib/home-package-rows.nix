@@ -21,7 +21,7 @@ let
       homes
       ;
     native = null;
-    manager = "nix";
+    manager = "home-manager";
     hold = false;
   };
 in

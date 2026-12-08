@@ -18,7 +18,7 @@ MANAGERS = {
     "pacman": "pacman",
     "aur": "AUR",
     "lizardbyte": "LizardByte",
-    "nix": "Nix",
+    "home-manager": "Home Manager",
     "nixos": "NixOS",
 }
 COLUMNS = ("NAME", "NATIVE", "MANAGER", "OWNER", "KIND", "STATE")
@@ -142,10 +142,10 @@ class State:
         return names is not None and row["name"] in names
 
     def describe(self, row: Row) -> str:
-        """installed or missing; for Nix, in this home, pending or not in this home."""
+        """installed or missing; for Home Manager, in this home, pending or not in this home."""
         if row["manager"] == "nixos":
             return "installed" if row["name"] in self.system else "pending"
-        if row["manager"] != "nix":
+        if row["manager"] != "home-manager":
             return "installed" if row["native"] in self.installed else "missing"
         if self.in_home(row):
             return "in this home"
@@ -159,8 +159,10 @@ def duplicates(rows: list[Row], state: State) -> list[tuple[str, str]]:
         native = row["native"]
         if native is None or native not in state.explicit:
             continue
-        if row["manager"] == "nix" and state.in_home(row):
-            found.append((row["name"], f"Nix in this home and pacman {native}"))
+        if row["manager"] == "home-manager" and state.in_home(row):
+            found.append(
+                (row["name"], f"Home Manager in this home and pacman {native}")
+            )
         elif row["manager"] == "aur" and native not in state.foreign:
             found.append(
                 (row["name"], f"AUR entry {native} installed from a repository")

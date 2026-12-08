@@ -696,7 +696,7 @@ assert
     homeEntry = name: homes: {
       inherit name homes;
       native = null;
-      manager = "nix";
+      manager = "home-manager";
       owner = "home-manager";
       kind = "home";
       hold = false;
@@ -742,7 +742,7 @@ assert
     row "nix-output-monitor" == {
       name = "nix-output-monitor";
       native = "nix-output-monitor";
-      manager = "nix";
+      manager = "home-manager";
       owner = "profile-dev";
       kind = "default";
       hold = false;
@@ -755,7 +755,7 @@ assert
     row "nacre" == {
       name = "nacre";
       native = null;
-      manager = "nix";
+      manager = "home-manager";
       owner = "nacre";
       kind = "required";
       hold = false;

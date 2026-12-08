@@ -123,13 +123,13 @@ It also lists each package that a home installs outside `packages`, such as the 
 | --- | --- |
 | `NAME` | The logical name |
 | `NATIVE` | The Arch package name on Arch, or the nixpkgs path on NixOS. `-` for Nacre's own home packages, a `home` row, or a Home Manager package on NixOS |
-| `MANAGER` | pacman, AUR, LizardByte or NixOS. Nix for a package that Home Manager installs |
+| `MANAGER` | pacman, AUR, LizardByte, NixOS or Home Manager |
 | `OWNER` | The inventories that list it, such as `desktop` or `profile-base`, `machine`, or `home-manager` for a `home` row |
 | `KIND` | `required`, `default`, `machine`, `hold-only` or `home`. A held package that Nacre does not install is `hold-only`. |
 | `STATE` | For a package on Arch: `installed` or `missing`. On NixOS: `installed` or `pending`. For a Home Manager package: `in this home`, `pending` or `not in this home`. |
 
 A `home` row comes from the home configuration: a Home Manager `programs` or `services` module, the account's `homeConfig` or `homeModules`.
-One name can have a declared row and a `home` row, such as the pacman `zsh` and the Nix `zsh` of `programs.zsh`.
+One name can have a declared row and a `home` row, such as the pacman `zsh` and the Home Manager `zsh` of `programs.zsh`.
 A Home Manager package is `pending` when this account will receive it with the next home activation.
 The state compares logical names with the active home generation, so a lock update does not change it.
 A `home` row compares the Nix package name instead, so a rename in nixpkgs shows the new name as `pending` until the next home activation.
@@ -150,7 +150,7 @@ Otherwise it names the packages that require the native copy.
 
 `nacre packages --json` prints the same report as one JSON object:
 
-- `packages`: one object for each row, with `name`, `native`, `manager`, `owner`, `kind`, `hold` and `state`. `manager` is `pacman`, `aur`, `lizardbyte`, `nix` or `nixos`. One name can have two objects; `kind` tells them apart.
+- `packages`: one object for each row, with `name`, `native`, `manager`, `owner`, `kind`, `hold` and `state`. `manager` is `pacman`, `aur`, `lizardbyte`, `nixos` or `home-manager`. One name can have two objects; `kind` tells them apart.
 - `unmanaged`: the names of the unmanaged packages.
 - `duplicates`: one object with `name` and `reason` for each duplicate.
 

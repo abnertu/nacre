@@ -45,7 +45,7 @@ let
           ;
         # A NixOS module installs an owned package, not its nixpkgs path.
         native = if !entry.home && !entry.archOnly && !(owned ? ${entry.name}) then entry.nix else null;
-        manager = if entry.home then "nix" else "nixos";
+        manager = if entry.home then "home-manager" else "nixos";
         owner = if entry.owners == [ ] then "machine" else lib.concatStringsSep ", " entry.owners;
         homes = if entry.home then homesOf entry.name else [ ];
       })
