@@ -2472,6 +2472,13 @@ Absolute path to a local Neovim configuration worktree, linked instead of a sour
 - Type: `null or string matching the pattern /.*`
 - Default: `null`
 
+### `users.users.<name>.development.skillsPath`
+
+Absolute path to a local checkout of the abnertu skills repository. Each selected skill of the `abnertu` bundle links into it instead of the locked source.
+
+- Type: `null or string matching the pattern /.*`
+- Default: `null`
+
 ### `users.users.<name>.groups`
 
 Additional native groups of the login account.

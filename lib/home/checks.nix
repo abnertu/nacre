@@ -118,6 +118,7 @@ in
             development = {
               neovimPath = "/home/tester/src/neovim";
               hyprlandPath = "/home/tester/src/hyprland";
+              skillsPath = "/home/tester/src/skills";
             };
           };
         }
@@ -129,6 +130,11 @@ in
         test -d "$config"
         test ! -L "$config"
         test "$(readlink "$config/hyprland-source.lua")" = /home/tester/src/hyprland/hyprland.lua
+      skills="$generation/home-files"
+      for directory in .claude/skills .agents/skills; do
+        test "$(readlink -m "$skills/$directory/blueprint")" = /home/tester/src/skills/skills/blueprint
+        [[ $(readlink -m "$skills/$directory/ask-matt") == /nix/store/* ]]
+      done
       touch "$out"
     '';
   home-config-sources =

@@ -209,6 +209,8 @@ Home Manager links the Neovim worktree directly. For Hyprland, it links top-leve
 
 Keep `noctalia.lua` and `noctalia.conf` in the runtime directory. Home Manager excludes these two names from published sources.
 
+`skillsPath` links the `abnertu` agent skills to a local checkout. The [AI guide](ai.md#develop-the-abnertu-skills-in-place) describes it.
+
 Hyprland watches Lua modules loaded by its configuration. Use `hyprctl reload` if your editor replaces a file without triggering a reload. Set the development path to `null` to restore the published or bundled source.
 
 ## Hyprland configuration

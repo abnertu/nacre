@@ -61,6 +61,23 @@ let
       requires_openai_auth = false
       supports_websockets = false
     '';
+  agentSkillsEnabled = config.skills.enable && config.skills.agents.enable;
+  claudeSkillsEnabled = config.skills.enable && config.claude.enable && config.skills.claude.enable;
+  skills =
+    if config.enable && (agentSkillsEnabled || claudeSkillsEnabled) then
+      import ./skills.nix {
+        inherit lib;
+        inherit (config.skills) exclude;
+        sets = config.skills.sets;
+        builtinSets = lib.filterAttrs (name: _: config.skills.builtins.${name}.enable) (
+          import ./skill-inventory.nix {
+            inherit lib;
+            sources = skillSources;
+          }
+        );
+      }
+    else
+      null;
 in
 {
   inherit llama;
@@ -70,26 +87,24 @@ in
     inherit profiles;
     concurrentModels = config.llama.concurrentModels;
   };
+  # The selected skills of the built-in abnertu bundle (name -> path inside
+  # the source) and the home directories that link skills. A machine can
+  # link these into a local checkout with development.skillsPath.
+  localSkillBundle = {
+    skills =
+      if skills != null && config.skills.builtins.abnertu.enable then
+        lib.mapAttrs (name: _: skills.registry.${name}.path) (
+          lib.filterAttrs (name: _: skills.registry.${name}.set == "abnertu") skills.selected
+        )
+      else
+        { };
+    directories =
+      lib.optional agentSkillsEnabled ".agents/skills"
+      ++ lib.optional claudeSkillsEnabled ".claude/skills";
+  };
   homeModule = {
     home.file = lib.optionalAttrs config.enable (
       let
-        agentSkillsEnabled = config.skills.enable && config.skills.agents.enable;
-        claudeSkillsEnabled = config.skills.enable && config.claude.enable && config.skills.claude.enable;
-        skills =
-          if agentSkillsEnabled || claudeSkillsEnabled then
-            import ./skills.nix {
-              inherit lib;
-              inherit (config.skills) exclude;
-              sets = config.skills.sets;
-              builtinSets = lib.filterAttrs (name: _: config.skills.builtins.${name}.enable) (
-                import ./skill-inventory.nix {
-                  inherit lib;
-                  sources = skillSources;
-                }
-              );
-            }
-          else
-            null;
         agentSkills =
           if agentSkillsEnabled then
             lib.mapAttrs' (

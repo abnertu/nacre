@@ -99,6 +99,11 @@ let
               default = null;
               description = "Absolute path to a writable Hyprland checkout with Nacre's bundled configuration layout.";
             };
+            skillsPath = mkOption {
+              type = types.nullOr absolute;
+              default = null;
+              description = "Absolute path to a local checkout of the abnertu skills repository. Each selected skill of the `abnertu` bundle links into it instead of the locked source.";
+            };
           };
         };
         default = { };
