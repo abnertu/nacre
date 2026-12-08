@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from nix_adapter import Change
+from nix_adapter import Change, Conflict
+from receipts import STATE
 from store import NOLOGIN, Store, upgrade_action
 
 
@@ -136,6 +137,81 @@ class Packages(Store):
             self.actions += 1
         for key in dependencies:
             self.drop_state(key)
+        self.withdraw_aur(purge)
+
+    # AUR builds: arch-switch builds each queued package from its locked
+    # commit, then the record phase notes the commit and version it installed.
+    def aur_queue(self) -> list[str]:
+        """The declared AUR packages whose locked build is not installed."""
+        queue: list[str] = []
+        for name, entry in sorted(self.desired["aurLock"].items()):
+            query = self.run("pacman", "-Q", name, check=False)
+            installed = query.stdout.split()[1] if query.returncode == 0 else None
+            # A held package keeps its installed build.
+            if entry["hold"] and installed is not None:
+                continue
+            record = self.state_records.get(f"aurbuild:{name}")
+            if (
+                record is None
+                or record["commit"] != entry["commit"]
+                or installed != entry["version"]
+            ):
+                queue.append(name)
+        return queue
+
+    def queue_aur(self) -> None:
+        """Mark each AUR package that needs a build, before any native change."""
+        queue = set(self.aur_queue())
+        for name in self.desired["aurLock"]:
+            if name in queue:
+                self.mark(f"aurbuild-{name}")
+            elif self.pending(f"aurbuild-{name}"):
+                self.clear(f"aurbuild-{name}")
+
+    def record_aur(self) -> None:
+        """Record the build of each queued package after its installation."""
+        for name, entry in sorted(self.desired["aurLock"].items()):
+            if not self.pending(f"aurbuild-{name}"):
+                continue
+            installed = self.run("pacman", "-Q", name).stdout.split()[1]
+            if installed != entry["version"]:
+                raise Conflict(
+                    f"AUR package {name} is {installed}, not the locked {entry['version']}"
+                )
+            self.record_state(
+                f"aurbuild:{name}",
+                {
+                    "kind": "aurbuild",
+                    "name": name,
+                    "commit": entry["commit"],
+                    "version": entry["version"],
+                },
+            )
+            self.clear(f"aurbuild-{name}")
+
+    def withdraw_aur(self, purge: bool) -> None:
+        """Drop the build record and marker of each withdrawn AUR package."""
+        for key in self.state_withdrawn(
+            "aurbuild", set(self.desired["aurLock"]), purge
+        ):
+            self.clear(f"aurbuild-{self.state_records[key]['name']}")
+            self.drop_state(key)
+        # A first build that failed left a marker and no record.
+        for marker in self.files.path(STATE).glob("aurbuild-*.pending"):
+            name = marker.name.removeprefix("aurbuild-").removesuffix(".pending")
+            if purge or name not in self.desired["aurLock"]:
+                self.clear(f"aurbuild-{name}")
+
+    def plan_aur(self) -> list[Change]:
+        lock = self.desired["aurLock"]
+        return [
+            Change(
+                "~",
+                f"build AUR package {name} {lock[name]['version']} "
+                f"({lock[name]['commit'][:12]}) (by nacre upgrade system)",
+            )
+            for name in self.aur_queue()
+        ]
 
     # Patched packages: arch-switch builds them from a rendered PKGBUILD and
     # installs them over the repository package, which withdrawal restores.
@@ -197,7 +273,8 @@ class Packages(Store):
         _, created = self.withdrawn_packages(purge=False)
         remove, keep = self.removal(created)
         return (
-            [
+            self.plan_aur()
+            + [
                 Change(
                     "~", f"restore repository package {name} (by nacre upgrade system)"
                 )

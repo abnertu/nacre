@@ -42,6 +42,8 @@ class Core(Boot, Repositories, Units, Accounts, Packages, HostState, Extensions)
             "patchedrecord": self.record_patched,
             "patchedwithdraw": self.withdraw_patched,
             "patcheddrop": self.drop_unpatched,
+            "aurqueue": self.queue_aur,
+            "aurrecord": self.record_aur,
         }
 
     def purge_check(self) -> None:

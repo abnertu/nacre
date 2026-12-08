@@ -35,6 +35,7 @@ KINDS = (
     "package",
     "dependency",
     "patchedpackage",
+    "aurbuild",
     "unit",
 )
 GCROOTS = "/nix/var/nix/gcroots/nacre"

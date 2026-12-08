@@ -112,6 +112,7 @@ MANIFEST = {
     "units": [unit("NetworkManager.service", triggers="nm-1"), unit("libvirtd.socket")],
     "packages": [],
     "patched": [],
+    "aurLock": {},
     "restarts": [
         {"action": "nix-daemon", "unit": "nix-daemon.service"},
     ],
@@ -2306,6 +2307,91 @@ class PackageTests(EtcHarness):
         self.deploy()
         self.core().purge()
         self.assertEqual(self.native.packages, {"zsh", "existing"})
+
+    def lock_aur(self, commit="a" * 40, version="1.0-1", hold=False):
+        """Declare the AUR package foo at `commit` and `version`."""
+        self.manifest["packages"] = ["foo"]
+        self.manifest["aurLock"] = {
+            "foo": {
+                "base": "foo",
+                "commit": commit,
+                "version": version,
+                "maintainer": None,
+                "hold": hold,
+            }
+        }
+
+    def build_aur(self):
+        """Queue, install the locked version as arch-switch does, and record."""
+        self.core().queue_aur()
+        self.native.packages.add("foo")
+        self.native.versions["foo"] = self.manifest["aurLock"]["foo"]["version"]
+        self.core().record_aur()
+
+    def aur_plan(self):
+        return [line for line in self.plan() if "build AUR package" in line]
+
+    def test_aur_build_that_matches_the_lock_queues_nothing(self):
+        self.lock_aur()
+        self.build_aur()
+        self.assertEqual(self.receipt()["state"]["aurbuild:foo"]["commit"], "a" * 40)
+        self.core().queue_aur()
+        self.assertFalse(self.marker("aurbuild-foo").exists())
+        self.assertEqual(self.aur_plan(), [])
+
+    def test_moved_commit_at_the_same_version_queues_a_build(self):
+        self.lock_aur()
+        self.build_aur()
+        self.lock_aur(commit="b" * 40)
+        self.core().queue_aur()
+        self.assertTrue(self.marker("aurbuild-foo").exists())
+        self.assertEqual(
+            self.aur_plan(),
+            [f"~ build AUR package foo 1.0-1 ({'b' * 12}) (by nacre upgrade system)"],
+        )
+
+    def test_installed_version_that_differs_from_the_lock_queues_a_build(self):
+        self.lock_aur()
+        self.build_aur()
+        self.native.versions["foo"] = "0.9-1"
+        self.core().queue_aur()
+        self.assertTrue(self.marker("aurbuild-foo").exists())
+
+    def test_forgotten_aur_build_queues_a_build(self):
+        self.lock_aur()
+        self.build_aur()
+        self.manifest["forget"] = "aurbuild:foo"
+        self.core().forget()
+        del self.manifest["forget"]
+        self.core().queue_aur()
+        self.assertTrue(self.marker("aurbuild-foo").exists())
+
+    def test_held_installed_aur_package_queues_no_build(self):
+        self.native.packages.add("foo")
+        self.native.versions["foo"] = "0.9-1"
+        self.lock_aur(hold=True)
+        self.core().queue_aur()
+        self.assertFalse(self.marker("aurbuild-foo").exists())
+        self.assertEqual(self.aur_plan(), [])
+
+    def test_withdrawn_aur_package_drops_its_build_record_and_marker(self):
+        self.lock_aur()
+        self.build_aur()
+        self.lock_aur(commit="b" * 40)
+        self.core().queue_aur()
+        self.manifest["packages"] = []
+        self.manifest["aurLock"] = {}
+        self.core().withdraw_packages()
+        self.assertNotIn("aurbuild:foo", self.receipt()["state"])
+        self.assertFalse(self.marker("aurbuild-foo").exists())
+
+    def test_withdrawn_aur_package_drops_the_marker_of_a_failed_first_build(self):
+        self.lock_aur()
+        self.core().queue_aur()
+        self.manifest["packages"] = []
+        self.manifest["aurLock"] = {}
+        self.core().withdraw_packages()
+        self.assertFalse(self.marker("aurbuild-foo").exists())
 
     def patch(self, *declared, patched=()):
         """One upgrade with patched packages: record, build over them, restore, withdraw."""

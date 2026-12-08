@@ -41,6 +41,7 @@ CORE_KINDS = (
     "package",
     "dependency",
     "patchedpackage",
+    "aurbuild",
     "unit",
 )
 # An optional adapter exits 20 only while its preparation has never completed.
