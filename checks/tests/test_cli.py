@@ -1,5 +1,6 @@
 # pyright: standard
-"""Run the development recipes with fake Nix: the log format follows the terminal."""
+"""Run the development recipes with fake Nix: the log format follows the terminal,
+and `check` builds every check group even after one fails."""
 
 import errno
 import json
@@ -23,8 +24,14 @@ name = Path(sys.argv[0]).name
 args = sys.argv[1:]
 with open(os.environ["CLI_TEST_LOG"], "a") as log:
     log.write(json.dumps({"command": name, "args": args}) + "\n")
+if args[:1] == ["eval"]:
+    print(os.environ.get("CLI_TEST_GROUPS", "{}"))
+    raise SystemExit(0)
 print("fixture stdout")
 print("fixture stderr", file=sys.stderr)
+failing = os.environ.get("CLI_TEST_FAIL")
+if failing and any(arg.endswith("." + failing) for arg in args):
+    raise SystemExit(1)
 raise SystemExit(int(os.environ.get("CLI_TEST_EXIT", "0")))
 """
 
@@ -107,6 +114,22 @@ class RecipeTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 argv = self.calls()[0]["args"]
                 self.assertEqual(argv[argv.index("--log-format") + 1], expected)
+
+    def test_check_builds_each_group_and_fails_after_a_failed_group(self):
+        groups = {"vm": ["vm-a", "vm-b"], "package": ["pkg"], "other": ["o-1", "o-2"]}
+        result = self.invoke(
+            "check",
+            environment={"CLI_TEST_GROUPS": json.dumps(groups), "CLI_TEST_FAIL": "pkg"},
+        )
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        built = [
+            sorted(arg.rsplit(".", 1)[1] for arg in call["args"] if "#checks." in arg)
+            for call in self.calls()
+            if call["args"][:1] != ["eval"]
+        ]
+        self.assertEqual(
+            sorted(built), [["o-1", "o-2"], ["pkg"], ["vm-a"], ["vm-b"]], result.stderr
+        )
 
 
 if __name__ == "__main__":

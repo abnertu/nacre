@@ -4,12 +4,30 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# Evaluate and build every flake check with complete build logs.
+# Build every flake check, one Nix process for each check group and VM check.
+# Validate also evaluates every flake output; locally run `nix flake check --no-build`.
 check:
     #!/usr/bin/env bash
     set -euo pipefail
     source {{ quote(justfile_directory() + "/lib/cli/nix.sh") }}
-    nix_exec flake check
+    flake={{ quote(justfile_directory()) }}
+    # Each line is one batch: the other checks, the package checks, then each VM check.
+    groups=$(nix eval --no-update-lock-file --json "$flake#lib.checkGroups")
+    mapfile -t batches < <(python3 -c 'import json, sys
+    groups = json.load(sys.stdin)
+    for batch in [groups["other"], groups["package"], *([name] for name in groups["vm"])]:
+        print(" ".join(batch))' <<<"$groups")
+    failed=()
+    for batch in "${batches[@]}"; do
+      read -ra names <<<"$batch"
+      printf '==> %s\n' "$batch" >&2
+      nix_run build --no-update-lock-file --no-link --keep-going \
+        "${names[@]/#/$flake#checks.x86_64-linux.}" || failed+=("$batch")
+    done
+    if ((${#failed[@]})); then
+      printf 'failed: %s\n' "${failed[@]}" >&2
+      exit 1
+    fi
 
 # Check formatting and stable interfaces without building the full home.
 check-fast:

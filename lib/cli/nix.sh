@@ -14,3 +14,9 @@ nix_exec() {
   [[ -v nix_progress_args ]] || nix_progress_init
   exec nix "${nix_progress_args[@]}" "$1" --show-trace --print-build-logs "${@:2}"
 }
+
+# Run a Nix subcommand as nix_exec does, and return its status to the recipe.
+nix_run() {
+  [[ -v nix_progress_args ]] || nix_progress_init
+  nix "${nix_progress_args[@]}" "$1" --show-trace --print-build-logs "${@:2}"
+}
