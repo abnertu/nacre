@@ -13,6 +13,8 @@
     address = "192.0.2.1/24";
   };
   deployment.username = "fixture";
+  # `just aur-lock` moves it to the AUR head.
+  arch.aurLock = ./aur.lock;
   hardware.initramfs.images = [ "/boot/initramfs-linux.img" ];
   services.powerpanel.enable = lib.mkDefault true;
   hardware.openrazer.enable = lib.mkDefault true;

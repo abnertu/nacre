@@ -85,6 +85,16 @@ class SystemUser(TypedDict):
     home: str
 
 
+class AurEntry(TypedDict):
+    """The aur.lock entry of a declared AUR package, with its hold state."""
+
+    base: str
+    commit: str
+    version: str
+    maintainer: str | None
+    hold: bool
+
+
 class CoreManifest(TypedDict):
     user: str
     etc: list[EtcEntry]
@@ -93,6 +103,7 @@ class CoreManifest(TypedDict):
     packages: list[str]
     # Packages that arch-switch builds from a rendered PKGBUILD.
     patched: list[str]
+    aurLock: dict[str, AurEntry]
     blocks: list[Block]
     initramfsImages: list[str]
     groups: list[str]

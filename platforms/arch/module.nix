@@ -113,7 +113,18 @@ in
       description = ''
         Arch Linux Archive date whose repository packages `nacre upgrade system` installs,
         downgrades included. `nacre upgrade system` moves it to yesterday first.
-        Null follows the configured mirrors. AUR and LizardByte packages are never locked.
+        Null follows the configured mirrors. `arch.aurLock` locks AUR packages; LizardByte
+        packages are never locked.
+      '';
+    };
+    aurLock = mkOption {
+      type = types.nullOr types.path;
+      default = null;
+      example = lib.literalExpression "./aur.lock";
+      description = ''
+        The lock file of the AUR packages, which `nacre upgrade aur` writes: the AUR commit
+        that `nacre upgrade system` builds for each package. A path that does not exist reads
+        as an empty lock. An AUR package without an entry is not installed or upgraded.
       '';
     };
     mirrors = mkOption {
@@ -138,6 +149,12 @@ in
       internal = true;
       readOnly = true;
       description = "AUR packages, installed through yay as the login user. Derived from the package resolution.";
+    };
+    aurLocked = mkOption {
+      type = types.attrsOf (types.attrsOf types.anything);
+      internal = true;
+      readOnly = true;
+      description = "The `arch.aurLock` entry of each declared AUR package, with its hold state.";
     };
     lizardbyte = mkOption {
       type = types.listOf types.str;
@@ -322,6 +339,18 @@ in
       hold = lib.sort lib.lessThan (
         map (entry: entry.arch.name) (lib.filter (entry: entry.hold) resolved)
       );
+      aurLocked =
+        let
+          path = config.arch.aurLock;
+          lock =
+            if path != null && builtins.pathExists path then
+              (builtins.fromJSON (builtins.readFile path)).packages
+            else
+              { };
+        in
+        lib.genAttrs (lib.filter (name: lock ? ${name}) config.arch.aur) (
+          name: lock.${name} // { hold = builtins.elem name config.arch.hold; }
+        );
     };
   };
 }

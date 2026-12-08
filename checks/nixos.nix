@@ -84,6 +84,7 @@ let
     "systemd.user.enabledUnits".systemd.user.enabledUnits = [ "example.service" ];
     "arch.snapshot".arch.snapshot = "2026-12-01";
     "arch.mirrors".arch.mirrors = [ "https://mirror.example.org/archlinux/$repo/os/$arch" ];
+    "arch.aurLock".arch.aurLock = ./fixtures/aur.lock;
   };
   allCases =
     cases

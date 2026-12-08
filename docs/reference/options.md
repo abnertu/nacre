@@ -5,6 +5,16 @@ Set these options in the machine's `configuration.nix`.
 
 ## `arch`
 
+### `arch.aurLock`
+
+The lock file of the AUR packages, which `nacre upgrade aur` writes: the AUR commit
+that `nacre upgrade system` builds for each package. A path that does not exist reads
+as an empty lock. An AUR package without an entry is not installed or upgraded.
+
+- Type: `null or absolute path`
+- Default: `null`
+- Example: `./aur.lock`
+
 ### `arch.extensions`
 
 Optional privileged adapters from features or machine flakes.
@@ -86,7 +96,8 @@ unless `arch.snapshot` is set.
 
 Arch Linux Archive date whose repository packages `nacre upgrade system` installs,
 downgrades included. `nacre upgrade system` moves it to yesterday first.
-Null follows the configured mirrors. AUR and LizardByte packages are never locked.
+Null follows the configured mirrors. `arch.aurLock` locks AUR packages; LizardByte
+packages are never locked.
 
 - Type: `null or string matching the pattern [0-9]{4}-[0-9]{2}-[0-9]{2}`
 - Default: `null`

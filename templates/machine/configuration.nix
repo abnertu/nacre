@@ -8,6 +8,8 @@
   arch.snapshot = "@snapshot@";
   # Mirrors that serve package files first; the archive of that date serves the databases.
   arch.mirrors = [ "@mirrors@" ];
+  # The AUR commit of each AUR package; `nacre upgrade aur` and `nacre upgrade system` move it.
+  arch.aurLock = ./aur.lock;
   # @runner@
   networking.hostname.name = "@hostname@";
   time.timeZone = "@timezone@";

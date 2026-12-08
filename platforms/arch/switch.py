@@ -72,6 +72,16 @@ class Patched(TypedDict):
     pkgbuild: str
 
 
+class AurEntry(TypedDict):
+    """The aur.lock entry of a declared AUR package, with its hold state."""
+
+    base: str
+    commit: str
+    version: str
+    maintainer: str | None
+    hold: bool
+
+
 class Config(TypedDict):
     fsRoot: str
     nativeBin: str
@@ -90,6 +100,8 @@ class Config(TypedDict):
     userServices: list[str]
     # The locked Arch Linux Archive date, or None to follow the mirrors.
     snapshot: str | None
+    # The aur.lock entry of each declared AUR package that has one.
+    aurLock: dict[str, AurEntry]
 
 
 class Failure(Exception):

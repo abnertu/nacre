@@ -1,0 +1,83 @@
+{
+  "packages": {
+    "bibata-cursor-theme-bin": {
+      "base": "bibata-cursor-theme-bin",
+      "commit": "5d418e2c328f988b0b5c4fc51e6ca9619bfda293",
+      "maintainer": "yochananmarqos",
+      "version": "2.0.7-1"
+    },
+    "claude-code": {
+      "base": "claude-code",
+      "commit": "db26bebed45102bf79064f3f23a7bfd05a7c7299",
+      "maintainer": "cg505",
+      "version": "2.1.339-1"
+    },
+    "claude-desktop": {
+      "base": "claude-desktop",
+      "commit": "9e1b808c0150c19f12d274ba1112ef56dbfedcc4",
+      "maintainer": "diazkev314",
+      "version": "18.35363.2-1"
+    },
+    "git-credential-manager-bin": {
+      "base": "git-credential-manager-bin",
+      "commit": "4fe47355ff318b6715dbe1306225ac8c44e6ea09",
+      "maintainer": "hzmi",
+      "version": "3.1.0-1"
+    },
+    "mpvpaper": {
+      "base": "mpvpaper",
+      "commit": "722e4f19d16466d5e96650bc14294bbebe00c822",
+      "maintainer": "TrialnError",
+      "version": "1.9-1"
+    },
+    "noto-fonts-tc-vf": {
+      "base": "noto-fonts-cjk-vf",
+      "commit": "10074b8f223bc7c0a854e3e0c879d5b00b07982e",
+      "maintainer": null,
+      "version": "20220126-5"
+    },
+    "openai-codex-bin": {
+      "base": "openai-codex-bin",
+      "commit": "3e76f3264259d6f83308121439c4565e768f723e",
+      "maintainer": "chmouel",
+      "version": "0.174.0-1"
+    },
+    "polychromatic": {
+      "base": "polychromatic",
+      "commit": "74b0990de5bdc7fecb2bcfbc710a54eb1de517a9",
+      "maintainer": "z3ntu",
+      "version": "0.9.8-1"
+    },
+    "powerpanel": {
+      "base": "powerpanel",
+      "commit": "a189050e314043982969f46f8ef84c70317cd6d3",
+      "maintainer": "0x2501",
+      "version": "1.4.2-3"
+    },
+    "ttf-victor-mono": {
+      "base": "ttf-victor-mono",
+      "commit": "633e9521fe99b748ebfc2d914f8351d3316c6faf",
+      "maintainer": "interfiber",
+      "version": "1.5.6-1"
+    },
+    "vesktop-bin": {
+      "base": "vesktop-bin",
+      "commit": "9737f163d6a7a5c255ed0d93f9fabce6fc88e658",
+      "maintainer": "Vendicated",
+      "version": "1.7.2-2"
+    },
+    "vicinae-bin": {
+      "base": "vicinae-bin",
+      "commit": "8cb81063596065d3c88cb06c4c9adda5f1e10604",
+      "maintainer": "cilgin",
+      "version": "0.31.0-1"
+    },
+    "zen-browser-bin": {
+      "base": "zen-browser-bin",
+      "commit": "b7697508f96d13d1f0c177d3704701b4fe271f2e",
+      "maintainer": "Larvey",
+      "version": "1.25.1b-1"
+    }
+  },
+  "version": 1
+}

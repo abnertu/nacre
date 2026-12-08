@@ -282,6 +282,9 @@ let
   relativeMessage =
     name: "environment.etc.\"${name}\" must be a relative path without empty, . or .. components";
 in
+# A lock path that does not exist reads as an empty lock.
+assert freshInstall.lib.configuration.arch.aurLock != null;
+assert freshInstall.lib.configuration.arch.aurLocked == { };
 assert
   builtins.length (
     lib.filter (package: lib.getName package == "winboat") winboatHome.config.home.packages

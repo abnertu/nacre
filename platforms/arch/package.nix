@@ -107,6 +107,7 @@ in
         ;
       userServices = config.systemd.user.enabledUnits;
       inherit (arch) snapshot;
+      aurLock = arch.aurLocked;
     };
     passAsFile = [ "config" ];
   }
