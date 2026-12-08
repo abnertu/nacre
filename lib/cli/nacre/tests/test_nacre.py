@@ -83,6 +83,9 @@ class NacreTests(unittest.TestCase):
             'if [[ " $* " == *" eval "* && " $* " == *"arch.patched"* ]]; then\n'
             '  [[ -n ${FAKE_PATCHED:-} ]] && cat "$FAKE_PATCHED" || echo "[]"; exit 0\n'
             "fi\n"
+            'if [[ " $* " == *" eval "* && " $* " == *"arch.mirrors"* ]]; then\n'
+            '  [[ -n ${FAKE_MIRRORS:-} ]] && cat "$FAKE_MIRRORS" || echo "[]"; exit 0\n'
+            "fi\n"
             'if [[ " $* " == *" eval "* && -n ${FAKE_EVAL:-} ]]; then\n'
             '  [[ -z ${FAKE_EVAL_ERROR:-} ]] || { echo "$FAKE_EVAL_ERROR" >&2; exit 1; }\n'
             '  cat "$FAKE_EVAL"; exit 0\n'
@@ -774,6 +777,49 @@ class NacreTests(unittest.TestCase):
                     if repository == "5.5.0-1":
                         self.assertNotIn("adopt a Nacre", found[0])
                     self.assertIn(problem, found[0])
+
+    def test_checkhealth_names_an_unreachable_or_stale_mirror(self):
+        now = int(time.time())
+        roots = {}
+        for name, lastsync in (
+            ("missing", None),
+            ("stale", str(now - 2 * 86400)),
+            ("garbled", "x"),
+            ("fresh", str(now)),
+        ):
+            root = self.root / "mirrors" / name
+            if lastsync is not None:
+                root.mkdir(parents=True)
+                (root / "lastsync").write_text(lastsync + "\n")
+            roots[name] = f"file://{root}"
+        declared = self.root / "mirrors.json"
+        env = {"NACRE_ROOT": str(self.root), "FAKE_MIRRORS": str(declared)}
+
+        def mirror_lines(names):
+            declared.write_text(
+                json.dumps([f"{roots[name]}/$repo/os/$arch" for name in names])
+            )
+            result = self.run_nacre("checkhealth", **env)
+            self.assertNotIn("Traceback", result.stderr)
+            return result, [
+                line
+                for line in result.stdout.splitlines()
+                if line.split()[1:2] == ["mirrors"]
+            ]
+
+        result, found = mirror_lines(["missing", "stale", "garbled", "fresh"])
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(len(found), 1, result.stdout)
+        self.assertTrue(found[0].startswith("warn  mirrors"), found[0])
+        for name in ("missing", "stale", "garbled"):
+            self.assertIn(roots[name], found[0])
+        self.assertIn("2 days", found[0])
+        self.assertNotIn(roots["fresh"], found[0])
+        self.assertTrue(found[0].endswith("in arch.mirrors"), found[0])
+
+        _, found = mirror_lines(["fresh"])
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0].startswith("ok    mirrors"), found[0])
 
     def test_packages_reports_a_manifest_that_does_not_evaluate(self):
         env = self.packages_fixture() | {

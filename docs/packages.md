@@ -212,6 +212,8 @@ arch.mirrors = [
 - Without `arch.snapshot`, the mirrors become the `Server` list.
 - With neither option, Nacre leaves `/etc/pacman.d/mirrorlist` alone.
 - When the options go away, Nacre restores the original mirrorlist.
+- `nacre checkhealth` reads `lastsync` from each declared mirror, with a timeout of 5 seconds.
+- It names each mirror that does not answer with its sync time, or that last synced more than one day ago. Replace that mirror in `arch.mirrors`.
 - `nacre install` declares the first five `https` mirrors of `/etc/pacman.d/mirrorlist` that contain `$repo` and `$arch`. It skips the Arch Linux Archive.
 - `arch.mirrors` is Arch-only.
 

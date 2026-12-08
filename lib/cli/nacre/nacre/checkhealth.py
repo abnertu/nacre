@@ -6,10 +6,14 @@ import json
 import os
 import shutil
 import subprocess
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
+from urllib.error import HTTPError, URLError
+from urllib.request import urlopen
 
 from .aur import lock_path, read_lock, vercmp
 from .common import ROOT, Refusal, config_home, on_nixos, pending_work, query, revision
@@ -23,6 +27,10 @@ BACKUP_SUFFIXES = (".bak", ".backup", ".orig", ".old")
 NOCTALIA_DISABLED = 4
 NOCTALIA_UNCAPTURED = 3
 """`noctalia-config capture --check` status for uncaptured GUI changes."""
+MIRROR_TIMEOUT = 5
+"""Seconds that a mirror has to connect and to answer each read."""
+MIRROR_MAX_AGE = 86400
+"""Seconds after its last sync that a mirror counts as stale."""
 
 
 @dataclass(frozen=True)
@@ -56,6 +64,7 @@ def checkhealth(machine: Machine) -> int:
             check_backups,
             check_packages,
             check_patched,
+            check_mirrors,
             check_aur,
         ]
     )
@@ -310,6 +319,73 @@ def check_patched(machine: Machine) -> Finding:
         "patched packages match the declaration"
         if patched
         else "no patched package is declared",
+    )
+
+
+def check_mirrors(machine: Machine) -> Finding:
+    """Whether each declared mirror answers and synced within a day."""
+    result = subprocess.run(
+        [
+            "nix",
+            "eval",
+            "--json",
+            *machine.nix_args,
+            machine.target("lib.configuration.arch.mirrors"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode != 0:
+        lines = result.stderr.strip().splitlines()
+        return Finding(
+            "mirrors",
+            f"cannot read the declared mirrors: {lines[-1] if lines else 'nix eval failed'}",
+            "",
+        )
+    mirrors: list[str] = json.loads(result.stdout)
+    if not mirrors:
+        return Finding("mirrors", None, "no mirror is declared")
+    roots = [mirror.split("$repo", 1)[0].rstrip("/") for mirror in mirrors]
+    with ThreadPoolExecutor(max_workers=len(roots)) as pool:
+        problems = [
+            f"{root} ({problem})"
+            for root, problem in zip(
+                roots, pool.map(mirror_problem, roots), strict=True
+            )
+            if problem is not None
+        ]
+    advice = "replace it" if len(problems) == 1 else "replace them"
+    return Finding(
+        "mirrors",
+        f"{'; '.join(problems)}; {advice} in arch.mirrors" if problems else None,
+        "each declared mirror answers and synced within a day",
+    )
+
+
+def mirror_problem(root: str) -> str | None:
+    """Why the mirror at ROOT fails or is stale, from its lastsync file."""
+    try:
+        with urlopen(f"{root}/lastsync", timeout=MIRROR_TIMEOUT) as response:
+            body = cast("bytes", response.read(64)).decode().strip()
+    except HTTPError as error:
+        return str(error)
+    except URLError as error:
+        return str(error.reason)
+    except (OSError, ValueError) as error:
+        return str(error) or type(error).__name__
+    try:
+        synced = int(body)
+    except ValueError:
+        return f"lastsync is not a Unix time: {body[:20]!r}"
+    age = int(time.time()) - synced
+    if age <= MIRROR_MAX_AGE:
+        return None
+    hours = age // 3600
+    return (
+        f"last synced {hours // 24} days ago"
+        if hours >= 48
+        else f"last synced {hours} hours ago"
     )
 
 
