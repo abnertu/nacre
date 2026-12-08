@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import select
 import signal
 import subprocess
 import sys
@@ -167,6 +168,7 @@ class Prepare:
             termios.tcsetattr(descriptor, termios.TCSADRAIN, quiet)
             terminal.write(prompt)
             terminal.flush()
+            Prepare.wait_for_line(descriptor)
             line = terminal.readline()
         finally:
             termios.tcsetattr(descriptor, termios.TCSADRAIN, saved)
@@ -174,6 +176,24 @@ class Prepare:
         if not line:
             raise Failure("no password entered; nothing was written")
         return line.removesuffix("\n")
+
+    @staticmethod
+    def wait_for_line(descriptor: int) -> None:
+        """Wait until the terminal has a line, or a signal handler raises.
+
+        A blocking read would miss a signal that arrives just before it
+        starts: Python runs the handler only after the read returns. The
+        wakeup pipe wakes select in that case.
+        """
+        wake_read, wake_write = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
+        previous = signal.set_wakeup_fd(wake_write, warn_on_full_buffer=False)
+        try:
+            while descriptor not in select.select([descriptor, wake_read], [], [])[0]:
+                os.read(wake_read, 512)
+        finally:
+            signal.set_wakeup_fd(previous)
+            os.close(wake_read)
+            os.close(wake_write)
 
     def write(self, text: str) -> None:
         """Link a complete 0600 file into place; fail if the path exists."""
