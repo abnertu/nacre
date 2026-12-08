@@ -17,8 +17,7 @@ CADDY_ADMIN = "unix//run/caddy/admin.socket"
 
 
 class AI(BaseAdapter[AIManifest | Unmanaged]):
-    # AI markers share the system adapter's namespace: system-ai-<action>.
-    pending_template = "/var/lib/nix-config/arch/system-{action}.pending"
+    pending_template = "/var/lib/nix-config/arch/ai-{action}.pending"
 
     def __init__(
         self,
@@ -307,14 +306,14 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         f = self.files
         f.read(self.path_str("switcherConfig", "/etc/llama-swap/config.yaml"))
         f.read(self.path_str("switcherUnit", "/etc/systemd/system/llama-swap.service"))
-        f.pending("ai-llama")
+        f.pending("llama")
         if d["proxy"]:
             self.caddy_main()
             f.read(
                 self.path_str("caddySite", "/etc/caddy/conf.d/nix-config-llama.caddy")
             )
-            f.pending("ai-caddy")
-            f.pending("ai-serve")
+            f.pending("caddy")
+            f.pending("serve")
 
     def check_native(self, d: AIManifest) -> None:
         """Raise `Conflict` if a command or unit that convergence uses is missing."""
@@ -397,7 +396,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
             generated["switcherUnit"],
         )
         changes = [config, unit, *self.plan_unit("llama-swap.service")]
-        pending = f.pending("ai-llama")
+        pending = f.pending("llama")
         if config.kind != "=" or pending:
             changes.append(Change("~", "restart llama-swap.service"))
         if d["proxy"]:
@@ -414,7 +413,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
                 ),
             ]
             changes += [*caddy, *self.plan_unit("caddy.service")]
-            if any(change.kind != "=" for change in caddy) or f.pending("ai-caddy"):
+            if any(change.kind != "=" for change in caddy) or f.pending("caddy"):
                 changes.append(Change("~", "reload caddy.service"))
             status = self.run("tailscale", "serve", "status", "--json").stdout
             target = f"http://127.0.0.1:{d['localPort']}"
@@ -458,19 +457,19 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         # Record first (without checksums), so a crash still leaves a record.
         self.record("router", {"config": switcher_config, "unit": switcher_unit})
         config_changed = self.write(
-            switcher_config, generated["switcherConfig"], "ai-llama"
+            switcher_config, generated["switcherConfig"], "llama"
         )
-        unit_changed = self.write(switcher_unit, generated["switcherUnit"], "ai-llama")
-        pending = f.pending("ai-llama")
+        unit_changed = self.write(switcher_unit, generated["switcherUnit"], "llama")
+        pending = f.pending("llama")
         if config_changed or unit_changed or pending:
             self.run("systemctl", "daemon-reload")
             self.actions += 1
         self.ensure_service(
-            "llama-swap.service", "ai-llama", restart=pending or config_changed
+            "llama-swap.service", "llama", restart=pending or config_changed
         )
         self.remember_written("router", [switcher_config, switcher_unit])
         self._curl_ready(d["server"]["port"])
-        f.clear("ai-llama")
+        f.clear("llama")
 
     def converge_caddy(self, d: AIManifest) -> None:
         """Install and validate the Caddy site, then reload Caddy when it changed.
@@ -498,17 +497,17 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         self.record(
             "caddy", {k: v for k, v in self.records["caddy"].items() if k != "sha256"}
         )
-        self.write(caddy_file, self.caddy_main(), "ai-caddy")
-        self.write(caddy_site, d["generated"]["caddySite"], "ai-caddy")
+        self.write(caddy_file, self.caddy_main(), "caddy")
+        self.write(caddy_site, d["generated"]["caddySite"], "caddy")
         self.remember_written("caddy", [caddy_file, caddy_site])
-        pending = f.pending("ai-caddy")
+        pending = f.pending("caddy")
         runtime_dir = self.run("stat", "--format=%a:%U:%G", "/run/caddy", check=False)
         if runtime_dir.returncode or runtime_dir.stdout.strip() != "750:caddy:caddy":
             self.run("systemd-tmpfiles", "--create", "/usr/lib/tmpfiles.d/caddy.conf")
         self.run("caddy", "validate", "--config", caddy_file, "--adapter", "caddyfile")
         state = self.ready_unit("caddy.service")
         self.ensure_service(
-            "caddy.service", "ai-caddy", restart=state.get("ActiveState") != "active"
+            "caddy.service", "caddy", restart=state.get("ActiveState") != "active"
         )
         kind = self.run("stat", "--format=%F", "/run/caddy/admin.socket").stdout.strip()
         if kind != "socket":
@@ -523,7 +522,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
                 "unix//run/caddy/admin.socket",
             )
             self.actions += 1
-        f.clear("ai-caddy")
+        f.clear("caddy")
         self._curl_ready(d["localPort"])
 
     def converge_serve(self, d: AIManifest) -> None:
@@ -540,7 +539,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
                 raise Conflict(
                     "existing Tailscale Serve configuration requires explicit adoption"
                 )
-            f.mark("ai-serve")
+            f.mark("serve")
             # Record first: a crash after the change still leaves its record.
             self.record("serve", {"port": port, "target": target})
             self.run("tailscale", "serve", "--bg", f"--https={port}", target)
@@ -549,4 +548,4 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
             if target not in status or port not in status:
                 raise Conflict("Tailscale Serve route did not converge")
         self.record("serve", {"port": port, "target": target})
-        f.clear("ai-serve")
+        f.clear("serve")

@@ -98,7 +98,7 @@ class AITests(unittest.TestCase):
         self.files = Files(
             self.root,
             (os.getuid(), os.getgid()),
-            pending_template="/var/lib/nix-config/arch/system-{action}.pending",
+            pending_template="/var/lib/nix-config/arch/ai-{action}.pending",
         )
         self.native = Native()
         self.desired = {
@@ -376,7 +376,7 @@ class AITests(unittest.TestCase):
         path = self.root / "etc/llama-swap/config.yaml"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("existing")
-        marker = self.root / "var/lib/nix-config/arch/system-ai-llama.pending"
+        marker = self.root / "var/lib/nix-config/arch/ai-llama.pending"
         marker.write_text("")
         self.desired = {"llama": False}
         self.ai().converge()
@@ -426,10 +426,10 @@ class AITests(unittest.TestCase):
         self.assertEqual(self.native.calls, [])
 
     def test_pending_restarts_then_clears(self):
-        self.files.mark("ai-llama")
+        self.files.mark("llama")
         self.ai().converge()
         self.assertIn(("systemctl", "restart", "llama-swap.service"), self.native.calls)
-        self.assertFalse(self.files.pending("ai-llama"))
+        self.assertFalse(self.files.pending("llama"))
         self.assertIn(("systemctl", "daemon-reload"), self.native.calls)
 
     def test_rejects_mismatched_prepared_receipt(self):
