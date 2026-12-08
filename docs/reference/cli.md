@@ -21,7 +21,8 @@ Deployment
   switch                   converge Arch, then activate the home generation
   upgrade system           move aur.lock to the AUR head and arch.snapshot to yesterday, then switch and upgrade packages
   upgrade self [--yes]     pin the newest Nacre on the checkout's channel, plan, then switch
-  upgrade aur              move each AUR package in aur.lock to the AUR head; installs nothing
+  upgrade aur [--yes]      review each AUR change, then move aur.lock to the accepted heads; installs nothing
+                           --yes accepts each change without a question
   uninstall                stop managing this Arch machine; withdraw what Nacre manages
   forget KIND:NAME         leave one drifted record unmanaged; changes no file
 

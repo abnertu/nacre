@@ -43,7 +43,7 @@ _nacre() {
     upgrade)
       case ${args[0]:-} in
         '') words='system self aur' ;;
-        self) words='--yes' ;;
+        self | aur) words='--yes' ;;
       esac
       ;;
     packages) ((position == 0)) && words='--json' ;;

@@ -584,7 +584,7 @@ def new_machine(machine: Path, request: Request, launcher: list[str], ref: str) 
         run("nix", "flake", "lock", target)
         # A new machine locks its AUR packages at head before its first plan.
         try:
-            run(*launcher, "--dir", target, "upgrade", "aur")
+            run(*launcher, "--dir", target, "upgrade", "aur", "--yes")
         except subprocess.CalledProcessError as error:
             raise BootstrapError(
                 "nacre upgrade aur failed; run nacre-continue when the AUR answers"

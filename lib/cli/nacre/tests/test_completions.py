@@ -130,6 +130,7 @@ class CompletionTests(unittest.TestCase):
             "nacre hotspot ",
             "nacre upgrade ",
             "nacre upgrade self --",
+            "nacre upgrade aur --",
             "nacre noctalia ",
             "nacre noctalia capture --",
             "nacre noctalia deploy --",

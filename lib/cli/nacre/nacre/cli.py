@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .aur import upgrade_aur
+from .aur import ReviewStopped, upgrade_aur
 from .checkhealth import checkhealth
 from .common import Refusal, Usage, config_home, on_nixos, revision, styled
 from .deploy import deploy, forget
@@ -42,7 +42,8 @@ Deployment
   switch                   converge Arch, then activate the home generation
   upgrade system           move aur.lock to the AUR head and arch.snapshot to yesterday, then switch and upgrade packages
   upgrade self [--yes]     pin the newest Nacre on the checkout's channel, plan, then switch
-  upgrade aur              move each AUR package in aur.lock to the AUR head; installs nothing
+  upgrade aur [--yes]      review each AUR change, then move aur.lock to the accepted heads; installs nothing
+                           --yes accepts each change without a question
   uninstall                stop managing this Arch machine; withdraw what Nacre manages
   forget KIND:NAME         leave one drifted record unmanaged; changes no file
 
@@ -256,13 +257,13 @@ def forget_command(machine: Machine, args: list[str]) -> int:
 
 
 def upgrade_command(machine: Machine, args: list[str]) -> int:
-    """upgrade system | upgrade self [--yes] | upgrade aur."""
+    """upgrade system | upgrade self [--yes] | upgrade aur [--yes]."""
     if args == ["system"]:
         return upgrade_system(machine)
-    if args == ["aur"]:
+    if args in (["aur"], ["aur", "--yes"]):
         if on_nixos():
             raise Refusal("upgrade aur is not supported on NixOS")
-        return upgrade_aur(machine)
+        return 1 if upgrade_aur(machine, yes=args == ["aur", "--yes"]).failed else 0
     if args[:1] == ["self"]:
         return upgrade_self(machine, args[1:])
     raise Usage
@@ -319,5 +320,5 @@ def main() -> int:
             file=sys.stderr,
         )
         return 127
-    except KeyboardInterrupt:
+    except (ReviewStopped, KeyboardInterrupt):
         return 130

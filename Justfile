@@ -60,7 +60,7 @@ check-noctalia ccache=(env("XDG_CACHE_HOME", env("HOME") + "/.cache") + "/nacre/
 
 # Lock the fixture's AUR packages at the AUR head, with the checkout's own nacre.
 aur-lock:
-    NACRE_AUR_LOCK={{ quote(justfile_directory() + "/checks/fixtures/aur.lock") }} nix run {{ quote(justfile_directory()) }}#nacre -- --dir {{ quote(justfile_directory()) }} upgrade aur
+    NACRE_AUR_LOCK={{ quote(justfile_directory() + "/checks/fixtures/aur.lock") }} nix run {{ quote(justfile_directory()) }}#nacre -- --dir {{ quote(justfile_directory()) }} upgrade aur --yes
 
 # Regenerate the references under docs/reference.
 docs:

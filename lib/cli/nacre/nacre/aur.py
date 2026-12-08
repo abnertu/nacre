@@ -1,13 +1,18 @@
-"""upgrade aur: move the commit of each declared AUR package in aur.lock to head."""
+"""upgrade aur: review each AUR change, then move aur.lock to the accepted heads."""
 
 from __future__ import annotations
 
 import json
 import os
+import re
+import signal
+import string
 import subprocess
 import sys
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TypedDict, cast
@@ -29,6 +34,26 @@ CLONES = "nacre/aur/clones"
 # from the locked one.
 VCS = ("git+", "git:", "svn+", "hg+", "bzr+", "fossil+")
 DEPENDS = ("depends", "makedepends", "checkdepends")
+# The checksum arrays of makepkg: `<algo>sums` and `<algo>sums_<arch>`.
+SUMS = ("ck", "md5", "sha1", "sha224", "sha256", "sha384", "sha512", "b2")
+# A source protocol prefix such as `git+` in `git+https://host/path`.
+PROTOCOL = re.compile(r"^[A-Za-z0-9.-]+\+")
+# Files of each AUR repository: a new one is no `new-file`.
+STANDARD_FILES = {"PKGBUILD", ".SRCINFO"}
+QUESTION = "[a]ccept, [d]iff, [s]kip, [q]uit? "
+ANSWERS = {"a": True, "accept": True, "s": False, "skip": False}
+# Without a review base, a text file of the head prints this many lines.
+WHOLE_LINES = 1000
+# Bidirectional controls: they reorder the text that a terminal shows.
+BIDI = (0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A))
+VISIBLE = str.maketrans(
+    {
+        code: f"\\x{code:02x}"
+        for code in (*range(0x20), 0x7F, *range(0x80, 0xA0))
+        if chr(code) not in "\n\t"
+    }
+    | {code: f"\\u{code:04x}" for code in BIDI}
+)
 
 
 class Entry(TypedDict):
@@ -38,6 +63,11 @@ class Entry(TypedDict):
     commit: str
     version: str
     maintainer: str | None
+
+
+def host_of(url: str) -> str | None:
+    """The host of `url`; ValueError when it does not parse."""
+    return urllib.parse.urlsplit(url).hostname
 
 
 @dataclass
@@ -64,6 +94,69 @@ class SrcInfo:
                     found.extend(values)
         return found
 
+    def unverified(self) -> list[str]:
+        """The sources that no checksum other than `SKIP` covers.
+
+        The source at index `i` of `source<suffix>` is verified when a
+        `<algo>sums<suffix>` array of the same section holds a sum at `i`.
+        """
+        found: list[str] = []
+        for section in (self.base, *self.packages.values()):
+            for key, values in section.items():
+                if key != "source" and not key.startswith("source_"):
+                    continue
+                suffix = key.removeprefix("source")
+                for index, source in enumerate(values):
+                    sums = (section.get(f"{algo}sums{suffix}", []) for algo in SUMS)
+                    if not any(index < len(s) and s[index] != "SKIP" for s in sums):
+                        found.append(source)
+        return found
+
+    def source_urls(self) -> list[str]:
+        """Each source URL without its `NAME::` and protocol prefix; no local file."""
+        urls = (PROTOCOL.sub("", s.rpartition("::")[2]) for s in self.sources())
+        return [url for url in urls if "://" in url]
+
+    def hosts(self) -> set[str]:
+        """The host of each source URL that parses."""
+        found: set[str] = set()
+        for url in self.source_urls():
+            try:
+                host = host_of(url)
+            except ValueError:
+                continue
+            if host:
+                found.add(host)
+        return found
+
+    def unparsable_sources(self) -> list[str]:
+        """The source URLs whose host does not parse."""
+        found: list[str] = []
+        for url in self.source_urls():
+            try:
+                host_of(url)
+            except ValueError:
+                found.append(url)
+        return found
+
+    def pgp_keys(self) -> set[str]:
+        sections = (self.base, *self.packages.values())
+        return {key for section in sections for key in section.get("validpgpkeys", [])}
+
+    def install(self, pkgname: str) -> str | None:
+        """The install script of `pkgname`: its own, else the base's."""
+        values = self.packages.get(pkgname, {}).get("install") or self.base.get(
+            "install"
+        )
+        return values[0] if values else None
+
+    def dependency_names(self, pkgname: str) -> set[str]:
+        """The names of `dependencies`, without a version bound."""
+        return {
+            re.split(r"[<>=]", item, maxsplit=1)[0]
+            for item in self.dependencies(pkgname)
+        }
+
     def dependencies(self, pkgname: str) -> list[str]:
         """What makepkg --syncdeps installs to build and run `pkgname`."""
         found: list[str] = []
@@ -74,6 +167,93 @@ class SrcInfo:
                 values = own.get(name) if key == "depends" and name in own else None
                 found.extend(values if values is not None else self.base.get(name, []))
         return list(dict.fromkeys(found))
+
+
+def is_alpha(c: str) -> bool:
+    return c != "" and c in string.ascii_letters
+
+
+def is_digit(c: str) -> bool:
+    return c != "" and c in string.digits
+
+
+def skip_separators(text: str, index: int) -> int:
+    while index < len(text) and not (is_alpha(text[index]) or is_digit(text[index])):
+        index += 1
+    return index
+
+
+def run_end(text: str, index: int, kind: Callable[[str], bool]) -> int:
+    while index < len(text) and kind(text[index]):
+        index += 1
+    return index
+
+
+def compare_segment(
+    one: str, i: int, two: str, j: int, gaps: tuple[int, int]
+) -> tuple[int, int, int]:
+    """Compare the segments at `one[i]` and `two[j]`, after separators of the
+    lengths `gaps`; return the result and the two segment ends."""
+    if gaps[0] != gaps[1]:
+        return (-1 if gaps[0] < gaps[1] else 1), i, j
+    kind = is_digit if is_digit(one[i]) else is_alpha
+    end1, end2 = run_end(one, i, kind), run_end(two, j, kind)
+    part1, part2 = one[i:end1], two[j:end2]
+    if not part2:
+        # A number is newer than letters.
+        return (1 if kind is is_digit else -1), end1, end2
+    if kind is is_digit:
+        part1, part2 = part1.lstrip("0"), part2.lstrip("0")
+    key1, key2 = (len(part1), part1), (len(part2), part2)
+    if kind is is_alpha:
+        key1, key2 = (0, part1), (0, part2)
+    return (key1 > key2) - (key1 < key2), end1, end2
+
+
+def rpmvercmp(one: str, two: str) -> int:
+    """Compare two version parts as libalpm's rpmvercmp does."""
+    if one == two:
+        return 0
+    i = j = start1 = start2 = 0
+    while i < len(one) and j < len(two):
+        i, j = skip_separators(one, i), skip_separators(two, j)
+        if i >= len(one) or j >= len(two):
+            break
+        result, i, j = compare_segment(one, i, two, j, (i - start1, j - start2))
+        if result:
+            return result
+        start1, start2 = i, j
+    rest1, rest2 = one[i:], two[j:]
+    if not rest1 and not rest2:
+        return 0
+    # A remaining letter segment is older than an empty one.
+    if (not rest1 and not is_alpha(rest2[0])) or (rest1 and is_alpha(rest1[0])):
+        return -1
+    return 1
+
+
+def split_version(version: str) -> tuple[str, str, str | None]:
+    """Epoch, version and pkgrel of `[epoch:]version[-pkgrel]`."""
+    digits = len(version) - len(version.lstrip("0123456789"))
+    rest, dash, release = version.rpartition("-")
+    if not dash:
+        rest, release = version, None
+    if version[digits : digits + 1] == ":":
+        return version[:digits] or "0", rest[digits + 1 :], release
+    return "0", rest, release
+
+
+def vercmp(one: str, two: str) -> int:
+    """-1, 0 or 1 as `one` is older than, equal to or newer than `two`, by the
+    rules of pacman's vercmp: epoch, then version, then pkgrel when both have one."""
+    if one == two:
+        return 0
+    epoch1, version1, release1 = split_version(one)
+    epoch2, version2, release2 = split_version(two)
+    result = rpmvercmp(epoch1, epoch2) or rpmvercmp(version1, version2)
+    if result == 0 and release1 is not None and release2 is not None:
+        result = rpmvercmp(release1, release2)
+    return result
 
 
 def parse_srcinfo(text: str) -> SrcInfo:
@@ -161,12 +341,28 @@ def cache_dir() -> Path:
     return Path(base) / CLONES
 
 
+def shown(text: str | bytes) -> str:
+    """AUR text as it may print: bytes that are not UTF-8, control characters
+    except newline and tab, and bidirectional controls become visible escapes."""
+    if isinstance(text, bytes):
+        text = text.decode("utf-8", "backslashreplace")
+    return text.translate(VISIBLE)
+
+
 def git(repository: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-C", str(repository), *args],
         capture_output=True,
         text=True,
+        errors="replace",
         check=False,
+    )
+
+
+def git_bytes(repository: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    """Git output of AUR content: bytes, which need not be UTF-8."""
+    return subprocess.run(
+        ["git", "-C", str(repository), *args], capture_output=True, check=False
     )
 
 
@@ -182,10 +378,21 @@ def fetch_head(base: str) -> tuple[str, str]:
     if fetched.returncode != 0:
         raise OSError(fetched.stderr.strip() or "git fetch failed")
     commit = git(clone, "rev-parse", "FETCH_HEAD").stdout.strip()
-    shown = git(clone, "show", f"{commit}:.SRCINFO")
-    if shown.returncode != 0:
+    srcinfo = read_srcinfo(clone, commit)
+    if srcinfo is None:
         raise OSError(f"commit {commit[:12]} has no .SRCINFO")
-    return commit, shown.stdout
+    return commit, srcinfo
+
+
+def read_srcinfo(clone: Path, commit: str) -> str | None:
+    """The `.SRCINFO` text of `commit`, or None when Git cannot read it.
+
+    `cat-file` is plumbing: no diff or display setting changes it.
+    """
+    read = git_bytes(clone, "cat-file", "blob", f"{commit}:.SRCINFO")
+    if read.returncode != 0:
+        return None
+    return read.stdout.decode("utf-8", "backslashreplace")
 
 
 def unsatisfied(dependencies: list[str]) -> list[str]:
@@ -234,7 +441,7 @@ def head_entry(
 
 
 def report(message: str) -> None:
-    print(f"aur.lock: {message}", file=sys.stderr)
+    print(f"aur.lock: {shown(message)}", file=sys.stderr)
 
 
 def move(targets: list[str], old: dict[str, Entry], new: dict[str, Entry]) -> bool:
@@ -300,18 +507,341 @@ def track(path: Path) -> bool:
     return False
 
 
-def upgrade_aur(machine: Machine, *, add_only: bool = False) -> int:
-    """Move each declared package's entry to head; return 1 after a problem.
+class ReviewStopped(Exception):
+    """The operator ended the AUR review: quit, end of input or Ctrl-C."""
 
-    A held package keeps its entry. With `add_only`, only packages without an
-    entry get one, and no entry moves or goes away. A package problem keeps
-    that package's entry as it is.
+
+@dataclass
+class LockResult:
+    """The outcome of `upgrade_aur`.
+
+    `failed`: a package problem or an AUR outage. `unaccepted`: the candidate
+    entry of each pkgname whose change waits for a review.
+    """
+
+    failed: bool
+    unaccepted: dict[str, Entry] = field(default_factory=dict[str, Entry])
+
+
+def changes(
+    packages: dict[str, bool], old: dict[str, Entry], new: dict[str, Entry]
+) -> dict[str, list[str]]:
+    """The declared pkgnames whose candidate entry differs, by base in base order."""
+    found: dict[str, list[str]] = {}
+    for name in sorted(packages):
+        entry = new.get(name)
+        if entry is not None and entry != old.get(name):
+            found.setdefault(entry["base"], []).append(name)
+    return dict(sorted(found.items()))
+
+
+def summarize(
+    names: list[str], old: dict[str, Entry], new: dict[str, Entry], found: list[str]
+) -> None:
+    head = new[names[0]]
+    maintainer = shown(head["maintainer"] or "none")
+    report(f"review {head['base']}, maintainer {maintainer}")
+    for name in names:
+        entry, previous = new[name], old.get(name)
+        version = entry["version"]
+        if previous is not None:
+            version = f"{previous['version']} -> {version}"
+        print(shown(f"  {name} {version} ({entry['commit'][:12]})"), file=sys.stderr)
+    print(f"  flags: {', '.join(found) or 'none'}", file=sys.stderr)
+
+
+def srcinfo_at(clone: Path, commit: str) -> SrcInfo:
+    text = read_srcinfo(clone, commit)
+    if text is None:
+        raise GitFailed(f"git cannot read .SRCINFO of commit {commit[:12]}")
+    return parse_srcinfo(text)
+
+
+def tree(clone: Path, commit: str) -> dict[str, str]:
+    """The object id of each path of `commit`."""
+    listed = git_read(clone, "ls-tree", "-r", "-z", "--full-tree", commit)
+    found: dict[str, str] = {}
+    for record in filter(None, listed.split(b"\0")):
+        meta, _, path = record.partition(b"\t")
+        found[path.decode("utf-8", "backslashreplace")] = meta.split()[2].decode()
+    return found
+
+
+def flags(
+    names: list[str], old: dict[str, Entry], new: dict[str, Entry], locked: str | None
+) -> list[str]:
+    """The risk flags of the change of one base, in their fixed order.
+
+    `locked` is the review base. Without one, the flags that compare with it
+    do not print, and `history` prints for a locked pkgname.
+    """
+    head = new[names[0]]
+    clone = cache_dir() / head["base"]
+    info, files = srcinfo_at(clone, head["commit"]), tree(clone, head["commit"])
+    before = srcinfo_at(clone, locked) if locked else None
+    before_files = tree(clone, locked) if locked else None
+    pairs = [(new[name], old[name]) for name in names if name in old]
+
+    def script_changed(name: str) -> bool:
+        script = info.install(name)
+        if script is None:
+            return False
+        if before is None or before_files is None:
+            return True
+        previous = before.install(name)
+        return script != previous or files.get(script) != before_files.get(script)
+
+    checks = {
+        "new-package": len(pairs) < len(names),
+        "history": locked is None and bool(pairs),
+        "maintainer": any(
+            e["maintainer"] is None or e["maintainer"] != p["maintainer"]
+            for e, p in pairs
+        ),
+        # An unparsable source counts as a host that the review base lacks.
+        "source-host": before is not None
+        and bool(info.hosts() - before.hosts() or info.unparsable_sources()),
+        "unverified-source": bool(info.unverified()),
+        "install-script": any(script_changed(name) for name in names),
+        "pgp-keys": bool(info.pgp_keys())
+        or (before is not None and info.pgp_keys() != before.pgp_keys()),
+        "new-file": before_files is not None
+        and bool(set(files) - set(before_files) - STANDARD_FILES),
+        "dependency": before is not None
+        and any(
+            info.dependency_names(name) - before.dependency_names(name)
+            for name in names
+        ),
+        "downgrade": any(vercmp(e["version"], p["version"]) < 0 for e, p in pairs),
+        "same-version": any(
+            e["commit"] != p["commit"] and vercmp(e["version"], p["version"]) == 0
+            for e, p in pairs
+        ),
+    }
+    return [name for name, found in checks.items() if found]
+
+
+def emit(text: str) -> None:
+    """Write `text` to stderr without a buffer, so Ctrl-C stops it at once."""
+    sys.stderr.flush()
+    data = memoryview(text.encode())
+    while data:
+        data = data[os.write(sys.stderr.fileno(), data) :]
+
+
+def review_base(names: list[str], old: dict[str, Entry], head: Entry) -> str | None:
+    """The locked commit of the base, when it is an ancestor of the head.
+
+    Each locked pkgname must be locked in this base at that one commit; a
+    pkgname that moved in from another base leaves no review base.
+    """
+    entries = [old[name] for name in names if name in old]
+    commits = {entry["commit"] for entry in entries}
+    if len(commits) != 1 or any(e["base"] != head["base"] for e in entries):
+        return None
+    locked = commits.pop()
+    clone = cache_dir() / head["base"]
+    ancestor = git(clone, "merge-base", "--is-ancestor", locked, head["commit"])
+    return locked if ancestor.returncode == 0 else None
+
+
+class GitFailed(Exception):
+    """A Git command on AUR content failed."""
+
+
+def git_read(clone: Path, *args: str) -> bytes:
+    """The output of a Git command on AUR content; GitFailed when it fails."""
+    result = git_bytes(clone, *args)
+    if result.returncode != 0:
+        error = result.stderr.decode("utf-8", "backslashreplace").strip()
+        raise GitFailed(f"git {args[0]} failed: {error or result.returncode}")
+    return result.stdout
+
+
+def scripts(clone: Path, *commits: str) -> set[str]:
+    """`PKGBUILD` and each install script that a `.SRCINFO` of `commits` names."""
+    found = {"PKGBUILD"}
+    for commit in commits:
+        info = parse_srcinfo(read_srcinfo(clone, commit) or "")
+        for section in (info.base, *info.packages.values()):
+            found.update(section.get("install", []))
+    return found
+
+
+def whole(clone: Path, head: str) -> str:
+    """Each file of `head`: a binary file as one line, a text file shortened.
+
+    The PKGBUILD and the install scripts always print as text.
+    """
+    listed = git_read(clone, "ls-tree", "-r", "-z", "--full-tree", head)
+    text = scripts(clone, head)
+    out: list[str] = []
+    for record in filter(None, listed.split(b"\0")):
+        meta, _, path = record.partition(b"\t")
+        kind, obj = meta.split()[1:3]
+        name = shown(path)
+        if kind != b"blob":
+            out.append(f"==> {name} ({shown(kind)})\n")
+            continue
+        content = git_read(clone, "cat-file", "blob", obj.decode())
+        if b"\0" in content and path.decode(errors="replace") not in text:
+            out.append(f"==> {name}: binary, {len(content)} bytes\n")
+            continue
+        lines = shown(content).split("\n")
+        if lines[-1] == "":
+            lines.pop()
+        out.append(f"==> {name}\n")
+        out.extend(f"{line}\n" for line in lines[:WHOLE_LINES])
+        if len(lines) > WHOLE_LINES:
+            out.append(f"... {len(lines) - WHOLE_LINES} more lines\n")
+    return "".join(out)
+
+
+def diff(clone: Path, locked: str, head: str) -> str:
+    """`git diff` from `locked` to `head`; the scripts always as text."""
+    options = ("diff", "--no-color", "--no-ext-diff", "--no-textconv")
+    paths = sorted(scripts(clone, locked, head))
+    literal = [f":(literal){path}" for path in paths]
+    excluded = [f":(exclude,literal){path}" for path in paths]
+    texts = git_read(clone, *options, "--text", locked, head, "--", *literal)
+    rest = git_read(clone, *options, locked, head, "--", ".", *excluded)
+    return shown(texts + rest)
+
+
+def show_diff(head: Entry, locked: str | None) -> None:
+    """Print the change of a base: the diff from its review base, else the head.
+
+    A Git failure prints instead of the change, so it stays visible.
+    """
+    clone = cache_dir() / head["base"]
+    try:
+        if locked is None:
+            emit(whole(clone, head["commit"]))
+        else:
+            emit(diff(clone, locked, head["commit"]) or "no file changed\n")
+    except GitFailed as error:
+        report(f"{head['base']}: the change cannot show; {error}")
+
+
+def ask(show: Callable[[], None]) -> bool:
+    """Whether the operator accepts the change; ReviewStopped on quit or end of input."""
+    while True:
+        sys.stderr.write(QUESTION)
+        sys.stderr.flush()
+        line = sys.stdin.readline()
+        if not line:
+            sys.stderr.write("\n")
+            raise ReviewStopped
+        answer = line.strip().lower()
+        if answer in ("q", "quit"):
+            raise ReviewStopped
+        if answer in ("d", "diff"):
+            show()
+        elif answer in ANSWERS:
+            return ANSWERS[answer]
+
+
+def assess(
+    pending: dict[str, list[str]], old: dict[str, Entry], new: dict[str, Entry]
+) -> tuple[dict[str, tuple[str | None, list[str]]], bool]:
+    """The review base and the flags of each change; whether one failed.
+
+    A Git failure makes a package problem: the base keeps its entries in
+    `new` and gets no question.
+    """
+    assessed: dict[str, tuple[str | None, list[str]]] = {}
+    failed = False
+    for base, names in pending.items():
+        head = new[names[0]]
+        locked = review_base(names, old, head)
+        try:
+            assessed[base] = (locked, flags(names, old, new, locked))
+        except GitFailed as error:
+            failed = True
+            for name in names:
+                report(f"{name} {'kept' if name in old else 'not locked'}: {error}")
+                if name in old:
+                    new[name] = old[name]
+                else:
+                    del new[name]
+    return assessed, failed
+
+
+def review(
+    pending: dict[str, list[str]],
+    assessed: dict[str, tuple[str | None, list[str]]],
+    old: dict[str, Entry],
+    new: dict[str, Entry],
+    yes: bool,
+) -> tuple[set[str], bool]:
+    """The accepted bases, and whether the operator stopped the review."""
+    accepted: set[str] = set()
+    try:
+        for base, names in pending.items():
+            head = new[names[0]]
+            locked, found = assessed[base]
+            summarize(names, old, new, found)
+            if yes or ask(lambda head=head, locked=locked: show_diff(head, locked)):
+                accepted.add(base)
+    except (ReviewStopped, KeyboardInterrupt):
+        return accepted, True
+    return accepted, False
+
+
+@contextmanager
+def deferred_interrupt() -> Generator[None]:
+    """Hold back Ctrl-C until the block ends, so the lock is written whole."""
+    signal.pthread_sigmask(signal.SIG_BLOCK, {signal.SIGINT})
+    try:
+        yield
+    finally:
+        signal.pthread_sigmask(signal.SIG_UNBLOCK, {signal.SIGINT})
+
+
+def waiting(pending: dict[str, list[str]]) -> None:
+    """Name the changes that wait because no terminal can review them."""
+    names = [name for group in pending.values() for name in group]
+    count = len(pending)
+    report(
+        f"{count} {'change waits' if count == 1 else 'changes wait'} for a review: "
+        f"{', '.join(names)}; run nacre upgrade aur on a terminal, "
+        "or nacre upgrade aur --yes to accept them"
+    )
+
+
+def report_moves(old: dict[str, Entry], lock: dict[str, Entry]) -> None:
+    """One line for each entry that the lock adds, moves or drops."""
+    for name in sorted(lock):
+        entry, previous = lock[name], old.get(name)
+        if previous is None:
+            report(f"{name} {entry['version']} ({entry['commit'][:12]})")
+        elif previous["commit"] != entry["commit"]:
+            report(
+                f"{name} {previous['version']} -> {entry['version']} "
+                f"({entry['commit'][:12]})"
+            )
+        elif previous != entry:
+            report(f"{name} {entry['version']}: new maintainer")
+    for name in sorted(set(old) - set(lock)):
+        report(f"{name} removed; it is no longer declared")
+
+
+def upgrade_aur(
+    machine: Machine, *, add_only: bool = False, yes: bool = False
+) -> LockResult:
+    """Review each change of a declared package's entry, then write the lock.
+
+    The candidate lock moves each entry to head. A held package keeps its
+    entry. With `add_only`, only packages without an entry get one, and no
+    entry moves or goes away. A package problem keeps that package's entry as
+    it is. Each change of a base needs an accept on a terminal, or `yes`.
+    Raises ReviewStopped after writing the changes accepted so far.
     """
     path = lock_path(machine)
     old = read_lock(path)
     packages = declared(machine)
     if not packages and not path.exists():
-        return 0
+        return LockResult(failed=False)
     targets = [
         name
         for name, held in sorted(packages.items())
@@ -322,23 +852,38 @@ def upgrade_aur(machine: Machine, *, add_only: bool = False) -> int:
         failed = move(targets, old, new) if targets else False
     except Unavailable as error:
         report(f"unchanged; the AUR did not answer: {error}")
-        return 1
+        return LockResult(failed=True)
     failed = keep_bases(packages, old, new) or failed
-    for name in sorted(new):
-        entry, previous = new[name], old.get(name)
-        if previous is None:
-            report(f"{name} {entry['version']} ({entry['commit'][:12]})")
-        elif previous["commit"] != entry["commit"]:
-            report(
-                f"{name} {previous['version']} -> {entry['version']} "
-                f"({entry['commit'][:12]})"
-            )
-    for name in sorted(set(old) - set(new)):
-        report(f"{name} removed; it is no longer declared")
-    if new != old or not path.exists():
-        write_lock(path, new)
-    failed = track(path) or failed
-    return 1 if failed else 0
+    assessed, problem = assess(changes(packages, old, new), old, new)
+    failed = problem or failed
+    pending = changes(packages, old, new)
+    stopped = False
+    if yes or sys.stdin.isatty():
+        accepted, stopped = review(pending, assessed, old, new, yes)
+    else:
+        accepted = set[str]()
+        if pending:
+            waiting(pending)
+    with deferred_interrupt():
+        unaccepted = {
+            name: new[name]
+            for base, names in pending.items()
+            if base not in accepted
+            for name in names
+        }
+        lock = {
+            name: old[name] if name in unaccepted else entry
+            for name, entry in new.items()
+            if name not in unaccepted or name in old
+        }
+        report_moves(old, lock)
+        if lock != old or not path.exists():
+            write_lock(path, lock)
+        failed = track(path) or failed
+    if stopped:
+        report("review stopped; the lock keeps the changes accepted so far")
+        raise ReviewStopped
+    return LockResult(failed=failed, unaccepted=unaccepted)
 
 
 def require_locked(machine: Machine) -> None:
@@ -358,7 +903,7 @@ def lock_before_upgrade(machine: Machine) -> None:
     A failed lock command keeps the entries that it could not move, so the
     upgrade goes on with them.
     """
-    if upgrade_aur(machine) != 0:
+    if upgrade_aur(machine, yes=True).failed:
         print(
             "warning: nacre upgrade aur did not move every entry; "
             "the upgrade keeps the entries above",

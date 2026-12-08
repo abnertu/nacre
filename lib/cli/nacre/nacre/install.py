@@ -130,7 +130,7 @@ class Installer:
             return 0
         if not on_nixos():
             # A new machine locks its AUR packages at head; no entry moves.
-            upgrade_aur(self.machine, add_only=True)
+            upgrade_aur(self.machine, add_only=True, yes=True)
             require_locked(self.machine)
         return self.apply(interactive)
 
