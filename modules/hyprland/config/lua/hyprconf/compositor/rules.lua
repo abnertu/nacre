@@ -204,7 +204,7 @@ local window_rules = {
     -- FreeRDP surrounds each RemoteApp window with untitled, transparent
     -- resize edges. Blur and decorations would draw them as a frame.
     name = "winboat-remoteapp-edges",
-    match = { class = "^winboat-.+$", title = "^$" },
+    match = { class = "^winboat\\.remoteapp\\..+$", title = "^$" },
     no_blur = true,
     no_shadow = true,
     decorate = false,

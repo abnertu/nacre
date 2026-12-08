@@ -36,7 +36,7 @@ assert.equal(policy.parseResult('activeworkspace', '{"id":"invalid"}', 0), null)
 console.log('200 synthetic focus events: 2 client requests, no lost final refresh; invalid results preserve state.');
 
 const main = {
-    address: '0x100', class: 'winboat-LINE', pid: 200,
+    address: '0x100', class: 'winboat.remoteapp.LINE', pid: 200,
     mapped: true, floating: true, xwayland: true,
     workspace: {id: 9}, at: [100, 200], size: [469, 800],
 };

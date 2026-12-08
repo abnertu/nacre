@@ -53,7 +53,7 @@ function parseResult(query, text, code) {
 function workspaceMoveAddresses(window, clients) {
     if (!window || !/^0x[0-9a-f]+$/i.test(window.address)) return [];
     const addresses = [window.address];
-    if (!window.xwayland || !window.floating || !/^winboat-/i.test(window.class) || !(window.pid > 0))
+    if (!window.xwayland || !window.floating || !/^winboat\.remoteapp\./i.test(window.class) || !(window.pid > 0))
         return addresses;
 
     const peers = clients.filter(client => client.mapped && !client.hidden && client.xwayland

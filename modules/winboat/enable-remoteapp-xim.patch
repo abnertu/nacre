@@ -6,4 +6,4 @@ diff --git a/src/renderer/lib/winboat.ts b/src/renderer/lib/winboat.ts
 +                process.env.XMODIFIERS && !args.some(arg => arg.startsWith("/kbd:"))
 +                    ? "/kbd:unicode:on"
 +                    : "",
-+                `/wm-class:winboat-${cleanAppName}`,
++                `/wm-class:winboat.remoteapp.${cleanAppName}`,
