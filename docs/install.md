@@ -81,6 +81,10 @@ nix run github:abnertu/nacre/v0.11.0#nacre -- install --user alice --hostname bo
 ```
 
 Without a terminal or `--yes`, installation stops after the plan. Without a terminal and without `--yes`, it stops before the plan while a declared AUR package has no entry. In an existing flake, installation protects uncommitted `configuration.nix` changes, unless you pass `--force`.
+A `configuration.nix` that Git does not track counts as uncommitted.
+In a checkout without a commit, installation stages each `configuration.nix` that it writes, so that it can run again.
+`nacre upgrade system` stages its new `arch.snapshot` there too. A `configuration.nix` that Git ignores stops both commands.
+There, only a change that is not staged counts as uncommitted. A rerun replaces a staged change.
 
 For the `runner` role, select at least one public instance file with `--runner-config FILE`. Repeat that flag for each instance:
 

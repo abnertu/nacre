@@ -45,6 +45,30 @@ class Refusal(Exception):
     """A precondition failed: print the message and exit 2."""
 
 
+def stage_without_commit(flake: Path, name: str) -> None:
+    """Stage `name` in a Git checkout without a commit; there the index holds
+    the version that `nacre install` compares. Raise `Refusal` when Git
+    refuses, such as for an ignored file."""
+
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["git", "-C", str(flake), *args],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    if (
+        git("rev-parse", "--is-inside-work-tree").returncode != 0
+        or git("rev-parse", "--verify", "--quiet", "HEAD").returncode == 0
+    ):
+        return
+    added = git("add", "--", name)
+    if added.returncode != 0:
+        reason = (added.stderr.strip().splitlines() or [f"exit {added.returncode}"])[0]
+        raise Refusal(f"git cannot stage {name}, so Nix cannot read it: {reason}")
+
+
 def config_home() -> Path:
     """`$XDG_CONFIG_HOME`, or `~/.config`."""
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")

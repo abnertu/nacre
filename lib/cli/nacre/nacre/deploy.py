@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from .checkhealth import checkhealth
-from .common import now, revision
+from .common import now, revision, stage_without_commit
 from .machine import Machine, append_record, record_switch
 from .rules import SNAPSHOT, newest_snapshot
 
@@ -50,6 +50,7 @@ def advance_snapshot(machine: Machine) -> None:
     if len(found) != 1 or found[0][1] >= date:
         return
     path.write_text(SNAPSHOT.sub(rf"\g<1>{date}\g<3>", text))
+    stage_without_commit(machine.flake, "configuration.nix")
     print(
         f"arch.snapshot {found[0][1]} -> {date} in configuration.nix; commit it after the update",
         file=sys.stderr,

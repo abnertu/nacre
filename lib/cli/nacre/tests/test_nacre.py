@@ -2654,6 +2654,98 @@ class NacreTests(unittest.TestCase):
             self.run_nacre("install", "--yes", "--force", **env).returncode, 0
         )
 
+    def test_install_refuses_an_untracked_configuration(self):
+        env = self.prepare_install()
+        git = [
+            "git",
+            "-C",
+            str(self.flake),
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+        ]
+        subprocess.run([*git, "rm", "-q", "--cached", "configuration.nix"], check=True)
+        subprocess.run([*git, "commit", "-qm", "untrack"], check=True)
+        result = self.run_nacre("install", "--yes", **env)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("uncommitted", result.stderr)
+        self.assertEqual(
+            (self.flake / "configuration.nix").read_text(), "# shipped example\n"
+        )
+
+    def new_machine(self):
+        """A machine flake that a first `nacre install --yes` created; no commit."""
+        env = self.prepare_install()
+        remote, _ = self.release_remote(self.released_tag())
+        env["NACRE_TEST_RELEASE_REMOTE"] = remote
+        machine = self.root / "created"
+        result = self.run_nacre("--dir", str(machine), "install", "--yes", **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.calls.unlink()
+        return machine, env
+
+    def test_install_runs_again_in_a_checkout_without_a_commit(self):
+        machine, env = self.new_machine()
+        result = self.run_nacre(
+            "--dir", str(machine), "install", "--snapshot", "2026-01-03", "--yes", **env
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            'arch.snapshot = "2026-01-03";', (machine / "configuration.nix").read_text()
+        )
+        self.assertEqual(self.deploys(), ["deploy --plan", "deploy --update"])
+
+    def test_install_keeps_an_edit_in_a_checkout_without_a_commit(self):
+        machine, env = self.new_machine()
+        (machine / "configuration.nix").write_text("# local edits\n")
+        result = self.run_nacre("--dir", str(machine), "install", "--yes", **env)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("uncommitted", result.stderr)
+        self.assertEqual((machine / "configuration.nix").read_text(), "# local edits\n")
+        self.assertEqual(self.deploys(), [])
+        result = self.run_nacre(
+            "--dir", str(machine), "install", "--yes", "--force", **env
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_install_refuses_a_configuration_that_git_ignores(self):
+        machine, env = self.new_machine()
+        git = ["git", "-C", str(machine)]
+        subprocess.run([*git, "rm", "-q", "--cached", "configuration.nix"], check=True)
+        (machine / ".gitignore").write_text("configuration.nix\n")
+        result = self.run_nacre(
+            "--dir", str(machine), "install", "--yes", "--force", **env
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("configuration.nix", result.stderr.splitlines()[-1])
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(self.deploys(), [])
+
+    def test_install_runs_after_an_upgrade_in_a_checkout_without_a_commit(self):
+        machine, env = self.new_machine()
+        args = ["--dir", str(machine), "install", "--yes"]
+        result = self.run_nacre(*args, "--snapshot", "2020-01-01", **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.run_nacre(
+            "--dir", str(machine), "upgrade", "system", NACRE_ROOT=str(self.root)
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn('"2020-01-01"', (machine / "configuration.nix").read_text())
+        result = self.run_nacre(*args, **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_install_runs_a_third_time_in_a_checkout_without_a_commit(self):
+        machine, env = self.new_machine()
+        for snapshot in ("2026-01-03", "2026-01-04"):
+            result = self.run_nacre(
+                "--dir", str(machine), "install", "--snapshot", snapshot, "--yes", **env
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            'arch.snapshot = "2026-01-04";', (machine / "configuration.nix").read_text()
+        )
+
     def tearDown_install(self):
         shutil.rmtree(self.flake / ".git", ignore_errors=True)
         shutil.rmtree(self.root / "machine", ignore_errors=True)

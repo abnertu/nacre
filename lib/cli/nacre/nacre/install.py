@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import hardware, releases
 from .aur import ReviewStopped, require_locked, unlocked, upgrade_aur
-from .common import Refusal, Usage, on_nixos, query
+from .common import Refusal, Usage, on_nixos, query, stage_without_commit
 from .deploy import deploy
 from .machine import Machine
 from .mirrors import live_mirrors
@@ -254,6 +254,8 @@ class Installer:
                 ["add", "flake.nix", "configuration.nix"],
             ):
                 subprocess.run(["git", "-C", str(flake), *args], check=True)
+        else:
+            stage_without_commit(flake, "configuration.nix")
         if runner_files:
             subprocess.run(
                 [
@@ -372,24 +374,27 @@ class Installer:
                 )
 
     def uncommitted(self) -> bool:
-        """Whether configuration.nix differs from the committed version."""
+        """Whether Git holds no version of configuration.nix, or the file
+        differs from it. The version is the one in HEAD; in a checkout
+        without a commit it is the one in the index."""
+        base = ["HEAD"] if self.committed() else []
+        version = f"{base[0] if base else ''}:./configuration.nix"
         return (
-            subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    str(self.machine.flake),
-                    "diff",
-                    "--quiet",
-                    "HEAD",
-                    "--",
-                    "configuration.nix",
-                ],
-                capture_output=True,
-                check=False,
-            ).returncode
-            != 0
+            self.git("cat-file", "-e", version) != 0
+            or self.git("diff", "--quiet", *base, "--", "configuration.nix") != 0
         )
+
+    def committed(self) -> bool:
+        """Whether the machine checkout has a commit."""
+        return self.git("rev-parse", "--verify", "--quiet", "HEAD") == 0
+
+    def git(self, *args: str) -> int:
+        """The exit status of a quiet Git command in the machine flake."""
+        return subprocess.run(
+            ["git", "-C", str(self.machine.flake), *args],
+            capture_output=True,
+            check=False,
+        ).returncode
 
     def render(self) -> str:
         """configuration.nix from the template; raise `Refusal` on a bad value."""
