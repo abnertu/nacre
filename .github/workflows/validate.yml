@@ -66,14 +66,22 @@ jobs:
         with:
           store-on-temporary-disk: true
 
-      # `flake check --no-build` writes nothing to the store. The AI home reads
-      # the gh source through import-from-derivation, so it is realised first.
+      # `flake check --no-build` evaluates with a read-only store: it cannot
+      # import a generated file or read a path that is not in the store yet.
+      # A dry-run build of the checks and packages first writes their
+      # derivations, generated files and import-from-derivation sources.
       - name: Evaluate Flake Outputs
         id: check
         shell: bash # adds pipefail, so tee cannot mask a failed evaluation
         run: |
+          outputs() {
+            nix eval --no-update-lock-file --json ".#$1.x86_64-linux" --apply builtins.attrNames |
+              jq -r --arg set "$1" '.[] | ".#\($set).x86_64-linux." + .'
+          }
           {
-            nix build --no-update-lock-file --no-link --inputs-from . nixpkgs#gh.src &&
+            mapfile -t installables < <(outputs checks && outputs packages) &&
+              ((${#installables[@]} > 0)) &&
+              nix build --no-update-lock-file --dry-run "${installables[@]}" &&
               nix flake check --no-update-lock-file --no-build
           } 2>&1 | tee "$RUNNER_TEMP/check.log"
 
