@@ -11,7 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from .common import ROOT, config_home, on_nixos, pending_work, query, revision
+from .aur import lock_path, read_lock
+from .common import ROOT, Refusal, config_home, on_nixos, pending_work, query, revision
 from .generations import current_generation, link
 from .machine import Machine, last_switch
 from .packages import ManifestError, State, duplicates, load_manifest
@@ -54,6 +55,7 @@ def checkhealth(machine: Machine) -> int:
             check_backups,
             check_packages,
             check_patched,
+            check_aur,
         ]
     )
     problems = 0
@@ -205,6 +207,47 @@ def check_packages(machine: Machine) -> Finding:
         else None
     )
     return Finding("packages", problem, "no package has two managers")
+
+
+def check_aur(machine: Machine) -> Finding:
+    """Whether each declared AUR package has a lock entry and its locked version."""
+    try:
+        rows = load_manifest(machine, capture=True)
+    except ManifestError as error:
+        return Finding("aur", f"cannot read the package manifest: {error}", "")
+    try:
+        lock = read_lock(lock_path(machine))
+    except Refusal as error:
+        return Finding("aur", str(error), "")
+    declared = {
+        row["native"] or row["name"]: row["hold"]
+        for row in rows
+        if row["manager"] == "aur"
+    }
+    unlocked = sorted(set(declared) - set(lock))
+    drifted = sorted(
+        f"{name} {installed} (locked {lock[name]['version']})"
+        for name, held in declared.items()
+        if name in lock and not held
+        for installed in [installed_version(name)]
+        if installed is not None and installed != lock[name]["version"]
+    )
+    problems = (
+        [f"no aur.lock entry for {' '.join(unlocked)}; run nacre upgrade aur"]
+        if unlocked
+        else []
+    ) + (
+        [f"not the locked version: {'; '.join(drifted)}; run nacre upgrade system"]
+        if drifted
+        else []
+    )
+    return Finding("aur", "; ".join(problems) or None, "AUR packages match aur.lock")
+
+
+def installed_version(name: str) -> str | None:
+    """The installed version of a pacman package, or None."""
+    output = query("pacman", "-Q", name)
+    return output.split()[1] if output else None
 
 
 def check_patched(machine: Machine) -> Finding:

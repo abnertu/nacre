@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from . import releases
+from .aur import lock_before_upgrade, require_locked
 from .common import Refusal, Usage, on_nixos
 from .deploy import advance_snapshot, deploy
 from .machine import Machine
@@ -59,10 +60,15 @@ def target(text: str, match: re.Match[str], ref: str, old_rev: str) -> str | Non
 
 
 def upgrade_system(machine: Machine) -> int:
-    """Move arch.snapshot to yesterday, then deploy in update mode."""
-    # The ISO bootstrap keeps the date that the base system came from.
-    if not on_nixos() and not os.environ.get("NACRE_KEEP_SNAPSHOT"):
-        advance_snapshot(machine)
+    """Move aur.lock to the AUR head and arch.snapshot to yesterday, then
+    deploy in update mode."""
+    if not on_nixos():
+        # The ISO bootstrap keeps the date that the base system came from.
+        if os.environ.get("NACRE_KEEP_SNAPSHOT"):
+            require_locked(machine)
+        else:
+            lock_before_upgrade(machine)
+            advance_snapshot(machine)
     return deploy(machine, "update")
 
 

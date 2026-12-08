@@ -115,10 +115,10 @@ def write_lock(path: Path, packages: dict[str, Entry]) -> None:
     path.write_text(text + "\n")
 
 
-def declared(machine: Machine) -> dict[str, bool]:
+def declared(machine: Machine, *, capture: bool = False) -> dict[str, bool]:
     """Each declared AUR pkgname, mapped to whether it is held."""
     try:
-        rows = load_manifest(machine, capture=False)
+        rows = load_manifest(machine, capture=capture)
     except ManifestError as error:
         raise Refusal(str(error)) from None
     return {
@@ -144,8 +144,11 @@ def rpc_info(names: list[str]) -> dict[str, dict[str, object]]:
     info = cast(dict[str, object], answer) if isinstance(answer, dict) else {}
     if info.get("type") != "multiinfo":
         raise Unavailable("the RPC answer is not an info result")
-    results = cast(list[dict[str, object]], info["results"])
-    return {str(result["Name"]): result for result in results}
+    try:
+        results = cast(list[dict[str, object]], info["results"])
+        return {str(result["Name"]): result for result in results}
+    except (KeyError, TypeError) as error:
+        raise Unavailable(f"the RPC answer lacks {error}") from None
 
 
 def cache_dir() -> Path:
@@ -200,7 +203,9 @@ def head_entry(
     pkgname: str, result: dict[str, object], heads: dict[str, tuple[str, str]]
 ) -> Entry:
     """The entry of `pkgname` at the head of its base, or OSError naming the problem."""
-    base = str(result["PackageBase"])
+    base = result.get("PackageBase")
+    if not isinstance(base, str):
+        raise OSError("the RPC answer names no package base")
     if base not in heads:
         heads[base] = fetch_head(base)
     commit, text = heads[base]
@@ -242,16 +247,52 @@ def move(targets: list[str], old: dict[str, Entry], new: dict[str, Entry]) -> bo
             failed = True
             report(f"{name} {'kept' if name in old else 'not locked'}: {error}")
             continue
-        previous = old.get(name)
-        if previous is None:
-            report(f"{name} {entry['version']} ({entry['commit'][:12]})")
-        elif previous["commit"] != entry["commit"]:
-            report(
-                f"{name} {previous['version']} -> {entry['version']} "
-                f"({entry['commit'][:12]})"
-            )
         new[name] = entry
     return failed
+
+
+def keep_bases(
+    packages: dict[str, bool], old: dict[str, Entry], new: dict[str, Entry]
+) -> bool:
+    """Undo each move that splits a base over two commits; return whether one did.
+
+    A held or failed pkgname keeps its commit, so its siblings keep theirs.
+    """
+    commits: dict[str, set[str]] = {}
+    for name in packages:
+        if name in new:
+            commits.setdefault(new[name]["base"], set()).add(new[name]["commit"])
+    split = False
+    for name in sorted(packages):
+        entry = new.get(name)
+        if entry is None or len(commits[entry["base"]]) < 2 or old.get(name) == entry:
+            continue
+        split = True
+        report(
+            f"{name} {'kept' if name in old else 'not locked'}: another pkgname of "
+            f"{entry['base']} keeps its commit; release its hold to move the base"
+        )
+        if name in old:
+            new[name] = old[name]
+        else:
+            del new[name]
+    return split
+
+
+def track(path: Path) -> bool:
+    """Make a Git checkout's flake see the lock; return whether that failed."""
+    inside = git(path.parent, "rev-parse", "--is-inside-work-tree")
+    if (
+        inside.returncode != 0
+        or git(path.parent, "ls-files", "--error-unmatch", "--", path.name).returncode
+        == 0
+    ):
+        return False
+    added = git(path.parent, "add", "--intent-to-add", "--", path.name)
+    if added.returncode != 0:
+        report(f"the flake cannot read {path.name}: {added.stderr.strip()}")
+        return True
+    return False
 
 
 def upgrade_aur(machine: Machine, *, add_only: bool = False) -> int:
@@ -264,22 +305,58 @@ def upgrade_aur(machine: Machine, *, add_only: bool = False) -> int:
     path = lock_path(machine)
     old = read_lock(path)
     packages = declared(machine)
+    if not packages and not path.exists():
+        return 0
     targets = [
         name
         for name, held in sorted(packages.items())
         if name not in old or not (held or add_only)
     ]
     new = {name: entry for name, entry in old.items() if add_only or name in packages}
-    for name in sorted(set(old) - set(new)):
-        report(f"{name} removed; it is no longer declared")
     try:
         failed = move(targets, old, new) if targets else False
     except Unavailable as error:
         report(f"unchanged; the AUR did not answer: {error}")
         return 1
+    failed = keep_bases(packages, old, new) or failed
+    for name in sorted(new):
+        entry, previous = new[name], old.get(name)
+        if previous is None:
+            report(f"{name} {entry['version']} ({entry['commit'][:12]})")
+        elif previous["commit"] != entry["commit"]:
+            report(
+                f"{name} {previous['version']} -> {entry['version']} "
+                f"({entry['commit'][:12]})"
+            )
+    for name in sorted(set(old) - set(new)):
+        report(f"{name} removed; it is no longer declared")
     if new != old or not path.exists():
-        created = not path.exists()
         write_lock(path, new)
-        if created:
-            git(path.parent, "add", "--intent-to-add", "--", path.name)
+    failed = track(path) or failed
     return 1 if failed else 0
+
+
+def require_locked(machine: Machine) -> None:
+    """Refuse while a declared AUR package has no aur.lock entry."""
+    unlocked = sorted(set(declared(machine)) - set(read_lock(lock_path(machine))))
+    if unlocked:
+        raise Refusal(
+            "declared AUR packages have no aur.lock entry: "
+            + " ".join(unlocked)
+            + "; run nacre upgrade aur"
+        )
+
+
+def lock_before_upgrade(machine: Machine) -> None:
+    """Move aur.lock for `nacre upgrade system`; refuse while a package stays unlocked.
+
+    A failed lock command keeps the entries that it could not move, so the
+    upgrade goes on with them.
+    """
+    if upgrade_aur(machine) != 0:
+        print(
+            "warning: nacre upgrade aur did not move every entry; "
+            "the upgrade keeps the entries above",
+            file=sys.stderr,
+        )
+    require_locked(machine)

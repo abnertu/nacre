@@ -54,6 +54,10 @@ class NacreTests(unittest.TestCase):
         self.script(
             bin_dir / "nix",
             f'echo "nix $*" >> {self.calls}\n'
+            # A machine without AUR packages, unless a test declares some.
+            'if [[ " $* " == *"lib.packageManifest"* && -z ${FAKE_EVAL:-} ]]; then\n'
+            '  echo "[]"; exit 0\n'
+            "fi\n"
             'if [[ " $* " == *" eval "* && -n ${NACRE_TEST_STORE:-} ]]; then\n'
             f'  exec {NIX} --store "$NACRE_TEST_STORE" "$@"\n'
             "fi\n"
@@ -1043,8 +1047,9 @@ class NacreTests(unittest.TestCase):
 
     # nacre upgrade aur, against local Git repositories as the AUR.
 
-    def aur_setup(self, declared, *, unsatisfied=()):
-        """Declare AUR packages {pkgname: held}; fake pacman refuses `unsatisfied`."""
+    def aur_setup(self, declared, *, unsatisfied=(), installed=None):
+        """Declare AUR packages {pkgname: held}; fake pacman refuses `unsatisfied`
+        and reports the `installed` {pkgname: version}."""
         self.aur = self.root / "aur"
         (self.aur / "rpc/v5").mkdir(parents=True, exist_ok=True)
         self.aur_rpc = {}
@@ -1063,8 +1068,15 @@ class NacreTests(unittest.TestCase):
         manifest = self.root / "manifest.json"
         manifest.write_text(json.dumps(rows))
         refused = " ".join(unsatisfied)
+        versions = "".join(
+            f"  {name}) echo '{name} {version}'; exit 0 ;;\n"
+            for name, version in (installed or {}).items()
+        )
         self.script(
             self.root / "bin/pacman",
+            "if [[ $1 == -Q ]]; then\n  case $2 in\n"
+            + versions
+            + "  esac\n  exit 1\nfi\n"
             f'refused=" {refused} "\n'
             'for a; do [[ $refused == *" $a "* ]] && exit 1; done\nexit 0',
         )
@@ -1176,6 +1188,38 @@ class NacreTests(unittest.TestCase):
         self.assertEqual(set(lock), {"one", "two"})
         self.assertEqual({entry["commit"] for entry in lock.values()}, {head})
 
+    def test_upgrade_aur_keeps_a_base_whose_held_pkgname_stays(self):
+        self.aur_setup({"one": True, "two": False})
+        old = self.aur_commit("pair", "1.0-1", pkgnames=["one", "two"])
+        locked = {
+            "one": self.entry("pair", old, "1.0-1"),
+            "two": self.entry("pair", old, "1.0-1"),
+        }
+        self.aur_lock(locked)
+        self.aur_commit("pair", "1.1-1", pkgnames=["one", "two"])
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(
+            "two kept: another pkgname of pair keeps its commit", result.stderr
+        )
+        self.assertNotIn("->", result.stderr)
+        self.assertEqual(self.aur_lock(), locked)
+
+    def test_upgrade_aur_adds_an_untracked_lock_to_git(self):
+        self.aur_setup({"foo": False})
+        old = self.aur_commit("foo", "1.0-1")
+        subprocess.run(["git", "init", "-q", str(self.flake)], check=True)
+        self.aur_lock({"foo": self.entry("foo", old, "1.0-1")})
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        tracked = subprocess.run(
+            ["git", "-C", str(self.flake), "ls-files", "--", "aur.lock"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(tracked.stdout, "aur.lock\n")
+
     def test_upgrade_aur_keeps_an_entry_that_the_aur_lacks(self):
         self.aur_setup({"foo": False, "gone": False})
         self.aur_commit("foo", "1.0-1")
@@ -1235,6 +1279,113 @@ class NacreTests(unittest.TestCase):
             "foo kept: no repository package satisfies libnowhere.so", result.stderr
         )
         self.assertEqual(self.aur_lock(), {"foo": self.entry("foo", old, "1.0-1")})
+
+    def test_upgrade_system_goes_on_with_the_lock_when_the_aur_does_not_answer(self):
+        self.aur_setup({"foo": False})
+        old = self.aur_commit("foo", "1.0-1")
+        self.aur_lock({"foo": self.entry("foo", old, "1.0-1")})
+        (self.aur / "rpc/v5/info").unlink()
+        before = (self.flake / "aur.lock").read_bytes()
+        result = self.run_nacre("upgrade", "system", NACRE_ROOT=str(self.root))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            "warning: nacre upgrade aur did not move every entry", result.stderr
+        )
+        self.assertEqual((self.flake / "aur.lock").read_bytes(), before)
+        self.assertIn("deploy --update", self.recorded())
+
+    def test_upgrade_system_refuses_an_unlocked_package_before_any_change(self):
+        self.aur_setup({"foo": False})
+        configuration = self.flake / "configuration.nix"
+        configuration.write_text('{\n  arch.snapshot = "2020-01-01";\n}\n')
+        result = self.run_nacre("upgrade", "system", NACRE_ROOT=str(self.root))
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("have no aur.lock entry: foo", result.stderr)
+        self.assertIn('arch.snapshot = "2020-01-01";', configuration.read_text())
+        self.assertFalse(any(" build " in call for call in self.recorded()))
+
+    def test_iso_bootstrap_keeps_the_aur_lock(self):
+        self.aur_setup({"foo": False})
+        old = self.aur_commit("foo", "1.0-1")
+        self.aur_lock({"foo": self.entry("foo", old, "1.0-1")})
+        self.aur_commit("foo", "1.1-1")
+        before = (self.flake / "aur.lock").read_bytes()
+        result = self.run_nacre(
+            "upgrade", "system", NACRE_ROOT=str(self.root), NACRE_KEEP_SNAPSHOT="1"
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.flake / "aur.lock").read_bytes(), before)
+
+    def test_iso_bootstrap_refuses_an_unlocked_package_before_any_build(self):
+        self.aur_setup({"foo": False})
+        result = self.run_nacre(
+            "upgrade", "system", NACRE_ROOT=str(self.root), NACRE_KEEP_SNAPSHOT="1"
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("have no aur.lock entry: foo", result.stderr)
+        self.assertFalse(any(" build " in call for call in self.recorded()))
+
+    def test_install_locks_only_the_missing_aur_packages(self):
+        env = self.prepare_install()
+        self.aur_setup({"foo": False, "bar": False})
+        old = self.aur_commit("foo", "1.0-1")
+        self.aur_commit("foo", "1.1-1")
+        head = self.aur_commit("bar", "2.0-1")
+        self.aur_lock({"foo": self.entry("foo", old, "1.0-1")})
+        result = self.run_nacre("install", "--role", "minimal", "--yes", **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.aur_lock(),
+            {
+                "foo": self.entry("foo", old, "1.0-1"),
+                "bar": self.entry("bar", head, "2.0-1"),
+            },
+        )
+        self.assertEqual(self.deploys(), ["deploy --plan", "deploy --update"])
+
+    def test_install_from_a_repository_keeps_its_lock(self):
+        env = self.prepare_install()
+        self.aur_setup({"foo": False})
+        self.aur_commit("foo", "1.0-1")
+        remote, _ = self.release_remote("v0.9.0", "v0.10.0")
+        env["NACRE_TEST_RELEASE_REMOTE"] = remote
+        machine = self.root / "restored"
+        result = self.run_nacre(
+            "--dir",
+            str(machine),
+            "install",
+            "--repo",
+            self.machine_repository(),
+            "--yes",
+            **env,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("have no aur.lock entry: foo", result.stderr)
+        self.assertFalse((machine / "aur.lock").exists())
+        self.assertEqual(self.deploys(), [])
+
+    def aur_health(self):
+        result = self.run_nacre("checkhealth", NACRE_ROOT=str(self.root))
+        return next(line for line in result.stdout.splitlines() if " aur " in line)
+
+    def test_checkhealth_names_an_unlocked_aur_package(self):
+        self.aur_setup({"foo": False}, installed={"foo": "1.0-1"})
+        self.assertEqual(
+            self.aur_health(),
+            "warn  aur       no aur.lock entry for foo; run nacre upgrade aur",
+        )
+
+    def test_checkhealth_names_an_aur_package_off_its_locked_version(self):
+        self.aur_setup({"foo": False}, installed={"foo": "0.9-1"})
+        self.aur_lock({"foo": self.entry("foo", "a" * 40, "1.0-1")})
+        self.assertIn("foo 0.9-1 (locked 1.0-1)", self.aur_health())
+
+    def test_checkhealth_accepts_a_held_aur_package_off_its_lock(self):
+        self.aur_setup({"foo": True}, installed={"foo": "0.9-1"})
+        self.aur_lock({"foo": self.entry("foo", "a" * 40, "1.0-1")})
+        self.assertEqual(
+            self.aur_health(), "ok    aur       AUR packages match aur.lock"
+        )
 
     def test_upgrade_self_offers_upgrade_system_for_missing_packages(self):
         env, _ = self.upgrade_machine("github:abnertu/nacre", "a" * 40)

@@ -13,7 +13,8 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from . import hardware, releases
-from .common import Refusal, Usage, query
+from .aur import require_locked, upgrade_aur
+from .common import Refusal, Usage, on_nixos, query
 from .deploy import deploy
 from .machine import Machine
 from .mirrors import live_mirrors
@@ -110,6 +111,9 @@ class Installer:
         interactive = sys.stdin.isatty()
         if self.repo:
             self.clone()
+            # A restored machine keeps its committed lock.
+            if not on_nixos():
+                require_locked(self.machine)
             return self.apply(interactive)
         # Look the release up first: a failure must stop before any write.
         url = (
@@ -124,6 +128,10 @@ class Installer:
         self.write_configuration(content.replace("  # @runner@", runner), url)
         if self.checkout_only:
             return 0
+        if not on_nixos():
+            # A new machine locks its AUR packages at head; no entry moves.
+            upgrade_aur(self.machine, add_only=True)
+            require_locked(self.machine)
         return self.apply(interactive)
 
     def apply(self, interactive: bool) -> int:

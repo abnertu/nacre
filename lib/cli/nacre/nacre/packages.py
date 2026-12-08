@@ -47,12 +47,23 @@ class ManifestError(Exception):
         self.status = status
 
 
+# The manifests that this process evaluated, by target and Nix arguments.
+_manifests: dict[tuple[str, ...], list[Row]] = {}
+
+
 def load_manifest(machine: Machine, *, capture: bool) -> list[Row]:
-    """Evaluate the package manifest of the checkout.
+    """Evaluate the package manifest of the checkout, once for each process.
 
     With `capture`, Nix's diagnostic goes into the ManifestError; otherwise
     Nix prints it, and the error carries the exit status only.
     """
+    key = (machine.target("lib.packageManifest"), *machine.nix_args)
+    if key not in _manifests:
+        _manifests[key] = evaluate_manifest(machine, capture=capture)
+    return _manifests[key]
+
+
+def evaluate_manifest(machine: Machine, *, capture: bool) -> list[Row]:
     result = subprocess.run(
         [
             "nix",
