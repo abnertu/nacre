@@ -1,0 +1,255 @@
+From ad48ebd98f012af7998f8c30c6b4e00197704ebd Mon Sep 17 00:00:00 2001
+From: abner <qw0207060413@gmail.com>
+Date: Wed, 9 Dec 2026 00:57:59 +0800
+Subject: [PATCH] fix(hyprland): focus a taskbar window by its stableId
+
+Hyprland 0.57 gives each client a stableId besides its address and sets
+the ext-foreign-toplevel identifier to that stableId. A taskbar entry
+without a wlr handle passes this identifier to focusWindow, which
+dispatched it as an address, so the click focused nothing.
+
+Map the identifier to the client's address. Query the clients once more
+when no client matches, in case the window opened after the last
+refresh, and log a warning when the identifier still names no client.
+---
+ .../hyprland/hyprland_workspace_backend.cpp   | 41 +++++++-
+ .../hyprland/hyprland_workspace_backend.h     |  2 +
+ tests/hyprland_workspace_backend_test.cpp     | 97 +++++++++++++++++++
+ 3 files changed, 137 insertions(+), 3 deletions(-)
+
+diff --git a/src/compositors/hyprland/hyprland_workspace_backend.cpp b/src/compositors/hyprland/hyprland_workspace_backend.cpp
+index 9ed32e1..a31779f 100644
+--- a/src/compositors/hyprland/hyprland_workspace_backend.cpp
++++ b/src/compositors/hyprland/hyprland_workspace_backend.cpp
+@@ -222,15 +222,43 @@ std::optional<std::string> HyprlandWorkspaceBackend::focusedWindowId() const {
+   return m_focusedWindowId;
+ }
+
++std::optional<std::uint64_t> HyprlandWorkspaceBackend::resolveWindowAddress(const std::string& windowId) {
++  const auto parsed = compositors::hyprland::parseWindowAddress(windowId);
++  if (!parsed.has_value()) {
++    return std::nullopt;
++  }
++  // Hyprland 0.57 sets the ext-foreign-toplevel identifier to the client's
++  // stableId. A taskbar entry without a wlr handle passes that identifier, so
++  // map it to the client's address. Query the clients again once, in case the
++  // window opened after the last refresh.
++  for (int attempt = 0; attempt < 2; ++attempt) {
++    if (m_toplevels.contains(*parsed)) {
++      return parsed;
++    }
++    for (const auto& [address, toplevel] : m_toplevels) {
++      if (toplevel.stableId != 0 && toplevel.stableId == *parsed) {
++        return address;
++      }
++    }
++    if (attempt == 0) {
++      refreshClients();
++      recomputeWorkspaceFlags();
++      notifyChanged();
++    }
++  }
++  return std::nullopt;
++}
++
+ void HyprlandWorkspaceBackend::focusWindow(const std::string& windowId) {
+   if (windowId.empty()) {
+     return;
+   }
+-  const auto normalized = compositors::hyprland::normalizeWindowId(windowId);
+-  if (normalized.empty()) {
++  const auto address = resolveWindowAddress(windowId);
++  if (!address.has_value()) {
++    kLog.warn("cannot focus window {}: no Hyprland client has this address or stableId", windowId);
+     return;
+   }
+-  const std::string target = "address:0x" + normalized;
++  const std::string target = "address:0x" + compositors::hyprland::formatWindowAddress(*address);
+   if (m_runtime.configIsLua()) {
+     m_runtime.request(std::format("dispatch hl.dsp.focus({{window = \"{}\"}})", target));
+     m_runtime.request(std::format(R"(dispatch hl.dsp.window.alter_zorder({{mode = "top", window = "{}"}}))", target));
+@@ -562,6 +590,13 @@ void HyprlandWorkspaceBackend::refreshClients() {
+     }
+
+     ToplevelState state;
++    if (const auto stableIt = item.find("stableId"); stableIt != item.end()) {
++      if (stableIt->is_string()) {
++        state.stableId = parseHexAddress(stableIt->get<std::string>()).value_or(0);
++      } else if (stableIt->is_number_unsigned()) {
++        state.stableId = stableIt->get<std::uint64_t>();
++      }
++    }
+     if (const auto wsIt = item.find("workspace"); wsIt != item.end() && wsIt->is_object()) {
+       const auto identity = parseJsonWorkspaceIdentity(*wsIt, m_ipcSchema);
+       if (!identity.has_value()) {
+diff --git a/src/compositors/hyprland/hyprland_workspace_backend.h b/src/compositors/hyprland/hyprland_workspace_backend.h
+index bbb4441..770b296 100644
+--- a/src/compositors/hyprland/hyprland_workspace_backend.h
++++ b/src/compositors/hyprland/hyprland_workspace_backend.h
+@@ -94,6 +94,7 @@ private:
+   };
+
+   struct ToplevelState {
++    std::uint64_t stableId = 0;
+     std::string workspaceKey;
+     std::string appId;
+     std::string title;
+@@ -106,6 +107,7 @@ private:
+   WorkspaceRefreshResult refreshWorkspaces();
+   void refreshMonitors();
+   void refreshClients();
++  std::optional<std::uint64_t> resolveWindowAddress(const std::string& windowId);
+   void recomputeWorkspaceFlags();
+   void ensureSnapshotFresh() const;
+   void applyWorkspaceIdChange(std::uint32_t oldId, std::uint32_t newId, std::string_view newName);
+diff --git a/tests/hyprland_workspace_backend_test.cpp b/tests/hyprland_workspace_backend_test.cpp
+index 8886f5c..2726714 100644
+--- a/tests/hyprland_workspace_backend_test.cpp
++++ b/tests/hyprland_workspace_backend_test.cpp
+@@ -6,6 +6,7 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include <filesystem>
++#include <mutex>
+ #include <optional>
+ #include <print>
+ #include <string>
+@@ -14,6 +15,7 @@
+ #include <sys/un.h>
+ #include <thread>
+ #include <unistd.h>
++#include <utility>
+ #include <vector>
+
+ namespace {
+@@ -27,6 +29,8 @@ namespace {
+     NormalIdentity,
+     Mixed,
+     Malformed,
++    StableIds,
++    StableIdsOpened,
+   };
+
+   // Named workspaces (`workspace = name:0, ...`) get negative ids, in an order unrelated to
+@@ -260,7 +264,59 @@ namespace {
+     {"name": "WAYLAND-1", "activeWorkspace": {"address": "8", "type": "numbered", "name": "Eight"}}
+   ])";
+
++  // Hyprland 0.57 gives each client a stableId besides its address. The
++  // ext-foreign-toplevel identifier carries the stableId, not the address.
++  constexpr std::string_view kStableIdClientsJson = R"([
++    {
++      "address": "0x100",
++      "stableId": "18000080",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Terminal",
++      "initialClass": "org.example.Terminal",
++      "title": "Terminal",
++      "at": [0, 0]
++    }
++  ])";
++
++  // A window that opened after the last refresh, on the empty workspace "2".
++  constexpr std::string_view kStableIdOpenedClientsJson = R"([
++    {
++      "address": "0x100",
++      "stableId": "18000080",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Terminal",
++      "initialClass": "org.example.Terminal",
++      "title": "Terminal",
++      "at": [0, 0]
++    },
++    {
++      "address": "0x101",
++      "stableId": "18000081",
++      "workspace": {"address": "2", "type": "numbered", "name": "Two"},
++      "class": "org.example.Viewer",
++      "initialClass": "org.example.Viewer",
++      "title": "Viewer",
++      "at": [0, 0]
++    }
++  ])";
++
+   std::string gRuntimeDir;
++  std::mutex gRequestsMutex;
++  std::vector<std::string> gRequests;
++
++  std::vector<std::string> takeRequests() {
++    const std::lock_guard lock(gRequestsMutex);
++    return std::exchange(gRequests, {});
++  }
++
++  bool anyRequestContains(const std::vector<std::string>& requests, std::string_view text) {
++    for (const auto& request : requests) {
++      if (request.contains(text)) {
++        return true;
++      }
++    }
++    return false;
++  }
+
+   void removeRuntimeDir() {
+     std::error_code ec;
+@@ -268,6 +324,12 @@ namespace {
+   }
+
+   std::string replyFor(std::string_view command, SnapshotSchema schema) {
++    if (schema == SnapshotSchema::StableIds || schema == SnapshotSchema::StableIdsOpened) {
++      if (command.contains("j/clients")) {
++        return std::string(schema == SnapshotSchema::StableIds ? kStableIdClientsJson : kStableIdOpenedClientsJson);
++      }
++      schema = SnapshotSchema::TypedIdentity;
++    }
+     if (command.contains("j/workspaces")) {
+       switch (schema) {
+       case SnapshotSchema::Legacy:
+@@ -350,6 +412,10 @@ namespace {
+         }
+         request.append(buffer, buffer + bytes);
+       }
++      {
++        const std::lock_guard lock(gRequestsMutex);
++        gRequests.push_back(request);
++      }
+       const std::string reply = replyFor(request, schema.load());
+       (void)::send(client, reply.data(), reply.size(), MSG_NOSIGNAL);
+       ::close(client);
+@@ -659,6 +725,37 @@ int main() {
+     checkSpecialWorkspaceToggle(backend, schema);
+   }
+
++  schema.store(SnapshotSchema::StableIds);
++  {
++    compositors::hyprland::HyprlandRuntime runtime;
++    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
++    TEST_CHECK(backend.connectSocket());
++
++    // A taskbar entry without a wlr handle focuses by its ext identifier, the stableId.
++    (void)takeRequests();
++    backend.focusWindow("18000080");
++    const auto byStableId = takeRequests();
++    TEST_CHECK(anyRequestContains(byStableId, "address:0x100"));
++    TEST_CHECK(!anyRequestContains(byStableId, "address:0x18000080"));
++
++    // An identifier that names no client dispatches no focus.
++    backend.focusWindow("deadbeef");
++    TEST_CHECK(!anyRequestContains(takeRequests(), "address:0xdeadbeef"));
++
++    // The query for a window that opened after the last refresh also updates the
++    // workspaces and notifies the subscribers.
++    int changes = 0;
++    backend.setChangeCallback([&changes] { ++changes; });
++    const auto* emptyTwo = findWorkspace(backend.all(), "2");
++    TEST_CHECK(emptyTwo != nullptr && !emptyTwo->occupied);
++    schema.store(SnapshotSchema::StableIdsOpened);
++    backend.focusWindow("18000081");
++    TEST_CHECK(anyRequestContains(takeRequests(), "address:0x101"));
++    const auto* occupiedTwo = findWorkspace(backend.all(), "2");
++    TEST_CHECK(occupiedTwo != nullptr && occupiedTwo->occupied);
++    TEST_CHECK(changes == 1);
++  }
++
+   stop.store(true);
+   ::shutdown(requestListener, SHUT_RDWR);
+   ::close(requestListener);

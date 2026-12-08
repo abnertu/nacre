@@ -149,10 +149,20 @@ Recovery restores content only if the current state matches the recorded transit
 ## Patched Noctalia
 
 Noctalia 5.6.0 lists every Hyprland client in its taskbar and workspaces.
-Nacre patches it to skip RemoteApp resize edges, hidden XWayland helpers and the Fcitx candidate window.
-The patch identifies RemoteApp resize edges as untitled windows with a `winboat-` class. An untitled RemoteApp dialog gets no taskbar entry either.
-The patch also lets a taskbar click focus a window that Hyprland 0.57 names by its stableId instead of its address.
-Without it, a click on such an entry does nothing.
+Nacre applies four patches to its Hyprland backend:
+
+- A taskbar click focuses a window that Hyprland 0.57 names by its stableId instead of its address. Without this patch, a click on such an entry does nothing.
+- A client that Hyprland reports as `hidden` adds no taskbar entry and does not occupy its workspace.
+- A title change of a window shows in the taskbar without a focus change.
+- A floating XWayland client without a title adds no taskbar entry and does not occupy its workspace. This skips X11 menus, input panels and RemoteApp resize edges.
+- An untitled floating XWayland client can keep a taskbar entry through its foreign toplevel. A click on that entry focuses the client.
+
+Limits:
+
+- An untitled floating XWayland window, such as an untitled dialog, gets no workspace count. Its taskbar entry comes only from its foreign toplevel. A bar with an output filter drops that entry.
+- A hidden client, such as a swallowed window, gets no workspace count. A bar with an output filter drops its taskbar entry. Hyprland cannot focus a hidden client, so a click on its entry does nothing.
+- Hyprland sends no event when `hidden` changes. The change shows at the next focus change.
+
 `desktop.noctalia.patch` is on by default. Set it to `false` to use the unpatched package.
 
 On Arch, `nacre upgrade system` builds the patched package with `makepkg` after the repository transaction. It runs the upstream tests first.

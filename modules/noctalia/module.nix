@@ -1,7 +1,7 @@
-# The desktop session starts the native Noctalia shell, patched so that its
-# taskbar and workspaces skip RemoteApp resize edges, hidden XWayland helpers
-# and the Fcitx candidate window, and so that a taskbar click focuses a window
-# that Hyprland names by its stableId.
+# The desktop session starts the native Noctalia shell, patched so that a
+# taskbar click focuses a window that Hyprland names by its stableId, window
+# titles follow Hyprland's title events, and the taskbar and workspaces skip
+# hidden clients and untitled floating XWayland clients.
 {
   config,
   lib,
@@ -13,19 +13,23 @@ let
   archPatch = config.deployment.platform == "arch" && config.desktop.enable && cfg.patch;
   pkgs = inputs.nixpkgs.legacyPackages.${config.nixpkgs.hostPlatform};
   unstable = inputs.nixpkgs-unstable.legacyPackages.${config.nixpkgs.hostPlatform};
-  # The Noctalia version that the patch targets.
+  # The Noctalia version that the patches target.
   version = "5.6.0";
   # The Arch package release that the patched package follows. Bump
-  # patchRevision with each change of the patch or the source.
+  # patchRevision with each change of the patches or the source.
   archRelease = "2";
-  patchRevision = 4;
-  # The one patched source of both platforms. toml-test.patch is upstream's
-  # fix of a serialization test that fails with Arch's tomlplusplus.
+  patchRevision = 5;
+  # The one patched source of both platforms. The hyprland-* patches are an
+  # ordered series; each applies on the one before it. toml-test.patch is
+  # upstream's fix of a serialization test that fails with Arch's tomlplusplus.
   source = unstable.applyPatches {
     name = "noctalia-${version}-patched-source";
     inherit (unstable.noctalia) src;
     patches = [
-      ./remoteapp-taskbar.patch
+      ./hyprland-stable-id-focus.patch
+      ./hyprland-hidden-clients.patch
+      ./hyprland-window-title-event.patch
+      ./hyprland-untitled-xwayland-floats.patch
       ./toml-test.patch
     ];
   };
@@ -38,7 +42,7 @@ let
     pkgname=noctalia
     pkgver=${version}
     pkgrel=${release}
-    pkgdesc='A sleek, customizable desktop shell crafted for Wayland (Nacre RemoteApp and focus patch)'
+    pkgdesc='A sleek, customizable desktop shell crafted for Wayland (Nacre Hyprland taskbar patches)'
     arch=('x86_64')
     url='https://github.com/noctalia-dev/noctalia'
     license=('MIT')
@@ -93,7 +97,7 @@ let
 in
 {
   options.desktop.noctalia = {
-    patch = lib.mkEnableOption "the Nacre patch of the Noctalia taskbar and workspaces" // {
+    patch = lib.mkEnableOption "the Nacre patches of the Noctalia taskbar and workspaces" // {
       default = true;
     };
   };
@@ -138,7 +142,7 @@ in
     assertions = [
       {
         assertion = !(config.desktop.enable && cfg.patch) || unstable.noctalia.version == version;
-        message = "desktop.noctalia.patch targets Noctalia ${version}, but nixpkgs-unstable has ${unstable.noctalia.version}; update modules/noctalia/remoteapp-taskbar.patch or set desktop.noctalia.patch = false";
+        message = "desktop.noctalia.patch targets Noctalia ${version}, but nixpkgs-unstable has ${unstable.noctalia.version}; update the patches in modules/noctalia/ or set desktop.noctalia.patch = false";
       }
     ];
   };

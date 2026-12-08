@@ -1,0 +1,182 @@
+From 203af101ddcb7c92596acec7ba27ef9742f7a064 Mon Sep 17 00:00:00 2001
+From: abner <qw0207060413@gmail.com>
+Date: Wed, 9 Dec 2026 01:48:39 +0800
+Subject: [PATCH] fix(hyprland): skip clients that Hyprland reports as hidden
+
+Hyprland sets `hidden` on a client that it neither renders nor focuses:
+an X11 window of 1x1 or less, a swallowed window, and a new floating
+window without a valid geometry. The taskbar and the workspace list
+showed such a client as a window, and its workspace counted as
+occupied, though the entry could do nothing.
+
+Skip a client with `hidden` true in refreshClients. A missing key means
+false. Hyprland sets the flag for no window on a special or inactive
+workspace and for no inactive group member, so no window that the user
+can reach is dropped. Hyprland sends no event when the flag changes;
+the list follows at the next client refresh.
+---
+ .../hyprland/hyprland_workspace_backend.cpp   |  6 ++
+ tests/hyprland_workspace_backend_test.cpp     | 98 +++++++++++++++++++
+ 2 files changed, 104 insertions(+)
+
+diff --git a/src/compositors/hyprland/hyprland_workspace_backend.cpp b/src/compositors/hyprland/hyprland_workspace_backend.cpp
+index a31779f..2e591f2 100644
+--- a/src/compositors/hyprland/hyprland_workspace_backend.cpp
++++ b/src/compositors/hyprland/hyprland_workspace_backend.cpp
+@@ -575,6 +575,12 @@ void HyprlandWorkspaceBackend::refreshClients() {
+       continue;
+     }
+
++    // Hyprland neither renders nor focuses a hidden client, such as an X11 window
++    // of 1x1 or a swallowed window, so it is no window of the taskbar or a workspace.
++    if (item.value("hidden", false)) {
++      continue;
++    }
++
+     std::string addressStr;
+     if (const auto it = item.find("address"); it != item.end()) {
+       if (it->is_string()) {
+diff --git a/tests/hyprland_workspace_backend_test.cpp b/tests/hyprland_workspace_backend_test.cpp
+index 2726714..a930e5a 100644
+--- a/tests/hyprland_workspace_backend_test.cpp
++++ b/tests/hyprland_workspace_backend_test.cpp
+@@ -2,6 +2,7 @@
+ #include "compositors/hyprland/hyprland_workspace_backend.h"
+ #include "tests/test_check.h"
+
++#include <algorithm>
+ #include <atomic>
+ #include <cstdlib>
+ #include <cstring>
+@@ -31,6 +32,7 @@ namespace {
+     Malformed,
+     StableIds,
+     StableIdsOpened,
++    HiddenClients,
+   };
+
+   // Named workspaces (`workspace = name:0, ...`) get negative ids, in an order unrelated to
+@@ -300,6 +302,57 @@ namespace {
+     }
+   ])";
+
++  // Hyprland reports a client as hidden when it neither renders nor focuses it, such as
++  // an X11 window of 1x1 or a swallowed window. A hidden client may have a real size.
++  constexpr std::string_view kHiddenClientsJson = R"([
++    {
++      "address": "0x200",
++      "workspace": {"address": "2", "type": "numbered", "name": "Two"},
++      "class": "org.example.Helper",
++      "initialClass": "org.example.Helper",
++      "title": "Helper",
++      "at": [1524, 823],
++      "size": [1, 1],
++      "xwayland": true,
++      "floating": true,
++      "hidden": true,
++      "acceptsInput": false
++    },
++    {
++      "address": "0x201",
++      "stableId": "20000201",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Swallowed",
++      "initialClass": "org.example.Swallowed",
++      "title": "Swallowed window",
++      "at": [0, 0],
++      "size": [800, 600],
++      "xwayland": false,
++      "hidden": true,
++      "acceptsInput": false
++    },
++    {
++      "address": "0x202",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Grouped",
++      "initialClass": "org.example.Grouped",
++      "title": "Inactive group member",
++      "at": [0, 0],
++      "size": [800, 600],
++      "xwayland": false,
++      "hidden": false,
++      "acceptsInput": false
++    },
++    {
++      "address": "0x203",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Plain",
++      "initialClass": "org.example.Plain",
++      "title": "Plain window",
++      "at": [10, 7]
++    }
++  ])";
++
+   std::string gRuntimeDir;
+   std::mutex gRequestsMutex;
+   std::vector<std::string> gRequests;
+@@ -330,6 +383,12 @@ namespace {
+       }
+       schema = SnapshotSchema::TypedIdentity;
+     }
++    if (schema == SnapshotSchema::HiddenClients) {
++      if (command.contains("j/clients")) {
++        return std::string(kHiddenClientsJson);
++      }
++      schema = SnapshotSchema::TypedIdentity;
++    }
+     if (command.contains("j/workspaces")) {
+       switch (schema) {
+       case SnapshotSchema::Legacy:
+@@ -640,6 +699,37 @@ namespace {
+     TEST_CHECK(backend.openOverlayWorkspaceKeys(left) == std::vector<std::string>{"special:magic"});
+   }
+
++  // A hidden client gets no taskbar entry and does not occupy its workspace.
++  void checkHiddenClients(HyprlandWorkspaceBackend& backend) {
++    const auto all = backend.all();
++    const auto* two = findWorkspace(all, "2");
++    const auto* eight = findWorkspace(all, "8");
++    TEST_CHECK(two != nullptr && !two->occupied);
++    TEST_CHECK(eight != nullptr && eight->occupied);
++
++    const auto appIds = backend.appIdsByWorkspace(nullptr);
++    TEST_CHECK(!appIds.contains("2"));
++    TEST_CHECK(
++        appIds.contains("8")
++        && appIds.at("8").size() == 2
++        && std::ranges::contains(appIds.at("8"), "org.example.Grouped")
++        && std::ranges::contains(appIds.at("8"), "org.example.Plain")
++    );
++
++    const auto windows = backend.workspaceWindows(nullptr);
++    TEST_CHECK(findWindow(windows, "200") == nullptr);
++    TEST_CHECK(findWindow(windows, "201") == nullptr);
++    // Without focus but not hidden, as an inactive group member.
++    TEST_CHECK(findWindow(windows, "202") != nullptr);
++    // A client without the hidden key.
++    TEST_CHECK(findWindow(windows, "203") != nullptr);
++
++    // Hyprland cannot focus a hidden client, so its stableId dispatches no focus.
++    (void)takeRequests();
++    backend.focusWindow("20000201");
++    TEST_CHECK(!anyRequestContains(takeRequests(), "address:0x201"));
++  }
++
+ } // namespace
+
+ int main() {
+@@ -756,6 +846,14 @@ int main() {
+     TEST_CHECK(changes == 1);
+   }
+
++  schema.store(SnapshotSchema::HiddenClients);
++  {
++    compositors::hyprland::HyprlandRuntime runtime;
++    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
++    TEST_CHECK(backend.connectSocket());
++    checkHiddenClients(backend);
++  }
++
+   stop.store(true);
+   ::shutdown(requestListener, SHUT_RDWR);
+   ::close(requestListener);

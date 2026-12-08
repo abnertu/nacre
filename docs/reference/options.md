@@ -223,7 +223,7 @@ Whether to enable the Hyprland Polkit authentication agent.
 
 ### `desktop.noctalia.patch`
 
-Whether to enable the Nacre patch of the Noctalia taskbar and workspaces.
+Whether to enable the Nacre patches of the Noctalia taskbar and workspaces.
 
 - Type: `boolean`
 - Default: `true`

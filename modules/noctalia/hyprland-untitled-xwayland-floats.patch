@@ -1,0 +1,243 @@
+From af916942018c271ff26ea6efc287cc6cac607271 Mon Sep 17 00:00:00 2001
+From: abner <qw0207060413@gmail.com>
+Date: Wed, 9 Dec 2026 01:49:32 +0800
+Subject: [PATCH] fix(hyprland): skip untitled floating XWayland clients
+
+Hyprland lists unmanaged X11 windows, such as menus, input panels and
+the resize edges of remote application windows, as floating XWayland
+clients. It exposes no override-redirect or skip-taskbar flag, so each
+of them got a taskbar entry and counted as a workspace window. An edge
+can keep an old size after a resize, so its geometry does not identify
+it.
+
+Skip a floating XWayland client with an empty title, as the taskbar
+already does for an untitled client without an app id. A tiled XWayland
+client and a native client stay, with or without a title. The cost is an
+untitled floating X11 dialog: it adds no workspace window, and its
+taskbar entry can come only from its foreign toplevel, which a click
+still focuses. A client that sets its title after it maps is listed
+through its title event.
+---
+ .../hyprland/hyprland_workspace_backend.cpp   |  19 ++++
+ .../hyprland/hyprland_workspace_backend.h     |   2 +
+ tests/hyprland_workspace_backend_test.cpp     | 101 ++++++++++++++++++
+ 3 files changed, 122 insertions(+)
+
+diff --git a/src/compositors/hyprland/hyprland_workspace_backend.cpp b/src/compositors/hyprland/hyprland_workspace_backend.cpp
+index 00a7da4..7ee84e7 100644
+--- a/src/compositors/hyprland/hyprland_workspace_backend.cpp
++++ b/src/compositors/hyprland/hyprland_workspace_backend.cpp
+@@ -240,6 +240,11 @@ std::optional<std::uint64_t> HyprlandWorkspaceBackend::resolveWindowAddress(cons
+         return address;
+       }
+     }
++    for (const auto& [address, stableId] : m_unlistedClients) {
++      if (address == *parsed || (stableId != 0 && stableId == *parsed)) {
++        return address;
++      }
++    }
+     if (attempt == 0) {
+       refreshClients();
+       recomputeWorkspaceFlags();
+@@ -271,6 +276,7 @@ void HyprlandWorkspaceBackend::focusWindow(const std::string& windowId) {
+ void HyprlandWorkspaceBackend::notifyCleanup() {
+   m_workspaces.clear();
+   m_toplevels.clear();
++  m_unlistedClients.clear();
+   m_activeWorkspaceByMonitor.clear();
+   m_openSpecialWorkspaceByMonitor.clear();
+   m_focusedWindowId.clear();
+@@ -568,6 +574,7 @@ void HyprlandWorkspaceBackend::refreshClients() {
+
+   std::unordered_map<std::uint64_t, ToplevelState> next;
+   next.reserve(json->size());
++  std::unordered_map<std::uint64_t, std::uint64_t> nextUnlisted;
+   std::string nextFocusedWindowId = m_focusedWindowId;
+
+   for (const auto& item : *json) {
+@@ -603,6 +610,16 @@ void HyprlandWorkspaceBackend::refreshClients() {
+         state.stableId = stableIt->get<std::uint64_t>();
+       }
+     }
++
++    // Hyprland lists unmanaged X11 windows, such as menus, input panels and resize
++    // edges, as floating XWayland clients and exposes no override-redirect flag. An
++    // untitled floating XWayland client is taken as one of them. This also skips an
++    // untitled X11 dialog. Hyprland still exports such a dialog as a foreign toplevel,
++    // so focusWindow keeps it. A title event lists the client once it sets a title.
++    if (item.value("xwayland", false) && item.value("floating", false) && item.value("title", "").empty()) {
++      nextUnlisted.emplace(*address, state.stableId);
++      continue;
++    }
+     if (const auto wsIt = item.find("workspace"); wsIt != item.end() && wsIt->is_object()) {
+       const auto identity = parseJsonWorkspaceIdentity(*wsIt, m_ipcSchema);
+       if (!identity.has_value()) {
+@@ -645,6 +662,7 @@ void HyprlandWorkspaceBackend::refreshClients() {
+   }
+
+   m_toplevels = std::move(next);
++  m_unlistedClients = std::move(nextUnlisted);
+   m_focusedWindowId = std::move(nextFocusedWindowId);
+ }
+
+@@ -939,6 +957,7 @@ void HyprlandWorkspaceBackend::handleEvent(std::string_view event, std::string_v
+       return;
+     }
+     m_toplevels.erase(*address);
++    m_unlistedClients.erase(*address);
+     refreshMonitors();
+     recomputeWorkspaceFlags();
+     notifyChanged();
+diff --git a/src/compositors/hyprland/hyprland_workspace_backend.h b/src/compositors/hyprland/hyprland_workspace_backend.h
+index 770b296..a2bdad0 100644
+--- a/src/compositors/hyprland/hyprland_workspace_backend.h
++++ b/src/compositors/hyprland/hyprland_workspace_backend.h
+@@ -137,6 +137,8 @@ private:
+   OutputNameResolver m_outputNameResolver;
+   std::vector<WorkspaceState> m_workspaces;
+   std::unordered_map<std::uint64_t, ToplevelState> m_toplevels;
++  // Clients that refreshClients does not list, but focusWindow can focus: address to stableId.
++  std::unordered_map<std::uint64_t, std::uint64_t> m_unlistedClients;
+   std::unordered_map<std::string, std::string> m_activeWorkspaceByMonitor;
+   // Special workspace open on each monitor, absent when it shows its regular workspace.
+   std::unordered_map<std::string, std::string> m_openSpecialWorkspaceByMonitor;
+diff --git a/tests/hyprland_workspace_backend_test.cpp b/tests/hyprland_workspace_backend_test.cpp
+index ab1338f..5e86a27 100644
+--- a/tests/hyprland_workspace_backend_test.cpp
++++ b/tests/hyprland_workspace_backend_test.cpp
+@@ -35,6 +35,7 @@ namespace {
+     HiddenClients,
+     TitleEvents,
+     TitleEventsOpened,
++    UntitledClients,
+   };
+
+   // Named workspaces (`workspace = name:0, ...`) get negative ids, in an order unrelated to
+@@ -386,6 +387,67 @@ namespace {
+     }
+   ])";
+
++  // Hyprland lists unmanaged X11 windows, such as menus and resize edges, as floating
++  // XWayland clients without a title. An edge can keep an old length after a resize.
++  constexpr std::string_view kUntitledClientsJson = R"([
++    {
++      "address": "0x400",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Viewer",
++      "initialClass": "org.example.Viewer",
++      "title": "",
++      "at": [100, 189],
++      "size": [662, 11],
++      "xwayland": true,
++      "floating": true
++    },
++    {
++      "address": "0x401",
++      "stableId": "20000401",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Viewer",
++      "initialClass": "org.example.Viewer",
++      "title": "",
++      "at": [115, 216],
++      "size": [400, 300],
++      "xwayland": true,
++      "floating": true
++    },
++    {
++      "address": "0x402",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Viewer",
++      "initialClass": "org.example.Viewer",
++      "title": "Viewer",
++      "at": [100, 200],
++      "size": [469, 800],
++      "xwayland": true,
++      "floating": true
++    },
++    {
++      "address": "0x403",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Tiled",
++      "initialClass": "org.example.Tiled",
++      "title": "",
++      "at": [0, 0],
++      "size": [934, 1016],
++      "xwayland": true,
++      "floating": false
++    },
++    {
++      "address": "0x404",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Native",
++      "initialClass": "org.example.Native",
++      "title": "",
++      "at": [200, 300],
++      "size": [376, 62],
++      "xwayland": false,
++      "floating": true
++    }
++  ])";
++
+   std::string gRuntimeDir;
+   std::mutex gRequestsMutex;
+   std::vector<std::string> gRequests;
+@@ -436,6 +498,12 @@ namespace {
+       }
+       schema = SnapshotSchema::TypedIdentity;
+     }
++    if (schema == SnapshotSchema::UntitledClients) {
++      if (command.contains("j/clients")) {
++        return std::string(kUntitledClientsJson);
++      }
++      schema = SnapshotSchema::TypedIdentity;
++    }
+     if (command.contains("j/workspaces")) {
+       switch (schema) {
+       case SnapshotSchema::Legacy:
+@@ -801,6 +869,31 @@ namespace {
+     TEST_CHECK(countRequests(takeRequests(), "j/clients") == 1);
+   }
+
++  void checkUntitledClients(HyprlandWorkspaceBackend& backend) {
++    const auto windows = backend.workspaceWindows(nullptr);
++    // Untitled floating XWayland clients: a resize edge and, as an accepted loss, a dialog.
++    TEST_CHECK(findWindow(windows, "400") == nullptr);
++    TEST_CHECK(findWindow(windows, "401") == nullptr);
++    // A titled floating XWayland client, an untitled tiled one and an untitled native one stay.
++    TEST_CHECK(findWindow(windows, "402") != nullptr);
++    TEST_CHECK(findWindow(windows, "403") != nullptr);
++    TEST_CHECK(findWindow(windows, "404") != nullptr);
++
++    // Hyprland exports the dialog as a foreign toplevel, so its stableId still focuses it.
++    (void)takeRequests();
++    backend.focusWindow("20000401");
++    const auto requests = takeRequests();
++    TEST_CHECK(anyRequestContains(requests, "address:0x401"));
++    TEST_CHECK(countRequests(requests, "j/clients") == 0);
++
++    // A closed unlisted client is forgotten, so its stableId queries the clients again.
++    auto& eventHandler = static_cast<compositors::hyprland::HyprlandEventHandler&>(backend);
++    eventHandler.handleEvent("closewindow", "401");
++    (void)takeRequests();
++    backend.focusWindow("20000401");
++    TEST_CHECK(countRequests(takeRequests(), "j/clients") == 1);
++  }
++
+ } // namespace
+
+ int main() {
+@@ -933,6 +1026,14 @@ int main() {
+     checkWindowTitleEvents(backend, schema);
+   }
+
++  schema.store(SnapshotSchema::UntitledClients);
++  {
++    compositors::hyprland::HyprlandRuntime runtime;
++    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
++    TEST_CHECK(backend.connectSocket());
++    checkUntitledClients(backend);
++  }
++
+   stop.store(true);
+   ::shutdown(requestListener, SHUT_RDWR);
+   ::close(requestListener);
