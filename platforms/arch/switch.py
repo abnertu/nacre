@@ -56,6 +56,10 @@ AUR_SOURCES = (
 )
 # The directory under the XDG cache home that holds Nacre's builds.
 CACHE = "nacre"
+# The native package builds: their PATH, package file suffix and architecture.
+NATIVE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/bin"
+PKGEXT = ".pkg.tar.zst"
+ARCH = "x86_64"
 # The core adapter's pending markers (core/receipts.py STATE).
 STATE = "var/lib/nix-config/arch"
 
@@ -782,9 +786,10 @@ class Switch:
                 self.build_base(base, commit, names, sources[base], work)
                 # A held, installed sibling that core did not queue stays.
                 for name in (n for n in names if self.queued(n)):
+                    # A PKGBUILD may set its own PKGEXT, so any package suffix counts.
                     built = sorted(
                         (work / "out").glob(
-                            f"{name}-{lock[name]['version']}-*.pkg.tar.*"
+                            f"{name}-{lock[name]['version']}-*.pkg.tar*"
                         )
                     )
                     if not built:
@@ -824,17 +829,7 @@ class Switch:
                 if missing:
                     self.download(["--sync", "--needed", "--noconfirm", "--", *missing])
         self.native("sudo", "-v")
-        environment = {
-            "PATH": "/usr/local/sbin:/usr/local/bin:/usr/bin",
-            "HOME": str(Path.home()),
-            "USER": os.environ.get("USER", ""),
-            "LANG": "C.UTF-8",
-            "TERM": os.environ.get("TERM", "dumb"),
-            "BUILDDIR": str(work / "build"),
-            "PKGDEST": str(work / "out"),
-            "SRCDEST": str(work / "sources"),
-            "PKGEXT": ".pkg.tar.zst",
-        }
+        environment = makepkg_environment(work) | {"SRCDEST": str(work / "sources")}
         with self.progress.external_output():
             built = subprocess.run(
                 [
@@ -931,19 +926,7 @@ class Switch:
         try:
             for entry in Path(patched["pkgbuild"]).iterdir():
                 shutil.copyfile(entry, work / entry.name)
-            # The environment overrides any makepkg configuration of the user.
-            # A clean environment: no tool or flag of a Nix profile or shell
-            # may reach the build of a native package.
-            environment = {
-                "PATH": "/usr/local/sbin:/usr/local/bin:/usr/bin",
-                "HOME": str(Path.home()),
-                "USER": os.environ.get("USER", ""),
-                "LANG": "C.UTF-8",
-                "TERM": os.environ.get("TERM", "dumb"),
-                "BUILDDIR": str(work / "build"),
-                "PKGDEST": str(work / "out"),
-                "PKGEXT": ".pkg.tar.zst",
-            }
+            environment = makepkg_environment(work)
             with self.progress.external_output():
                 built = subprocess.run(
                     [
@@ -960,7 +943,7 @@ class Switch:
                 )
             if built.returncode != 0:
                 raise Failure(f"the patched {name} package did not build")
-            package = work / "out" / f"{name}-{patched['version']}-x86_64.pkg.tar.zst"
+            package = work / "out" / f"{name}-{patched['version']}-{ARCH}{PKGEXT}"
             self.native("sudo", "-v")
             self.require("core", "patchedrecord")
             self.root_command("pacman", "--upgrade", "--noconfirm", str(package))
@@ -1017,8 +1000,26 @@ def srcinfo_sections(
     return base, packages
 
 
+def makepkg_environment(work: Path) -> dict[str, str]:
+    """The clean environment of a native package build in `work`.
+
+    It overrides any makepkg configuration of the user, and no tool or flag
+    of a Nix profile or shell reaches the build.
+    """
+    return {
+        "PATH": NATIVE_PATH,
+        "HOME": str(Path.home()),
+        "USER": os.environ.get("USER", ""),
+        "LANG": "C.UTF-8",
+        "TERM": os.environ.get("TERM", "dumb"),
+        "BUILDDIR": str(work / "build"),
+        "PKGDEST": str(work / "out"),
+        "PKGEXT": PKGEXT,
+    }
+
+
 def cache_home() -> Path:
-    """Nacre's cache directory: `$XDG_CACHE_HOME/nacre`, by default `~/.cache/nacre`."""
+    """Nacre's cache directory under the XDG cache home."""
     base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
     return Path(base) / CACHE
 
@@ -1045,7 +1046,7 @@ def srcinfo_dependencies(text: str, names: list[str]) -> list[str]:
     base, packages = srcinfo_sections(text)
     found: list[str] = []
     for key in ("depends", "makedepends", "checkdepends"):
-        for field in (key, f"{key}_x86_64"):
+        for field in (key, f"{key}_{ARCH}"):
             found += base.get(field, [])
             if key == "depends":
                 for name in names:
