@@ -74,7 +74,9 @@ class CommandTimeout(RuntimeError):
     """A timed-out operation needs explicit recovery, never an implicit rollback."""
 
 
-COMMAND_TIMEOUTS = {"query": 30, "deployment": 3600}
+# Seconds: a query, a deployment, the wait for a killed process group, and
+# the check for a running Noctalia.
+COMMAND_TIMEOUTS = {"query": 30, "deployment": 3600, "kill": 5, "running": 10}
 
 
 def environment_for(argv: list[str], env: dict[str, str] | None) -> dict[str, str]:
@@ -116,13 +118,13 @@ def execute(
         with contextlib.suppress(ProcessLookupError):
             os.killpg(process.pid, signal.SIGKILL)
         try:
-            process.communicate(timeout=5)
+            process.communicate(timeout=COMMAND_TIMEOUTS["kill"])
         except subprocess.TimeoutExpired:
             # A detached descendant may still hold a pipe. Do not wait forever
             # or attempt recovery while its state is uncertain.
             process.stdout.close()
             process.stderr.close()
-            process.wait(timeout=5)
+            process.wait(timeout=COMMAND_TIMEOUTS["kill"])
             raise CommandTimeout(
                 "Command termination is uncertain; preserve the receipt and inspect the operation before recovery."
             ) from None
@@ -279,7 +281,7 @@ class Sync:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             check=False,
-            timeout=10,
+            timeout=COMMAND_TIMEOUTS["running"],
         )
         require(
             result.returncode == 1,

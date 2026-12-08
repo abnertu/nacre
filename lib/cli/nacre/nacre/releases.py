@@ -8,11 +8,14 @@ import subprocess
 
 from .common import Refusal
 
-URL = "github:abnertu/nacre"
+# The GitHub repository of Nacre; scripts/install.sh and
+# scripts/build_install_asset.py name it too.
+REPOSITORY = "abnertu/nacre"
+URL = f"github:{REPOSITORY}"
 # Tests point this at a local repository; the Nix wrapper puts the real git
 # first on PATH, so a fake git cannot stand in for the remote.
 REMOTE = (
-    os.environ.get("NACRE_TEST_RELEASE_REMOTE") or "https://github.com/abnertu/nacre"
+    os.environ.get("NACRE_TEST_RELEASE_REMOTE") or f"https://github.com/{REPOSITORY}"
 )
 TAG = re.compile(r"v(\d+)\.(\d+)\.(\d+)")
 

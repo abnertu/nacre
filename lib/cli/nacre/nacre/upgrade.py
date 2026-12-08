@@ -18,7 +18,7 @@ from .machine import Machine
 
 # `inputs.nacre.url = "...";` or `nacre.url = "...";` inside `inputs = { ... }`.
 INPUT = re.compile(r'(?<![\w.-])((?:inputs\.)?nacre\.url\s*=\s*")([^"]*)(")')
-SOURCE = re.compile(r"github:abnertu/nacre(?:/([^\s?#]+))?")
+SOURCE = re.compile(re.escape(releases.URL) + r"(?:/([^\s?#]+))?")
 # arch-switch exits with it while declared packages are missing.
 MISSING_PACKAGES = 3
 
@@ -122,7 +122,7 @@ def pin_newest(machine: Machine) -> None:
     source = SOURCE.fullmatch(match[2])
     if source is None:
         raise Refusal(
-            f"the nacre input is {match[2]!r}, not github:abnertu/nacre[/<ref>]; "
+            f"the nacre input is {match[2]!r}, not {releases.URL}[/<ref>]; "
             "update it yourself"
         )
     ref = source[1] or ""

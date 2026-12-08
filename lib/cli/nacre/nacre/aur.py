@@ -20,6 +20,11 @@ from .packages import ManifestError, load_manifest
 # file `rpc/v5/info`; the Nix wrapper puts the real git first on PATH.
 AUR = os.environ.get("NACRE_TEST_AUR") or "https://aur.archlinux.org"
 LOCK_VERSION = 1
+# Seconds for one AUR RPC request.
+RPC_TIMEOUT = 60
+# The bare clones under the XDG cache home; arch-switch reads them too
+# (platforms/arch/switch.py aur_clones).
+CLONES = "nacre/aur/clones"
 # Sources whose content follows a branch: the built version then differs
 # from the locked one.
 VCS = ("git+", "git:", "svn+", "hg+", "bzr+", "fossil+")
@@ -137,7 +142,7 @@ def rpc_info(names: list[str]) -> dict[str, dict[str, object]]:
     body = urllib.parse.urlencode([("arg[]", name) for name in names]).encode()
     request = urllib.request.Request(f"{AUR}/rpc/v5/info", data=body)
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urllib.request.urlopen(request, timeout=RPC_TIMEOUT) as response:
             answer: object = json.load(response)
     except (OSError, ValueError) as error:
         raise Unavailable(str(error)) from None
@@ -153,7 +158,7 @@ def rpc_info(names: list[str]) -> dict[str, dict[str, object]]:
 
 def cache_dir() -> Path:
     base = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
-    return Path(base) / "nacre/aur/clones"
+    return Path(base) / CLONES
 
 
 def git(repository: Path, *args: str) -> subprocess.CompletedProcess[str]:

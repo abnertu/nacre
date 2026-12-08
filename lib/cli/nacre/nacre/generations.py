@@ -39,12 +39,14 @@ def current_generation() -> int | None:
     return int(match[1]) if match else None
 
 
-SYSTEM_LINK = re.compile(r"(system|nix-config-system)-(\d+)-link")
+# The system profile on Arch; NixOS uses `system`.
+ARCH_PROFILE = "nix-config-system"
+SYSTEM_LINK = re.compile(rf"(system|{ARCH_PROFILE})-(\d+)-link")
 
 
 def system_profile() -> Path:
     """The profile whose generations are the deployed systems."""
-    name = "system" if on_nixos() else "nix-config-system"
+    name = "system" if on_nixos() else ARCH_PROFILE
     return ROOT / "nix/var/nix/profiles" / name
 
 
