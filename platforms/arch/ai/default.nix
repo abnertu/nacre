@@ -8,6 +8,7 @@
   tailscale,
 }:
 let
+  paths = import ./paths.nix;
   llama = config.enable && config.llama.enable;
   proxy = llama && config.llama.proxy.enable && tailscale;
   modelProfiles =
@@ -134,7 +135,7 @@ let
       config.llama.vramLimitsMiB != { }
     ) "ExecStartPre=${pkgs.python3}/bin/python ${./dmem_guard.py} ${guardPolicy}"}
     Environment=LD_LIBRARY_PATH=${prefix}/lib:${prefix}/lib64
-    ExecStart=${lib.optionalString llama "${pkgs.llama-swap}/bin/llama-swap"} --config /etc/llama-swap/config.yaml --listen 127.0.0.1:${toString artifacts.server.port}
+    ExecStart=${lib.optionalString llama "${pkgs.llama-swap}/bin/llama-swap"} --config ${paths.switcherConfig} --listen 127.0.0.1:${toString artifacts.server.port}
     Restart=on-failure
     RestartSec=3
 
@@ -146,7 +147,7 @@ let
         admin "unix//run/caddy/admin.socket"
     }
 
-    import /etc/caddy/conf.d/*
+    import ${dirOf paths.caddySite}/*
   '';
   packageCaddy = builtins.readFile ./package-caddy.Caddyfile;
   caddySite = ''
@@ -183,12 +184,7 @@ in
       inherit (artifacts) model;
       localPort = artifacts.proxy.localPort;
       inherit (config.llama.proxy) httpsPort;
-      paths = {
-        switcherConfig = "/etc/llama-swap/config.yaml";
-        switcherUnit = "/etc/systemd/system/llama-swap.service";
-        caddyMain = "/etc/caddy/Caddyfile";
-        caddySite = "/etc/caddy/conf.d/nix-config-llama.caddy";
-      };
+      inherit paths;
       generated = {
         inherit
           switcherConfig

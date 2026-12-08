@@ -5,6 +5,8 @@
 let
   inherit (lib) mkOption types optionals;
   baseline = (import ../../lib/baseline.nix lib).value;
+  # The files that the AI adapter writes, relative to /etc.
+  aiPaths = lib.mapAttrs (_: lib.removePrefix "/etc/") (import ./ai/paths.nix);
   # A pacman mirror URL: https, one token, with the $repo and $arch variables.
   mirrorUrl =
     types.addCheck types.str (
@@ -53,10 +55,10 @@ let
     "systemd/logind.conf.d/60-nix-config.conf"
     "systemd/system/fstrim.timer.d/60-nix-config.conf"
     # AI.
-    "caddy/Caddyfile"
-    "caddy/conf.d/nix-config-llama.caddy"
-    "llama-swap/"
-    "systemd/system/llama-swap.service"
+    aiPaths.caddyMain
+    aiPaths.caddySite
+    "${dirOf aiPaths.switcherConfig}/"
+    aiPaths.switcherUnit
   ]
   ++ optionals (config.boot.grub.kernelParams != [ ]) [
     "default/grub"

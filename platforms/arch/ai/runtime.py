@@ -14,7 +14,20 @@ from schema import AIManifest, Model, Unmanaged
 STATE = "/var/lib/nix-config/arch"
 RECEIPT = f"{STATE}/receipts/ai.json"
 ADOPTED = f"{STATE}/adopted"
-CADDY_ADMIN = "unix//run/caddy/admin.socket"
+# The Caddy admin socket. Withdrawal runs without `paths`, so it stays a
+# constant here; platforms/arch/ai/default.nix writes the same socket.
+CADDY_SOCKET = "/run/caddy/admin.socket"
+CADDY_ADMIN = f"unix/{CADDY_SOCKET}"
+# The packaged runtime directory of the socket, and its tmpfiles rule.
+CADDY_RUNTIME_OWNER = "750:caddy:caddy"
+CADDY_TMPFILES = "/usr/lib/tmpfiles.d/caddy.conf"
+# The unit file name of paths.nix switcherUnit; adapter-manifests checks it.
+SWITCHER_UNIT = "llama-swap.service"
+CADDY_UNIT = "caddy.service"
+# The readiness probe of the router and the proxy.
+READY_ENDPOINT = "/v1/models"
+READY_RETRIES = 10
+READY_DELAY = 2.0
 
 
 class AI(BaseAdapter[AIManifest | Unmanaged]):
@@ -131,7 +144,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
             return f"the Tailscale Serve route on port {self.records[key]['port']}"
         if key == "caddy":
             return "the Caddy site and restore the Caddyfile"
-        return "llama-swap.service and its configuration"
+        return f"{SWITCHER_UNIT} and its configuration"
 
     def withdraw_serve(self, record: dict[str, Any]) -> None:
         query = self.run("tailscale", "serve", "status", "--json", check=False)
@@ -154,21 +167,21 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
             self.remove(record["original"])
         else:
             self.remove(caddyfile)
-        state = self.unit("caddy.service")
+        state = self.unit(CADDY_UNIT)
         running = state.get("ActiveState") == "active"
         if not (record["wasEnabled"] or record["wasActive"]):
             if running or state.get("UnitFileState") == "enabled":
-                self.systemd.disable("caddy.service", now=True)
+                self.systemd.disable(CADDY_UNIT, now=True)
         elif running:
             self.run("caddy", "reload", "--config", caddyfile, "--address", CADDY_ADMIN)
 
     def withdraw_router(self, record: dict[str, Any]) -> None:
-        state = self.unit("llama-swap.service")
+        state = self.unit(SWITCHER_UNIT)
         if (
             state.get("UnitFileState") == "enabled"
             or state.get("ActiveState") == "active"
         ):
-            self.systemd.disable("llama-swap.service", now=True)
+            self.systemd.disable(SWITCHER_UNIT, now=True)
         unit = self.remove(record["unit"])
         self.remove(record["config"])
         if unit:
@@ -217,14 +230,15 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
 
     def caddy_main(self) -> str:
         generated = self.managed()["generated"]
-        current = self.files.read(self.path_str("caddyMain", "/etc/caddy/Caddyfile"))
+        current = self.files.read(self.path_str("caddyMain"))
         if current == generated["caddyMain"]:
             return current
         if not current or current == generated["packageCaddy"]:
             return generated["caddyMain"]
+        site_dir = os.path.dirname(self.path_str("caddySite"))
         if (
-            'admin "unix//run/caddy/admin.socket"' in current
-            and "import /etc/caddy/conf.d/*" in current
+            f'admin "{CADDY_ADMIN}"' in current
+            and f"import {site_dir}/*" in current
             and "http://" not in current
         ):
             return current
@@ -305,14 +319,12 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
     def check_owned_files(self, d: AIManifest) -> None:
         """Read the router and proxy files and their pending markers."""
         f = self.files
-        f.read(self.path_str("switcherConfig", "/etc/llama-swap/config.yaml"))
-        f.read(self.path_str("switcherUnit", "/etc/systemd/system/llama-swap.service"))
+        f.read(self.path_str("switcherConfig"))
+        f.read(self.path_str("switcherUnit"))
         f.pending("llama")
         if d["proxy"]:
             self.caddy_main()
-            f.read(
-                self.path_str("caddySite", "/etc/caddy/conf.d/nix-config-llama.caddy")
-            )
+            f.read(self.path_str("caddySite"))
             f.pending("caddy")
             f.pending("serve")
 
@@ -327,7 +339,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
                 "required native AI commands are missing: " + " ".join(missing)
             )
         if d["proxy"]:
-            self.ready_unit("caddy.service")
+            self.ready_unit(CADDY_UNIT)
 
     def ensure_service(self, name: str, action: str, restart: bool = False) -> None:
         self.converge_unit(
@@ -356,9 +368,9 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
     def _curl_ready(
         self,
         port: int,
-        endpoint: str = "/v1/models",
-        retries: int = 10,
-        delay: float = 2,
+        endpoint: str = READY_ENDPOINT,
+        retries: int = READY_RETRIES,
+        delay: float = READY_DELAY,
     ) -> None:
         url = f"http://127.0.0.1:{port}{endpoint}"
         last_err = ""
@@ -389,33 +401,31 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         f = self.files
         generated = d["generated"]
         config = self.plan_file(
-            self.path_str("switcherConfig", "/etc/llama-swap/config.yaml"),
+            self.path_str("switcherConfig"),
             generated["switcherConfig"],
         )
         unit = self.plan_file(
-            self.path_str("switcherUnit", "/etc/systemd/system/llama-swap.service"),
+            self.path_str("switcherUnit"),
             generated["switcherUnit"],
         )
-        changes = [config, unit, *self.plan_unit("llama-swap.service")]
+        changes = [config, unit, *self.plan_unit(SWITCHER_UNIT)]
         pending = f.pending("llama")
         if config.kind != "=" or pending:
-            changes.append(Change("~", "restart llama-swap.service"))
+            changes.append(Change("~", f"restart {SWITCHER_UNIT}"))
         if d["proxy"]:
             caddy = [
                 self.plan_file(
-                    self.path_str("caddyMain", "/etc/caddy/Caddyfile"),
+                    self.path_str("caddyMain"),
                     self.caddy_main(),
                 ),
                 self.plan_file(
-                    self.path_str(
-                        "caddySite", "/etc/caddy/conf.d/nix-config-llama.caddy"
-                    ),
+                    self.path_str("caddySite"),
                     generated["caddySite"],
                 ),
             ]
-            changes += [*caddy, *self.plan_unit("caddy.service")]
+            changes += [*caddy, *self.plan_unit(CADDY_UNIT)]
             if any(change.kind != "=" for change in caddy) or f.pending("caddy"):
-                changes.append(Change("~", "reload caddy.service"))
+                changes.append(Change("~", f"reload {CADDY_UNIT}"))
             status = self.run("tailscale", "serve", "status", "--json").stdout
             target = f"http://127.0.0.1:{d['localPort']}"
             port = str(d["httpsPort"])
@@ -451,10 +461,8 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         """Install the llama-swap config and unit, and run it until it answers."""
         f = self.files
         generated = d["generated"]
-        switcher_config = self.path_str("switcherConfig", "/etc/llama-swap/config.yaml")
-        switcher_unit = self.path_str(
-            "switcherUnit", "/etc/systemd/system/llama-swap.service"
-        )
+        switcher_config = self.path_str("switcherConfig")
+        switcher_unit = self.path_str("switcherUnit")
         # Record first (without checksums), so a crash still leaves a record.
         self.record("router", {"config": switcher_config, "unit": switcher_unit})
         config_changed = self.write(
@@ -465,9 +473,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         if config_changed or unit_changed or pending:
             self.run("systemctl", "daemon-reload")
             self.actions += 1
-        self.ensure_service(
-            "llama-swap.service", "llama", restart=pending or config_changed
-        )
+        self.ensure_service(SWITCHER_UNIT, "llama", restart=pending or config_changed)
         self.remember_written("router", [switcher_config, switcher_unit])
         self._curl_ready(d["server"]["port"])
         f.clear("llama")
@@ -478,12 +484,10 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         Raise `Conflict` unless Caddy's admin endpoint is a Unix socket.
         """
         f = self.files
-        caddy_file = self.path_str("caddyMain", "/etc/caddy/Caddyfile")
-        caddy_site = self.path_str(
-            "caddySite", "/etc/caddy/conf.d/nix-config-llama.caddy"
-        )
+        caddy_file = self.path_str("caddyMain")
+        caddy_site = self.path_str("caddySite")
         if "caddy" not in self.records:
-            state = self.unit("caddy.service")
+            state = self.unit(CADDY_UNIT)
             self.record(
                 "caddy",
                 {
@@ -502,15 +506,17 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         self.write(caddy_site, d["generated"]["caddySite"], "caddy")
         self.remember_written("caddy", [caddy_file, caddy_site])
         pending = f.pending("caddy")
-        runtime_dir = self.run("stat", "--format=%a:%U:%G", "/run/caddy", check=False)
-        if runtime_dir.returncode or runtime_dir.stdout.strip() != "750:caddy:caddy":
-            self.run("systemd-tmpfiles", "--create", "/usr/lib/tmpfiles.d/caddy.conf")
-        self.run("caddy", "validate", "--config", caddy_file, "--adapter", "caddyfile")
-        state = self.ready_unit("caddy.service")
-        self.ensure_service(
-            "caddy.service", "caddy", restart=state.get("ActiveState") != "active"
+        runtime_dir = self.run(
+            "stat", "--format=%a:%U:%G", os.path.dirname(CADDY_SOCKET), check=False
         )
-        kind = self.run("stat", "--format=%F", "/run/caddy/admin.socket").stdout.strip()
+        if runtime_dir.returncode or runtime_dir.stdout.strip() != CADDY_RUNTIME_OWNER:
+            self.run("systemd-tmpfiles", "--create", CADDY_TMPFILES)
+        self.run("caddy", "validate", "--config", caddy_file, "--adapter", "caddyfile")
+        state = self.ready_unit(CADDY_UNIT)
+        self.ensure_service(
+            CADDY_UNIT, "caddy", restart=state.get("ActiveState") != "active"
+        )
+        kind = self.run("stat", "--format=%F", CADDY_SOCKET).stdout.strip()
         if kind != "socket":
             raise Conflict("Caddy admin endpoint is not a Unix socket")
         if pending:
@@ -520,7 +526,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
                 "--config",
                 caddy_file,
                 "--address",
-                "unix//run/caddy/admin.socket",
+                CADDY_ADMIN,
             )
             self.actions += 1
         f.clear("caddy")
