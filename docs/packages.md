@@ -24,7 +24,7 @@ A machine `arch` or `nix` field replaces the catalog mapping completely.
 ## Managers
 
 On Arch, pacman installs repository and LizardByte packages.
-yay installs AUR packages. Nacre builds them with the makepkg option `!debug`, so yay installs no debug package.
+Nacre builds AUR packages with makepkg at the commit that `aur.lock` names. See [AUR packages](#aur-packages).
 On NixOS, the system installs each package from its `nix` path in nixpkgs.
 Each package belongs to the machine, so each account can use it.
 
@@ -64,8 +64,56 @@ arch.snapshot = "2026-12-01";
 - `nacre upgrade system` moves the date in `configuration.nix` to yesterday, in UTC. Then it upgrades. Commit `configuration.nix` after the update.
 - With a locked date, an update refreshes each database and downgrades a package that is newer than the archive.
 - `nacre rollback` on Arch runs the earlier deployment with `--update`, so the host gets the packages of that deployment's date.
-- The archive has no AUR or LizardByte packages. Their packages follow their sources, so `arch.snapshot` does not lock them.
+- The archive has no AUR or LizardByte packages. `aur.lock` locks the AUR packages. LizardByte packages follow their source.
 - Null follows the configured mirrors.
+
+## AUR packages
+
+`aur.lock` beside `configuration.nix` locks each declared AUR package to one AUR Git commit. The machine reads it through this option:
+
+```nix
+arch.aurLock = ./aur.lock;
+```
+
+- A lock path that does not exist reads as an empty lock.
+- `nacre upgrade aur` moves each entry to the AUR head and prints each move. It installs nothing.
+- It removes the entries of undeclared packages. It gives two packages of one AUR base the same commit.
+- A held package keeps its entry. It gets a first entry when it has none.
+- `nacre upgrade system` runs `nacre upgrade aur`, moves `arch.snapshot`, then upgrades. Commit `aur.lock` with `configuration.nix`.
+- `nacre install` adds the entries that a new machine lacks. `nacre install --repo` uses the committed lock.
+- Both commands stop before any change while a declared AUR package has no entry.
+- `NACRE_KEEP_SNAPSHOT=1` keeps both locks.
+
+`nacre upgrade aur` keeps the entry of a package and exits 1 when one of these occurs:
+
+- The AUR does not know the package.
+- The head has a VCS source, such as `git+https://`.
+- No sync package satisfies a dependency. An AUR package that needs another AUR package fails here.
+- The fetch fails.
+- Another package of its AUR base keeps its commit, because it is held or has a problem. Release the hold to move the base.
+
+When the AUR does not answer, the lock stays unchanged. Then `nacre upgrade system` prints a warning and upgrades with the committed lock.
+
+`nacre upgrade system` builds each AUR package whose locked commit is not installed:
+
+1. Before the repository transaction, it fetches each commit from the AUR, else from the GitHub mirror of the AUR. It stops when the version of that commit differs from the lock.
+2. After the repository transaction, it builds each package with `makepkg --syncdeps --rmdeps`, with the option `!debug`, in a private directory.
+3. When every build succeeds, it installs the built packages in one `pacman --upgrade` transaction. A failed build installs none.
+
+- `nacre switch` never builds. `nacre plan` lists each pending build with its version and commit.
+- `nacre checkhealth` warns about a package without an entry, and about an unheld package whose installed version differs from the lock.
+- To rebuild a package at the same commit, run `nacre forget aurbuild:NAME`, then `nacre upgrade system`.
+- Clones stay in `$XDG_CACHE_HOME/nacre/aur`, by default `~/.cache/nacre/aur`.
+
+Limits:
+
+- The lock moves to the AUR head without a review. Inspect a PKGBUILD change in the clone before you upgrade.
+- No Arch packager vouches for an AUR package. A source with checksum `SKIP` is unverified.
+- The AUR and upstream hosts can delete a commit or a download. An old lock then cannot build, and a rollback to it stops.
+- The build runs on the host as the login user. Host packages can change its result. A killed build can leave make dependencies installed.
+- pacman installs the built packages without a signature.
+- A rollback to a 0.21 generation needs yay installed and builds the AUR head again.
+- A generation with a declared AUR package that its lock lacks stops its `--update`, so a rollback to it stops too.
 
 ## Mirrors
 

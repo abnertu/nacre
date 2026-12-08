@@ -50,7 +50,7 @@ This path needs these items:
 - A login account in `wheel` with a home under `/home/<name>`.
 
 Run the install script as that login user.
-When a prerequisite is missing, the script enables `[multilib]` and installs base packages, Nix and yay with `pacman -Syu`. It starts the Nix daemon. Then it runs the newest release of `nacre` in the checkout:
+When a prerequisite is missing, the script enables `[multilib]` and installs base packages and Nix with `pacman -Syu`. It starts the Nix daemon. Then it runs the newest release of `nacre` in the checkout:
 
 | Checkout | Command |
 | --- | --- |
