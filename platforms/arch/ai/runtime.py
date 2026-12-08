@@ -11,13 +11,14 @@ from typing import Any, cast
 from nix_adapter import AdapterContext, BaseAdapter, Change, Conflict, Files, Native
 from schema import AIManifest, Model, Unmanaged
 
-RECEIPT = "/var/lib/nix-config/arch/receipts/ai.json"
-ADOPTED = "/var/lib/nix-config/arch/adopted"
+STATE = "/var/lib/nix-config/arch"
+RECEIPT = f"{STATE}/receipts/ai.json"
+ADOPTED = f"{STATE}/adopted"
 CADDY_ADMIN = "unix//run/caddy/admin.socket"
 
 
 class AI(BaseAdapter[AIManifest | Unmanaged]):
-    pending_template = "/var/lib/nix-config/arch/ai-{action}.pending"
+    pending_template = f"{STATE}/ai-{{action}}.pending"
 
     def __init__(
         self,

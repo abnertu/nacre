@@ -60,8 +60,10 @@ CACHE = "nacre"
 NATIVE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/bin"
 PKGEXT = ".pkg.tar.zst"
 ARCH = "x86_64"
-# The core adapter's pending markers (core/receipts.py STATE).
+# The core adapter's pending markers (core/receipts.py STATE), and the
+# marker of a queued AUR build (core/packages.py AUR_ACTION).
 STATE = "var/lib/nix-config/arch"
+AUR_MARKER = "aurbuild-{name}.pending"
 
 
 class Adapter(TypedDict):
@@ -703,7 +705,7 @@ class Switch:
 
     def queued(self, name: str) -> bool:
         """Whether core marked the AUR package `name` for a build."""
-        return (self.root / STATE / f"aurbuild-{name}.pending").exists()
+        return aur_marker(self.root, name).exists()
 
     def aur_queue(self) -> dict[str, str]:
         """The base and locked commit of each AUR build that core marked."""
@@ -998,6 +1000,11 @@ def srcinfo_sections(
             continue
         section.setdefault(key, []).append(value)
     return base, packages
+
+
+def aur_marker(root: Path, name: str) -> Path:
+    """The marker that core writes under `root` to queue the AUR build of `name`."""
+    return root / STATE / AUR_MARKER.format(name=name)
 
 
 def makepkg_environment(work: Path) -> dict[str, str]:

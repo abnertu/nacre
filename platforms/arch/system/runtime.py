@@ -37,6 +37,7 @@ from schema import Console, Locale, SystemRequest
 from state import (
     ADOPTED,
     KINDS,
+    STATE,
     Receipt,
     digest,
     load_original,
@@ -103,7 +104,7 @@ def locale_key(name: str) -> str:
 
 
 class System(BaseAdapter[SystemRequest]):
-    pending_template = "/var/lib/nix-config/arch/system-{action}.pending"
+    pending_template = f"{STATE}/system-{{action}}.pending"
 
     def __init__(
         self,
