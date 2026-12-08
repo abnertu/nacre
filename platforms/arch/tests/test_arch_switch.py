@@ -653,7 +653,7 @@ class ArchSwitchTests(unittest.TestCase):
             with self.subTest(args):
                 self.invoke(*args, code=2)
 
-    def test_purge_stops_on_a_failed_check_before_any_hook_or_retirement(self):
+    def test_uninstall_stops_on_a_failed_check_before_any_hook_or_withdrawal(self):
         self.config["extensions"][0]["purge"] = True
         self.write_config()
         for adapter in ("/fixture/core-adapter", "/fixture/system-adapter"):
@@ -664,16 +664,16 @@ class ArchSwitchTests(unittest.TestCase):
                 self.invoke("--uninstall", code=1)
                 phases = [call[3] for call in self.commands() if call[0] == "python"]
                 self.assertNotIn("purge", phases)
-                self.assertNotIn("retire", phases)
+                self.assertNotIn("extensions", phases)
 
-    def test_purge_withdraws_ai_then_system_then_core(self):
+    def test_uninstall_withdraws_ai_then_system_then_core(self):
         self.invoke("--uninstall")
         self.assertEqual(
             [call for call in self.commands() if call[0] == "python"],
             [
                 [*CORE, "purgecheck"],
                 [*SYSTEM, "purgecheck"],
-                [*CORE, "retire"],
+                [*CORE, "extensions"],
                 ["python", "/fixture/ai-adapter", "/fixture/ai-manifest", "purge"],
                 [*SYSTEM, "purge"],
                 [*CORE, "purge"],

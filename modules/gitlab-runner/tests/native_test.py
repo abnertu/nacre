@@ -100,7 +100,7 @@ def run(machine: Any, setup: str, fixture: str, image: str, controller: str):
             )
             + " | grep -Fx true"
         )
-        # Retirement refuses a unit that is still activating; wait for a stable state.
+        # Withdrawal refuses a unit that is still activating; wait for a stable state.
         machine.wait_until_succeeds(
             user(
                 instance,

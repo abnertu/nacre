@@ -89,9 +89,9 @@ A module can skip as `not ready` only before its preparation has ever completed.
 
 `nacre uninstall` stops Nacre from managing this Arch machine. Use it to leave Nacre, or before you adopt a breaking release. For day-to-day changes, set an option to `false` or remove its declaration instead.
 
-Uninstall leaves no system generation to roll back to. The core and system adapters check every record for drift before any extension hook or retirement runs. Then uninstall withdraws everything that a deployment would withdraw when all declarations go away:
+Uninstall leaves no system generation to roll back to. The core and system adapters check every record for drift before any extension hook or withdrawal runs. Then uninstall withdraws everything that a deployment would withdraw when all declarations go away:
 
-- Policy retired by explicitly opted-in extension adapters.
+- Policy that opted-in extension adapters withdraw in their purge phase.
 - The AI Tailscale route, Caddy site and llama-swap configuration.
 - Units, including the firewall unit, which removes the firewall table. A packaged unit returns to its state before Nacre. A packaged unit with reload triggers that keeps running reloads after its files go away. Network units such as NetworkManager and tailscaled stop last.
 - Recorded `/etc` files. Adopted files get their originals back.

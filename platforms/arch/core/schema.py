@@ -72,7 +72,7 @@ class Extension(TypedDict):
     adapter: str
     manifest: str
     python: str
-    # Whether the adapter has a purge phase that retires its state.
+    # Whether the adapter has a purge phase that withdraws its state.
     purge: bool
 
 

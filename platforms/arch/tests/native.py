@@ -61,7 +61,7 @@ if command == "python":
             "finish",
             "purge",
             "purgecheck",
-            "retire",
+            "extensions",
             "packages",
             "withdrawpackages",
             "patchedrecord",

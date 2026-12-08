@@ -146,7 +146,7 @@ class FeatureTests(unittest.TestCase):
         )
         self.assertLess(install, converge)
 
-    def test_runner_preflight_and_retirement_failures_stop_later_core_work(self):
+    def test_runner_preflight_and_withdrawal_failures_stop_later_core_work(self):
         self.select(ENABLED)
         self.state["fail"] = ["python", "/fixture/second-adapter"]
         self.save()

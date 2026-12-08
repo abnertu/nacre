@@ -24,7 +24,7 @@ let
     };
   core = import ./core {
     inherit lib pkgs config;
-    # What each extension ran with, so core can retire it after it goes away.
+    # What each extension ran with, so core can run its purge phase after it goes away.
     extensions = lib.mapAttrsToList (name: extension: {
       inherit name;
       inherit (extension) purge;

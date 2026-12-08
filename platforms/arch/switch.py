@@ -526,19 +526,19 @@ class Switch:
         if status != 0:
             raise Failure("", status)
 
-    def purge(self) -> None:
-        """Remove the managed Arch state: optional services, drop-ins, then core."""
-        with self.progress.task("Purge managed Arch state", total=1) as task:
+    def uninstall(self) -> None:
+        """Withdraw the managed Arch state: optional services, drop-ins, then core."""
+        with self.progress.task("Uninstall managed Arch state", total=1) as task:
             self.native("sudo", "-v")
-            # Every record is checked before any change, so drift stops purge first.
+            # Every record is checked before any change, so drift stops uninstall first.
             self.require("core", "purgecheck")
             self.require("system", "purgecheck")
-            # Retirement is explicit: readiness cannot skip an opted-in hook.
+            # Uninstall is explicit: readiness cannot skip an opted-in hook.
             for extension in self.config["extensions"]:
                 if extension["purge"]:
                     self.require(extension["name"], "purge")
-            # Removed extensions retire with their recorded adapters, before built-ins.
-            self.require("core", "retire")
+            # Removed extensions run their recorded purge phase, before built-ins.
+            self.require("core", "extensions")
             # Optional services first, then system drop-ins; core removes pending state.
             self.require("ai", "purge")
             self.require("system", "purge")
@@ -838,7 +838,7 @@ def run_mode(switch: Switch, mode: str, record: str | None) -> None:
     else:
         with switch.lock():
             if mode == "uninstall":
-                switch.purge()
+                switch.uninstall()
             elif mode == "forget" and record is not None:
                 switch.forget(record)
             else:

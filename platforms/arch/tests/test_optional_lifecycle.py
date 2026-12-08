@@ -148,7 +148,7 @@ class OptionalLifecycleTests(unittest.TestCase):
                 self.assertNotIn("SKIP optional module", result.stderr)
                 self.state.pop(key)
 
-    def test_purge_runs_opted_in_extensions_before_builtins_without_preflight(self):
+    def test_uninstall_runs_opted_in_extensions_before_builtins_without_preflight(self):
         first = self.config["extensions"][0]
         first["purge"] = True
         second = {**first, "name": "second"}
@@ -169,14 +169,14 @@ class OptionalLifecycleTests(unittest.TestCase):
                 ("/fixture/system-adapter", ["purgecheck", "--verbose"]),
                 ("/fixture/extension-adapter", ["purge", "--verbose"]),
                 ("/fixture/second-adapter", ["purge", "--verbose"]),
-                ("/fixture/core-adapter", ["retire", "--verbose"]),
+                ("/fixture/core-adapter", ["extensions", "--verbose"]),
                 ("/fixture/ai-adapter", ["purge", "--verbose"]),
                 ("/fixture/system-adapter", ["purge", "--verbose"]),
                 ("/fixture/core-adapter", ["purge", "--verbose"]),
             ],
         )
 
-    def test_extension_purge_failure_stops_later_retirement(self):
+    def test_extension_purge_failure_stops_later_withdrawal(self):
         self.config["extensions"][0]["purge"] = True
         self.config["extensions"].append(
             {**self.config["extensions"][0], "name": "later"}

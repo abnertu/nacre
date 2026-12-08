@@ -244,7 +244,7 @@ in
               type = types.bool;
               default = false;
               description = ''
-                Whether the adapter has a purge phase. `nacre uninstall` runs it before built-in retirement.
+                Whether the adapter has a purge phase. `nacre uninstall` runs it before it withdraws the built-in resources.
                 The next deployment after the extension goes away also runs it. A failure stops the run.
               '';
             };

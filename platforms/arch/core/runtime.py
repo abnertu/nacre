@@ -133,7 +133,7 @@ class Core(BaseAdapter[CoreRequest]):
             "finish": self.finish,
             "forget": self.forget,
             "purgecheck": self.purge_check,
-            "retire": self.retire,
+            "extensions": self.purge_extensions,
             "packages": self.record_packages,
             "withdrawpackages": self.withdraw_packages,
             "patchedrecord": self.record_patched,
@@ -148,7 +148,7 @@ class Core(BaseAdapter[CoreRequest]):
         self.check_runtime(purge=True)
         self.check_grub(purge=True)
 
-    def retire(self) -> None:
+    def purge_extensions(self) -> None:
         """Run the recorded purge phase of each removed extension."""
         self.withdraw_extensions(purge=True)
 
@@ -594,7 +594,7 @@ class Core(BaseAdapter[CoreRequest]):
             )
 
     # Extensions: each deployment records the adapter, manifest and Python
-    # that ran, under GC roots, so a removed extension can still retire.
+    # that ran, under GC roots, so a removed extension can still run its purge phase.
 
     def gc_root(self, name: str, part: str) -> Path:
         return self.files.path(f"{GCROOTS}/{name}-{part}", symlink_leaf=True)
@@ -618,7 +618,7 @@ class Core(BaseAdapter[CoreRequest]):
         self.drop_state(key)
 
     def withdraw_extensions(self, purge: bool = False) -> None:
-        """Retire each recorded extension that the manifest no longer declares.
+        """Withdraw each recorded extension that the manifest no longer declares.
 
         On purge, arch-switch has already run the hooks of declared extensions.
         """
@@ -636,7 +636,7 @@ class Core(BaseAdapter[CoreRequest]):
                 if self.run("env", *hook, check=False).returncode != 0:
                     raise Conflict(
                         f"the purge phase of extension {name} failed; fix its cause, "
-                        f"or run `nacre forget {key}` to drop it without retirement"
+                        f"or run `nacre forget {key}` to drop it without its purge phase"
                     )
                 self.actions += 1
             self.drop_extension(key)

@@ -1,7 +1,7 @@
 arch_switch_args=()
 home_switch_args=()
 update_seen=0
-purge_seen=0
+uninstall_seen=0
 plan_seen=0
 verbose_seen=0
 forget_seen=0
@@ -34,7 +34,7 @@ while (($#)); do
         exit 2
       }
       update_seen=1
-      purge_seen=1
+      uninstall_seen=1
       arch_switch_args+=(--uninstall)
       ;;
     --plan)
@@ -78,7 +78,7 @@ if ((plan_seen)); then
 fi
 printf '\n==> Phase 1/2: Arch System Convergence <==\n\n' >&2
 "$arch_switch" "${arch_switch_args[@]}"
-if ((purge_seen || forget_seen)); then
+if ((uninstall_seen || forget_seen)); then
   exit 0
 fi
 printf '\n==> Phase 2/2: Home Manager Activation <==\n\n' >&2

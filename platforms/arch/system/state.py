@@ -63,7 +63,7 @@ def load_receipt(files: Files) -> Receipt:
         if kind not in KINDS or key.partition(":")[0] != kind:
             raise Conflict(
                 f"receipt {RECEIPT} has a record {key} that this version does not know; "
-                "purge with the Nacre version that wrote it first"
+                "uninstall with the Nacre version that wrote it first"
             )
     return cast(Receipt, data)
 

@@ -93,7 +93,7 @@ Supply tokens only through the controller's runtime interface. Nacre never regis
 Use `nacre --verbose switch` for public controller diagnostics. Keep pending markers when a command fails. Correct the reported cause and rerun deployment.
 
 Disabling the feature or removing declarations only withdraws management.
-Explicit `nacre uninstall` retires the currently declared Runner services and public policy through the controller.
+Explicit `nacre uninstall` withdraws the declared Runner services and public policy through the controller.
 Uninstall keeps accounts, subordinate allocations, registrations, images, caches and mutable data.
 Stopping a managed service can remove its disposable manager container. Uninstall preserves stopped and unrelated containers.
 Uninstall also stops a service that waits to restart after its manager exited.
