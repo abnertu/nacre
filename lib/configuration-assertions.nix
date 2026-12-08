@@ -47,10 +47,6 @@ let
             message = "${label} withdraws ${name}, which ${requiredBy}";
           }
           {
-            assertion = machine.source == null || machine.source == entry.inventorySource;
-            message = "${label}.source changes the source of ${name}, which ${requiredBy}";
-          }
-          {
             assertion = machine.arch == null && machine.nix == null;
             message = "${label} changes the platform name of ${name}, which ${requiredBy}";
           }
@@ -61,37 +57,23 @@ let
             message = "${label}.manage = false needs hold = true";
           }
           {
-            assertion = machine.manage || entry.source != "nix";
-            message = "${label}.manage = false needs a native source";
-          }
-          {
             assertion = machine.enable || entry.offeredBy != [ ];
             message = "${label}.enable = false names ${name}, which no Nacre inventory offers";
           }
+        ]
+        # Only an inventory installs a Home Manager package, and no native
+        # manager holds or names it.
+        ++ lib.optionals entry.home [
           {
-            assertion = !machine.hold || entry.source != "nix";
-            message = "${label}.hold applies only to native packages; the flake lock pins Nix packages";
+            assertion = !machine.hold && machine.manage && machine.arch == null;
+            message = "${label}.hold, manage = false and arch do not apply: Home Manager installs ${name}";
+          }
+          {
+            assertion = !entry.install || entry.owners != [ ];
+            message = "${label} adds ${name}, which Home Manager installs only with its feature";
           }
         ]
       )
-      ++ [
-        {
-          assertion = !entry.distroOnly || entry.source != "nix";
-          message = "${label}.source cannot be nix: only the distribution installs ${name}";
-        }
-        {
-          assertion = !entry.archOnly || entry.source != "nix";
-          message = "${label}.source cannot be nix: ${name} is Arch-only and nixpkgs has no counterpart";
-        }
-        {
-          assertion = !entry.nixOnly || entry.source != "native";
-          message = "${label}.source cannot be native: no distribution package provides ${name}";
-        }
-        {
-          assertion = builtins.length entry.inventorySources <= 1;
-          message = "inventories ${lib.concatStringsSep ", " entry.offeredBy} give ${name} different sources";
-        }
-      ]
     ) resolvedPackages
     # tryEval turns a nixpkgs throw alias into a failed rule.
     ++
@@ -113,19 +95,23 @@ let
           lib.filter (
             entry:
             entry.install
-            && (
-              entry.source == "nix"
-              # NixOS installs native packages from nixpkgs too.
-              || (config.deployment.platform == "nixos" && entry.source == "native" && !entry.archOnly)
-            )
+            # Home Manager and NixOS install from nixpkgs.
+            && (entry.home || (config.deployment.platform == "nixos" && !entry.archOnly))
           ) resolvedPackages
         )
-    ++ lib.mapAttrsToList (archName: entries: {
-      assertion = builtins.length entries == 1;
-      message = "packages ${
-        lib.concatMapStringsSep " and " (entry: entry.name) entries
-      } resolve to one Arch package, ${archName}";
-    }) (lib.groupBy (entry: entry.arch.name) (lib.filter (entry: entry.install) resolvedPackages));
+    ++
+      lib.mapAttrsToList
+        (archName: entries: {
+          assertion = builtins.length entries == 1;
+          message = "packages ${
+            lib.concatMapStringsSep " and " (entry: entry.name) entries
+          } resolve to one Arch package, ${archName}";
+        })
+        (
+          lib.groupBy (entry: entry.arch.name) (
+            lib.filter (entry: entry.install && !entry.home) resolvedPackages
+          )
+        );
   inherit (builtins) storeDir;
   # A source is a Nix path to a regular file, or a string with store context;
   # a target is an absolute native path.

@@ -1,7 +1,7 @@
 # The package manifest rows that come from the homes, shared by both
-# platforms: `homesOf` for registry rows, Nacre's own home packages as
-# required rows, and the packages that a home installs outside Nacre's
-# entries, such as those of Home Manager programs, as `home` rows.
+# platforms: `homesOf` for the registry's Home Manager rows, Nacre's own home
+# packages as required rows, and the packages that a home installs outside
+# Nacre's entries, such as those of Home Manager programs, as `home` rows.
 {
   lib,
   homeConfigurations,
@@ -20,7 +20,6 @@ let
       kind
       homes
       ;
-    source = "nix";
     native = null;
     manager = "nix";
     hold = false;

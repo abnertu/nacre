@@ -682,7 +682,7 @@ Platform that Nix builds for, such as `x86_64-linux`.
 ### `packages`
 
 Packages by logical name. An entry adds a package or changes a Nacre default.
-Disabling or switching a package never removes an installed one.
+The platform installs each package: pacman, LizardByte or the AUR on Arch, the system on NixOS.
 
 - Type: `attribute set of (submodule)`
 - Default: `{ }`
@@ -695,9 +695,6 @@ Disabling or switching a package never removes an installed one.
       manage = false;
     };
     meld = { };
-    ripgrep = {
-      source = "native";
-    };
     yt-dlp = {
       enable = false;
     };
@@ -727,7 +724,7 @@ Whether to install the package. False withdraws a default package.
 
 ### `packages.<name>.hold`
 
-Whether `nacre upgrade system` leaves the installed native package at its version, as with pacman's --ignore.
+Whether `nacre upgrade system` leaves the installed package at its version, as with pacman's --ignore.
 
 - Type: `boolean`
 - Default: `false`
@@ -741,18 +738,11 @@ Whether Nacre installs the package. False keeps only `hold`.
 
 ### `packages.<name>.nix`
 
-The nixpkgs attribute path. It replaces the catalog's mapping. Null uses the catalog's mapping, else the logical name.
+The nixpkgs attribute path, which NixOS installs. It replaces the catalog's mapping. Null uses the catalog's mapping, else the logical name.
 
 - Type: `null or string`
 - Default: `null`
 - Example: `"python3Packages.ipython"`
-
-### `packages.<name>.source`
-
-The manager: `native` (the distribution) or `nix` (every home). Null keeps the inventory's source, else native.
-
-- Type: `null or one of "native", "nix"`
-- Default: `null`
 
 ## `programs`
 

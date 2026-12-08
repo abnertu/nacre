@@ -21,14 +21,13 @@ MANAGERS = {
     "nix": "Nix",
     "nixos": "NixOS",
 }
-COLUMNS = ("NAME", "SOURCE", "NATIVE", "MANAGER", "OWNER", "KIND", "STATE")
+COLUMNS = ("NAME", "NATIVE", "MANAGER", "OWNER", "KIND", "STATE")
 
 
 class Row(TypedDict):
     """One manifest entry, as `lib.packageManifest` of the machine flake gives it."""
 
     name: str
-    source: str
     native: str | None
     manager: str
     owner: str
@@ -195,7 +194,6 @@ def report(rows: list[Row], state: State) -> dict[str, object]:
         "packages": [
             {
                 "name": row["name"],
-                "source": row["source"],
                 "native": row["native"],
                 "manager": row["manager"],
                 "owner": row["owner"],
@@ -232,7 +230,6 @@ def packages(machine: Machine, *, as_json: bool = False) -> int:
     records = [COLUMNS] + [
         (
             row["name"],
-            row["source"],
             row["native"] or "-",
             MANAGERS.get(row["manager"], row["manager"]),
             row["owner"],

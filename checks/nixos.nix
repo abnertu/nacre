@@ -34,6 +34,20 @@ let
       module.packages.curl.hold = true;
       expect = "packages.curl.hold and manage = false are not supported on NixOS";
     };
+    # NixOS installs each package from its nixpkgs path; tryEval turns a
+    # nixpkgs throw alias into a failed rule.
+    missingPackage = {
+      module.packages.fixture-missing = { };
+      expect = "packages.fixture-missing.nix: nixpkgs has no package fixture-missing";
+    };
+    packageSet = {
+      module.packages.fixture-set.nix = "lib";
+      expect = "packages.fixture-set.nix: nixpkgs has no package lib";
+    };
+    packageAlias = {
+      module.packages.fixture-alias.nix = "AusweisApp2";
+      expect = "packages.fixture-alias.nix: nixpkgs has no package AusweisApp2";
+    };
     reservedEtc = {
       module.environment.etc.hostname.text = "other\n";
       expect = "environment.etc.\"hostname\" names a path that NixOS writes";

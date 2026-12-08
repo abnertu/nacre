@@ -18,14 +18,12 @@ let
       description = "https mirror URL with $repo and $arch";
     };
   resolved = builtins.attrValues config.resolvedPackages;
-  # The Arch names of one manager among the installed native packages.
+  # The Arch names of one manager among the packages that Arch installs.
   installed =
     manager:
     lib.sort lib.lessThan (
       map (entry: entry.arch.name) (
-        lib.filter (
-          entry: entry.install && entry.source == "native" && entry.arch.manager == manager
-        ) resolved
+        lib.filter (entry: entry.install && !entry.home && entry.arch.manager == manager) resolved
       )
     );
   # Paths that other owners write; environment.etc must not name them.
@@ -322,7 +320,7 @@ in
       aur = installed "aur";
       lizardbyte = installed "lizardbyte";
       hold = lib.sort lib.lessThan (
-        map (entry: entry.arch.name) (lib.filter (entry: entry.hold && entry.source == "native") resolved)
+        map (entry: entry.arch.name) (lib.filter (entry: entry.hold) resolved)
       );
     };
   };

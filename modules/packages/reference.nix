@@ -17,23 +17,21 @@ let
         lizardbyte = " (LizardByte)";
       };
     in
-    if (catalog.${name}.nixOnly or false) then "-" else "`${arch.name}`${repository.${arch.manager}}";
+    if (catalog.${name}.home or false) then "-" else "`${arch.name}`${repository.${arch.manager}}";
   flag = value: if value then "yes" else "";
-  row = name: owner: kind: source: {
+  row = name: owner: kind: {
     inherit name owner;
     cells = [
       "`${name}`"
       owner
       kind
-      source
       (archName name)
-      (flag (catalog.${name}.distroOnly or false))
-      (flag (catalog.${name}.nixOnly or false))
+      (flag (catalog.${name}.home or false))
     ];
   };
   entries =
     kind: owner: list:
-    map (entry: row entry.name owner kind entry.source) list;
+    map (name: row name owner kind) list;
   inventoryRows = lib.concatLists (
     lib.mapAttrsToList (
       owner: inventory:
@@ -41,7 +39,7 @@ let
     ) config.packageInventory
   );
   offered = map (entry: entry.name) inventoryRows;
-  catalogRows = map (name: row name "-" "-" "-") (
+  catalogRows = map (name: row name "-" "-") (
     builtins.filter (name: !builtins.elem name offered) (builtins.attrNames catalog)
   );
   sorted = lib.sort (a: b: if a.name == b.name then a.owner < b.owner else a.name < b.name) (
@@ -54,22 +52,19 @@ in
 
   Generated from `modules/packages` by `just docs`. Do not edit it.
   Each row is one inventory entry, or a catalog entry that no inventory offers.
-  A machine can withdraw or switch a `default` entry, but not a `required` one.
+  A machine can withdraw a `default` entry, but not a `required` one.
   The Arch name is a pacman package unless it names the AUR or LizardByte.
+  Home Manager installs a package with `yes` into every home, on Arch and on NixOS.
 
 ''
 + line [
   "Name"
   "Owner"
   "Kind"
-  "Default source"
   "Arch name"
-  "Distro-only"
-  "Nix-only"
+  "Home Manager"
 ]
 + line [
-  "---"
-  "---"
   "---"
   "---"
   "---"

@@ -104,13 +104,6 @@ let
       users.users.fixture.modules.hyprland.enable = false;
     }
   ] "fixture";
-  winboatWithPackage = fixtures.home [
-    {
-      programs.winboat.enable = true;
-      packages.winboat.source = "nix";
-    }
-  ] "fixture";
-  independentWinboat = evaluate [ { packages.winboat.arch.aur = true; } ];
   overriddenHome = (fixtures.flake [ overrideModule ]).homeConfigurations."fixture@overridden";
   # Switch paths of a configuration value; `options` is the matching option
   # tree, or null inside a submodule value.
@@ -293,11 +286,6 @@ assert
   builtins.length (
     lib.filter (package: lib.getName package == "winboat") winboatHome.config.home.packages
   ) == 1;
-assert
-  builtins.length (
-    lib.filter (package: lib.getName package == "winboat") winboatWithPackage.config.home.packages
-  ) == 1;
-assert independentWinboat.config.resolvedPackages.winboat.source == "native";
 assert
   !(valid {
     programs.winboat.enable = true;
@@ -514,7 +502,7 @@ assert
     keys = [ "net.ipv4.ip_forward" ];
     modules = [ ];
   };
-# modules/packages: machine entries add, withdraw, switch and hold packages.
+# modules/packages: machine entries add, withdraw and hold packages.
 assert
   let
     arch =
@@ -525,10 +513,7 @@ assert
             onlyoffice.arch.aur = "onlyoffice-bin";
             mpv-mpris.enable = false;
             yt-dlp.enable = false;
-            gh = {
-              source = "native";
-              hold = true;
-            };
+            gh.hold = true;
             gimp = { };
           };
         }
@@ -557,65 +542,84 @@ assert
       ]).checked.arch;
   in
   arch.hold == [ "linux" ] && !builtins.elem "linux" arch.pacman;
-# Machine entries switch packages between the distribution and every home.
+# Each installed package that the catalog does not give to Home Manager is in
+# one native list on Arch and in the system packages on NixOS, and is no home
+# entry of Nacre. A Home Manager program may still add its own copy.
 assert
   let
+    nixPackage = import ../lib/nix-package.nix lib;
+    native = lib.filter (entry: entry.install && !entry.home);
+    arch = fixtures.flake [ { packages.meld = { }; } ];
+    inherit (arch.lib.configuration.arch) pacman aur lizardbyte;
+    archEntries = native (builtins.attrValues arch.lib.configuration.resolvedPackages);
+    archHome = arch.homeConfigurations."fixture@fixture".config.nacre.packages;
+    nixos = (import ../lib/mk-flake.nix { inherit inputs; }) {
+      modules = [
+        ./fixtures/nixos/configuration.nix
+        { packages.meld = { }; }
+      ];
+      nixosModules = [ ./fixtures/nixos/hardware.nix ];
+    };
+    system = nixos.nixosConfigurations.nixfixture;
+    systemPaths = map (package: package.outPath) system.config.environment.systemPackages;
+    owned = nixos.lib.configuration.nixos.modulePackages;
+    nixosEntries = lib.filter (entry: !entry.archOnly && !builtins.elem entry.name owned) (
+      native (builtins.attrValues nixos.lib.configuration.resolvedPackages)
+    );
+    nixosHome = nixos.homeConfigurations."fixture@nixfixture".config.nacre.packages;
+  in
+  archEntries != [ ]
+  && lib.all (
+    entry:
+    lib.count (name: name == entry.arch.name) (pacman ++ aur ++ lizardbyte) == 1
+    && !(archHome ? ${entry.name})
+  ) archEntries
+  && nixosEntries != [ ]
+  && lib.all (
+    entry:
+    builtins.elem (nixPackage system.pkgs entry).outPath systemPaths && !(nixosHome ? ${entry.name})
+  ) nixosEntries;
+# A Home Manager package reaches every home on both platforms, also a home
+# without the profile of its inventory. The profile's configuration does not.
+assert
+  let
+    second = {
+      users.users.second = fixtures.login {
+        homeDirectory = "/home/second";
+        profiles = [ "base" ];
+      };
+    };
     machine = fixtures.flake [
-      {
-        packages = {
-          ripgrep.source = "native";
-          jq.source = "native";
-          yq.source = "nix";
-          yt-dlp.source = "nix";
-          gh.source = "native";
-        };
-      }
+      { desktop.enable = false; }
+      second
     ];
     inherit (machine.lib.configuration) arch;
-    names = map lib.getName machine.homeConfigurations."fixture@fixture".config.home.packages;
-  in
-  builtins.elem "ripgrep" arch.pacman
-  && builtins.elem "jq" arch.pacman
-  && !builtins.elem "yt-dlp" arch.pacman
-  && lib.all (name: !builtins.elem name names) [
-    "ripgrep"
-    "jq"
-    "gh"
-  ]
-  && builtins.elem "yq" names
-  && builtins.elem "yt-dlp" names;
-# Profile packages reach only the homes that select the profile; machine Nix
-# entries reach every home.
-assert
-  let
-    machine = fixtures.flake [
-      {
-        desktop.enable = false;
-        packages.yq.source = "nix";
-        users.users.second = fixtures.login {
-          homeDirectory = "/home/second";
-          profiles = [ "base" ];
-        };
-      }
-    ];
+    nixos = (import ../lib/mk-flake.nix { inherit inputs; }) {
+      modules = [
+        ./fixtures/nixos/configuration.nix
+        second
+      ];
+      nixosModules = [ ./fixtures/nixos/hardware.nix ];
+    };
+    namesOf =
+      flake: host: name:
+      map lib.getName flake.homeConfigurations."${name}@${host}".config.home.packages;
+    names = namesOf machine "fixture";
     homeOf = name: machine.homeConfigurations."${name}@fixture".config;
-    names = name: map lib.getName (homeOf name).home.packages;
+    both = [
+      "fixture"
+      "second"
+    ];
     overridden =
       (fixtures.home [
         { users.users.fixture.home.programs.zsh.shellAliases.v = "vim"; }
       ] "fixture").config.programs.zsh.shellAliases.v;
   in
-  lib.all (name: builtins.elem name (names "fixture")) [
-    "gh"
-    "neovim"
-    "yq"
-  ]
-  && lib.all (name: !builtins.elem name (names "second")) [
-    "gh"
-    "neovim"
-  ]
-  && builtins.elem "yq" (names "second")
-  && !builtins.elem "cava" (names "fixture" ++ names "second")
+  lib.all (name: builtins.elem "nix-output-monitor" (names name)) both
+  && lib.all (name: builtins.elem "nix-output-monitor" (namesOf nixos "nixfixture" name)) both
+  && lib.all (name: !builtins.elem "neovim" (names name)) both
+  && builtins.elem "neovim" arch.pacman
+  && !builtins.elem "nix-output-monitor" (arch.pacman ++ arch.aur)
   && (homeOf "fixture").programs.zsh.shellAliases ? v
   && !((homeOf "second").programs.zsh.shellAliases ? v)
   && overridden == "vim";
@@ -628,19 +632,13 @@ assert
       (fixtures.flake [
         {
           desktop.enable = false;
-          packages.yq.source = "nix";
+          packages.yq = { };
           packages.yt-dlp = {
             enable = false;
             hold = true;
           };
-          # A registry pname that differs from its logical name, and a
-          # withdrawn, held package that the home installs on its own.
-          packages.fixture-tool = {
-            source = "nix";
-            nix = "python3Packages.httpie";
-          };
+          # A withdrawn, held package that the home installs on its own.
           packages.bat = {
-            source = "native";
             enable = false;
             hold = true;
           };
@@ -657,7 +655,6 @@ assert
     homeRow = name: lib.findFirst (entry: entry.name == name && entry.kind == "home") null manifest;
     homeEntry = name: homes: {
       inherit name homes;
-      source = "nix";
       native = null;
       manager = "nix";
       owner = "home-manager";
@@ -677,29 +674,37 @@ assert
   && homeRow "bat" == homeEntry "bat" [ "fixture" ]
   && (row "bat").kind == "hold-only"
   && lib.all (name: homeRow name == null) [
-    "httpie"
-    "gh"
+    "nix-output-monitor"
     "nacre"
   ]
   &&
     row "gh" == {
       name = "gh";
-      source = "nix";
       native = "github-cli";
-      manager = "nix";
+      manager = "pacman";
       owner = "profile-dev";
       kind = "default";
       hold = false;
-      homes = [ "fixture" ];
+      homes = [ ];
     }
   &&
     row "yq" == {
       name = "yq";
-      source = "nix";
       native = "yq";
-      manager = "nix";
+      manager = "pacman";
       owner = "machine";
       kind = "machine";
+      hold = false;
+      homes = [ ];
+    }
+  # A Home Manager package keeps its Arch name, so a pacman copy is a duplicate.
+  &&
+    row "nix-output-monitor" == {
+      name = "nix-output-monitor";
+      native = "nix-output-monitor";
+      manager = "nix";
+      owner = "profile-dev";
+      kind = "default";
       hold = false;
       homes = [
         "fixture"
@@ -709,7 +714,6 @@ assert
   &&
     row "nacre" == {
       name = "nacre";
-      source = "nix";
       native = null;
       manager = "nix";
       owner = "nacre";
@@ -723,7 +727,6 @@ assert
   &&
     row "yt-dlp" == {
       name = "yt-dlp";
-      source = "native";
       native = "yt-dlp";
       manager = "pacman";
       owner = "base";
@@ -732,34 +735,8 @@ assert
       homes = [ ];
     };
 assert
-  etcFailed { packages.lsd.source = "native"; } == [
-    "packages.lsd.source changes the source of lsd, which profile-base requires"
-  ];
-assert
   etcFailed { packages.neovim.enable = false; } == [
     "packages.neovim withdraws neovim, which neovim requires"
-  ];
-assert
-  etcFailed { packages.nix-output-monitor.source = "native"; } == [
-    "packages.nix-output-monitor.source cannot be native: no distribution package provides nix-output-monitor"
-  ];
-assert
-  etcFailed {
-    packages = {
-      fixture-missing.source = "nix";
-      fixture-set = {
-        source = "nix";
-        nix = "lib";
-      };
-      fixture-alias = {
-        source = "nix";
-        nix = "AusweisApp2";
-      };
-    };
-  } == [
-    "packages.fixture-alias.nix: nixpkgs has no package AusweisApp2"
-    "packages.fixture-missing.nix: nixpkgs has no package fixture-missing"
-    "packages.fixture-set.nix: nixpkgs has no package lib"
   ];
 assert
   etcFailed { packages.hyprland.enable = false; } == [
@@ -773,64 +750,40 @@ assert
     };
   } == [ "packages.zsh withdraws zsh, which base requires" ];
 assert
-  etcFailed { packages.zsh.source = "nix"; } == [
-    "packages.zsh.source changes the source of zsh, which base requires"
-  ];
-assert
   etcFailed { packages.zsh.arch = "zsh-git"; } == [
     "packages.zsh changes the platform name of zsh, which base requires"
   ];
 assert
   etcFailed { packages.nano.manage = false; } == [ "packages.nano.manage = false needs hold = true" ];
+# Only an inventory installs a Home Manager package; a machine cannot hold it,
+# rename it or add it, and can withdraw a default one.
 assert
   etcFailed {
-    packages.nano = {
-      manage = false;
+    packages.nix-output-monitor = {
       hold = true;
-      source = "nix";
+      arch = "nom";
     };
   } == [
-    "packages.nano.hold applies only to native packages; the flake lock pins Nix packages"
-    "packages.nano.manage = false needs a native source"
+    "packages.nix-output-monitor.hold, manage = false and arch do not apply: Home Manager installs nix-output-monitor"
   ];
+assert
+  etcFailed { packages.winboat = { }; } == [
+    "packages.winboat adds winboat, which Home Manager installs only with its feature"
+  ];
+assert
+  etcFailed {
+    packages.nix-output-monitor.enable = false;
+    users.users.fixture.profiles.dev.enable = false;
+  } == [ ];
 assert
   etcFailed {
     packages.gh = { };
     packages.github-cli = { };
   } == [ "packages gh and github-cli resolve to one Arch package, github-cli" ];
 assert
-  etcFailed { packages.gimp.source = "nix"; } == [
-    "packages.gimp.source cannot be nix: only the distribution installs gimp"
-  ];
-assert
   etcFailed { packages.not-a-package.enable = false; } == [
     "packages.not-a-package.enable = false names not-a-package, which no Nacre inventory offers"
   ];
-assert
-  etcFailed {
-    packages.jq = {
-      source = "nix";
-      hold = true;
-    };
-  } == [ "packages.jq.hold applies only to native packages; the flake lock pins Nix packages" ];
-assert
-  etcFailed {
-    packageInventory = {
-      fixture-a = {
-        enable = true;
-        defaults = [ "fixture-tool" ];
-      };
-      fixture-b = {
-        enable = false;
-        defaults = [
-          {
-            name = "fixture-tool";
-            source = "nix";
-          }
-        ];
-      };
-    };
-  } == [ "inventories fixture-a, fixture-b give fixture-tool different sources" ];
 assert
   etcFailed {
     boot.grub.kernelParams = [ "fbcon=nodefer" ];
@@ -875,12 +828,12 @@ assert plainAndDefault (c: c.home.sessionVariables.QT_IM_MODULE) (v: {
 assert plainAndDefault (c: lib.toList c.systemd.user.services.vesktop.Service.ExecStart) (v: {
   systemd.user.services.vesktop.Service.ExecStart = v;
 }) [ "/usr/bin/true" ];
-# profiles/workstation: packages keep merging.
+# home.packages: a machine list merges with the Home Manager packages of Nacre.
 assert
   let
     names = map (p: p.pname or p.name) (homeWith { home.packages = [ pkgs.hello ]; }).home.packages;
   in
-  builtins.elem "cava" names && builtins.elem "hello" names;
+  builtins.elem "nix-output-monitor" names && builtins.elem "hello" names;
 assert
   etcFailed { systemd.services.llama-swap.serviceConfig.ExecStart = "/usr/bin/true"; } == [
     "systemd.units.\"llama-swap.service\" renders a path that another Nacre owner writes"

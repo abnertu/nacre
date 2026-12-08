@@ -1,8 +1,9 @@
-# The logical names of this home's Nix packages, with their owners, and the
-# names of the packages that the home installs outside them. The generation
-# carries both lists as nacre-packages.json and nacre-home-packages.json, so
-# `nacre packages` compares names with the active generation, never store
-# paths.
+# The logical names of the packages that Nacre installs into this home, with
+# their owners (the operator command and the catalog's Home Manager packages),
+# and the names of the packages that the home installs outside them. The
+# generation carries both lists as nacre-packages.json and
+# nacre-home-packages.json, so `nacre packages` compares names with the active
+# generation, never store paths.
 { config, lib, ... }:
 let
   listed = builtins.attrNames config.nacre.packages ++ map lib.getName config.nacre.installedPackages;
@@ -13,7 +14,7 @@ in
       type = lib.types.attrsOf lib.types.str;
       default = { };
       internal = true;
-      description = "Logical names of the Nix packages that this home installs, with the owner of each.";
+      description = "Logical names of the packages that Nacre installs into this home, with the owner of each.";
     };
     installedPackages = lib.mkOption {
       type = lib.types.listOf lib.types.package;

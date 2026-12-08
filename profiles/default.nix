@@ -1,5 +1,6 @@
 # Profiles that a login account selects by name. A native-only profile has no
-# Home Manager module. `packages` names the profile's Nix package inventory.
+# Home Manager module. `packages` names the inventory of the packages that the
+# profile's configuration uses; the machine installs them.
 {
   base = {
     module = ./base/home.nix;

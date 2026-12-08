@@ -478,10 +478,9 @@ class NacreTests(unittest.TestCase):
         """A package manifest, pacman state and an active home generation."""
         user = pwd.getpwuid(os.getuid()).pw_name
 
-        def row(name, source, native, manager, owner, kind, homes=()):
+        def row(name, native, manager, owner, kind, homes=()):
             return {
                 "name": name,
-                "source": source,
                 "native": native,
                 "manager": manager,
                 "owner": owner,
@@ -491,23 +490,21 @@ class NacreTests(unittest.TestCase):
             }
 
         manifest = [
-            row("ripgrep", "native", "ripgrep", "pacman", "machine", "machine"),
-            row("zsh", "native", "zsh", "pacman", "base", "required"),
-            row(
-                "zen-browser", "native", "zen-browser-bin", "aur", "desktop", "default"
-            ),
-            row("sunshine", "native", "sunshine", "lizardbyte", "sunshine", "required"),
-            row("linux", "native", "linux", "pacman", "machine", "hold-only"),
-            row("onlyoffice", "native", "onlyoffice-bin", "aur", "machine", "machine"),
-            row("fixture-app", "native", "fixture-app", "pacman", "machine", "machine"),
-            row("gh", "nix", "github-cli", "nix", "profile-dev", "default", [user]),
-            row("bat", "nix", "bat", "nix", "profile-base", "default", [user]),
-            row("jq", "nix", "jq", "nix", "profile-base", "default", [user]),
-            row("yq", "nix", "yq", "nix", "machine", "machine", ["someone-else"]),
-            row("nacre", "nix", None, "nix", "nacre", "required", [user]),
+            row("ripgrep", "ripgrep", "pacman", "machine", "machine"),
+            row("zsh", "zsh", "pacman", "base", "required"),
+            row("zen-browser", "zen-browser-bin", "aur", "desktop", "default"),
+            row("sunshine", "sunshine", "lizardbyte", "sunshine", "required"),
+            row("linux", "linux", "pacman", "machine", "hold-only"),
+            row("onlyoffice", "onlyoffice-bin", "aur", "machine", "machine"),
+            row("fixture-app", "fixture-app", "pacman", "machine", "machine"),
+            row("gh", "github-cli", "nix", "profile-dev", "default", [user]),
+            row("bat", "bat", "nix", "profile-base", "default", [user]),
+            row("jq", "jq", "nix", "profile-base", "default", [user]),
+            row("yq", "yq", "nix", "machine", "machine", ["someone-else"]),
+            row("nacre", None, "nix", "nacre", "required", [user]),
             # A home's own gh and jq: a name with two rows.
-            row("gh", "nix", None, "nix", "home-manager", "home", [user]),
-            row("jq", "nix", None, "nix", "home-manager", "home", [user]),
+            row("gh", None, "nix", "home-manager", "home", [user]),
+            row("jq", None, "nix", "home-manager", "home", [user]),
         ]
         (self.root / "manifest.json").write_text(json.dumps(manifest))
         pacman = self.root / "pacman"
@@ -558,22 +555,21 @@ class NacreTests(unittest.TestCase):
         cells = [
             line.split() for line in result.stdout.split("\n\n")[0].splitlines()[1:]
         ]
-        rows = {cell[0]: cell for cell in cells if cell[5] != "home"}
-        home = {cell[0]: cell for cell in cells if cell[5] == "home"}
+        rows = {cell[0]: cell for cell in cells if cell[4] != "home"}
+        home = {cell[0]: cell for cell in cells if cell[4] == "home"}
         self.assertEqual(home["jq"][-3:], ["in", "this", "home"])
         self.assertEqual(
             rows["ripgrep"],
-            ["ripgrep", "native", "ripgrep", "pacman", "machine", "machine", "missing"],
+            ["ripgrep", "ripgrep", "pacman", "machine", "machine", "missing"],
         )
         self.assertEqual(rows["zsh"][-1], "installed")
-        self.assertEqual(rows["zen-browser"][2:4], ["zen-browser-bin", "AUR"])
-        self.assertEqual(rows["sunshine"][3], "LizardByte")
+        self.assertEqual(rows["zen-browser"][1:3], ["zen-browser-bin", "AUR"])
+        self.assertEqual(rows["sunshine"][2], "LizardByte")
         self.assertEqual(rows["linux"][-2:], ["hold-only", "installed"])
         self.assertEqual(
             rows["gh"],
             [
                 "gh",
-                "nix",
                 "github-cli",
                 "Nix",
                 "profile-dev",
@@ -585,7 +581,7 @@ class NacreTests(unittest.TestCase):
         )
         self.assertEqual(rows["jq"][-1], "pending")
         self.assertEqual(rows["yq"][-4:], ["not", "in", "this", "home"])
-        self.assertEqual(rows["nacre"][1:6], ["nix", "-", "Nix", "nacre", "required"])
+        self.assertEqual(rows["nacre"][1:5], ["-", "Nix", "nacre", "required"])
         self.assertEqual(len(rows), 12)
 
     def test_packages_reports_unmanaged_and_duplicate_packages(self):
@@ -615,7 +611,6 @@ class NacreTests(unittest.TestCase):
             rows["ripgrep"],
             {
                 "name": "ripgrep",
-                "source": "native",
                 "native": "ripgrep",
                 "manager": "pacman",
                 "owner": "machine",
@@ -650,21 +645,25 @@ class NacreTests(unittest.TestCase):
         cells = [
             line.split() for line in result.stdout.split("\n\n")[0].splitlines()[1:]
         ]
-        rows = {cell[0]: cell for cell in cells if cell[5] != "home"}
-        home = {cell[0]: cell for cell in cells if cell[5] == "home"}
-        for name in ("nacre", "noctalia-config", "neovim", "gh"):
+        rows = {cell[0]: cell for cell in cells if cell[4] != "home"}
+        home = {cell[0]: cell for cell in cells if cell[4] == "home"}
+        for name in ("nacre", "noctalia-config", "nix-output-monitor"):
             with self.subTest(name):
-                self.assertEqual(rows[name][3], "Nix")
-                self.assertEqual(rows[name][6:], ["in", "this", "home"])
+                self.assertEqual(rows[name][2], "Nix")
+                self.assertEqual(rows[name][5:], ["in", "this", "home"])
+        # The platform installs the packages of a profile, not the home.
+        self.assertEqual(rows["neovim"][1:3], ["neovim", "pacman"])
+        self.assertEqual(rows["gh"][1:3], ["github-cli", "pacman"])
         for name in ("fzf", "git", "password-store", "zsh"):
             with self.subTest(name):
-                self.assertEqual(home[name][2:5], ["-", "Nix", "home-manager"])
-                self.assertEqual(home[name][6:], ["in", "this", "home"])
+                self.assertEqual(home[name][1:4], ["-", "Nix", "home-manager"])
+                self.assertEqual(home[name][5:], ["in", "this", "home"])
         self.assertNotIn("noctalia-config", home)
-        self.assertEqual(rows["nacre"][2], "-")
-        self.assertEqual(rows["nix-output-monitor"][2], "-")
-        self.assertEqual(rows["sunshine"][3], "LizardByte")
-        self.assertEqual(rows["zsh"][5:], ["required", "missing"])
+        self.assertEqual(rows["nacre"][1], "-")
+        # A Home Manager package keeps its Arch name for duplicate detection.
+        self.assertEqual(rows["nix-output-monitor"][1], "nix-output-monitor")
+        self.assertEqual(rows["sunshine"][2], "LizardByte")
+        self.assertEqual(rows["zsh"][4:], ["required", "missing"])
 
     def test_checkhealth_reports_duplicate_managers(self):
         env = self.packages_fixture() | {"NACRE_ROOT": str(self.root)}
@@ -1480,7 +1479,6 @@ class NacreTests(unittest.TestCase):
         rows = [
             {
                 "name": "curl",
-                "source": "native",
                 "native": "curl",
                 "manager": "nixos",
                 "owner": "base",
@@ -1490,7 +1488,6 @@ class NacreTests(unittest.TestCase):
             },
             {
                 "name": "qemu-desktop",
-                "source": "native",
                 "native": "qemu",
                 "manager": "nixos",
                 "owner": "kvm",
@@ -1499,11 +1496,10 @@ class NacreTests(unittest.TestCase):
                 "homes": [],
             },
             {
-                "name": "bat",
-                "source": "nix",
+                "name": "nix-output-monitor",
                 "native": None,
                 "manager": "nix",
-                "owner": "profile-base",
+                "owner": "profile-dev",
                 "kind": "default",
                 "hold": False,
                 "homes": [user],
@@ -1519,9 +1515,9 @@ class NacreTests(unittest.TestCase):
             line.split()[0]: line.split()
             for line in result.stdout.split("\n\n")[0].splitlines()[1:]
         }
-        self.assertEqual(table["curl"][3:], ["NixOS", "base", "required", "installed"])
+        self.assertEqual(table["curl"][2:], ["NixOS", "base", "required", "installed"])
         self.assertEqual(table["qemu-desktop"][-1], "pending")
-        self.assertEqual(table["bat"][-1], "pending")
+        self.assertEqual(table["nix-output-monitor"][-1], "pending")
         self.assertNotIn("Unmanaged", result.stdout)
         self.assertNotIn("Duplicates", result.stdout)
 

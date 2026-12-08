@@ -193,6 +193,9 @@ pkgs.testers.runNixOSTest {
           machine.succeed("lsmod | grep -qw dummy")
           machine.succeed("grep -E '^trusted-users' /etc/nix/nix.conf | grep -qw fixture")
           machine.succeed("command -v htop")
+          # A profile package is a system package, not a home package.
+          lsd = machine.succeed("su - fixture -c 'command -v lsd'").strip()
+          assert lsd == "/run/current-system/sw/bin/lsd", lsd
 
       with subtest("native settings match the configuration"):
           machine.succeed("test \"$(hostname)\" = nixfixture")

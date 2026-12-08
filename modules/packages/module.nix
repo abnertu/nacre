@@ -4,10 +4,6 @@
 let
   inherit (lib) mkOption types;
   packageName = types.strMatching "[a-z0-9@._+-]+";
-  source = types.enum [
-    "native"
-    "nix"
-  ];
   # An Arch name: pacman, or the AUR package of a name or of the logical name.
   archName =
     extra:
@@ -39,55 +35,28 @@ let
         default = null;
         description = "The nixpkgs attribute path. Null means the logical name. False marks an Arch-only package.";
       };
-      distroOnly = mkOption {
+      home = mkOption {
         type = types.bool;
         default = false;
-        description = "Whether only the distribution can install the package.";
-      };
-      nixOnly = mkOption {
-        type = types.bool;
-        default = false;
-        description = "Whether no distribution package provides the package.";
+        description = "Whether Home Manager installs the package into every home, on both platforms.";
       };
     };
   };
-  inventoryEntry = types.coercedTo packageName (name: { inherit name; }) (
-    types.submodule {
-      options = {
-        name = mkOption {
-          type = packageName;
-          description = "The logical package name.";
-        };
-        source = mkOption {
-          type = source;
-          default = "native";
-          description = "The default source.";
-        };
-      };
-    }
-  );
 
   profileRegistry = import ../../profiles;
   accounts = builtins.attrValues config.users.users;
   # A profile inventory applies while an account selects the profile; the
-  # workstation profile also needs the desktop.
+  # workstation profile also needs the desktop. The machine installs it.
   profileInventories = lib.mapAttrs' (
     name: profile:
-    let
-      list = import profile.packages;
-      nix = map (entry: {
-        name = entry;
-        source = "nix";
-      });
-    in
-    lib.nameValuePair "profile-${name}" {
-      enable =
-        lib.any (account: account.profiles.${name}.enable) accounts
-        && (name != "workstation" || config.desktop.enable);
-      profile = name;
-      required = nix (list.required or [ ]);
-      defaults = nix (list.defaults or [ ]);
-    }
+    lib.nameValuePair "profile-${name}" (
+      {
+        enable =
+          lib.any (account: account.profiles.${name}.enable) accounts
+          && (name != "workstation" || config.desktop.enable);
+      }
+      // import profile.packages
+    )
   ) (lib.filterAttrs (_: profile: profile ? packages) profileRegistry);
   catalog = config.packageCatalog;
   machine = config.packages;
@@ -96,19 +65,15 @@ let
   offers = lib.concatLists (
     lib.mapAttrsToList (
       owner: inventory:
-      map (entry: {
-        inherit owner;
-        inherit (entry) name;
-        inherit (inventory) enable profile;
+      map (name: {
+        inherit owner name;
+        inherit (inventory) enable;
         required = true;
-        inherit (entry) source;
       }) inventory.required
-      ++ map (entry: {
-        inherit owner;
-        inherit (entry) name;
-        inherit (inventory) enable profile;
+      ++ map (name: {
+        inherit owner name;
+        inherit (inventory) enable;
         required = false;
-        inherit (entry) source;
       }) inventory.defaults
     ) inventories
   );
@@ -127,14 +92,6 @@ let
       offered = offersOf.${name} or [ ];
       enabled = activeOf.${name} or [ ];
       requiredBy = map (offer: offer.owner) (lib.filter (offer: offer.required) enabled);
-      # The inventory source: the enabled inventories first, then any other.
-      inventorySource =
-        if enabled != [ ] then
-          (builtins.head enabled).source
-        else if offered != [ ] then
-          (builtins.head offered).source
-        else
-          "native";
       platform =
         field: if entry != null && entry.${field} != null then entry.${field} else known.${field} or null;
     in
@@ -142,8 +99,6 @@ let
       inherit name requiredBy;
       owners = lib.unique (map (offer: offer.owner) enabled);
       offeredBy = lib.unique (map (offer: offer.owner) offered);
-      inventorySources = lib.unique (map (offer: offer.source) offered);
-      inherit inventorySource;
       kind =
         if entry != null && entry.hold && !(entry.enable && entry.manage) then
           "hold-only"
@@ -153,21 +108,13 @@ let
           "default"
         else
           "machine";
-      source = if entry != null && entry.source != null then entry.source else inventorySource;
       install = entry == null || (entry.enable && entry.manage);
       hold = entry != null && entry.hold;
       arch = resolveArch name (platform "arch");
       nix = if lib.isString (platform "nix") then platform "nix" else name;
       archOnly = platform "nix" == false;
-      distroOnly = known.distroOnly or false;
-      nixOnly = known.nixOnly or false;
-      # The profiles whose homes receive a Nix package; null means every home.
-      # Machine entries and feature inventories reach every home.
-      profiles =
-        if entry != null && enabled == [ ] || lib.any (offer: offer.profile == null) enabled then
-          null
-        else
-          lib.unique (map (offer: offer.profile) enabled);
+      # Home Manager installs the package into every home; else the platform does.
+      home = known.home or false;
     };
 in
 {
@@ -186,15 +133,10 @@ in
               default = true;
               description = "Whether Nacre installs the package. False keeps only `hold`.";
             };
-            source = mkOption {
-              type = types.nullOr source;
-              default = null;
-              description = "The manager: `native` (the distribution) or `nix` (every home). Null keeps the inventory's source, else native.";
-            };
             hold = mkOption {
               type = types.bool;
               default = false;
-              description = "Whether `nacre upgrade system` leaves the installed native package at its version, as with pacman's --ignore.";
+              description = "Whether `nacre upgrade system` leaves the installed package at its version, as with pacman's --ignore.";
             };
             arch = mkOption {
               type = types.nullOr (archName { });
@@ -208,7 +150,7 @@ in
               type = types.nullOr types.str;
               default = null;
               example = "python3Packages.ipython";
-              description = "The nixpkgs attribute path. It replaces the catalog's mapping. Null uses the catalog's mapping, else the logical name.";
+              description = "The nixpkgs attribute path, which NixOS installs. It replaces the catalog's mapping. Null uses the catalog's mapping, else the logical name.";
             };
           };
         }
@@ -217,7 +159,6 @@ in
       example = {
         meld = { };
         yt-dlp.enable = false;
-        ripgrep.source = "native";
         linux = {
           manage = false;
           hold = true;
@@ -225,7 +166,7 @@ in
       };
       description = ''
         Packages by logical name. An entry adds a package or changes a Nacre default.
-        Disabling or switching a package never removes an installed one.
+        The platform installs each package: pacman, LizardByte or the AUR on Arch, the system on NixOS.
       '';
     };
 
@@ -237,20 +178,15 @@ in
               type = types.bool;
               description = "Whether the owner of this inventory is enabled.";
             };
-            profile = mkOption {
-              type = types.nullOr types.str;
-              default = null;
-              description = "The profile whose homes receive the Nix entries. Null means every home.";
-            };
             required = mkOption {
-              type = types.listOf inventoryEntry;
+              type = types.listOf packageName;
               default = [ ];
-              description = "Packages that the owner starts or loads. A machine cannot withdraw or switch them.";
+              description = "Logical names of the packages that the owner starts or loads. A machine cannot withdraw them.";
             };
             defaults = mkOption {
-              type = types.listOf inventoryEntry;
+              type = types.listOf packageName;
               default = [ ];
-              description = "Packages that a machine may withdraw or switch.";
+              description = "Logical names of the packages that a machine may withdraw.";
             };
           };
         }
@@ -275,7 +211,7 @@ in
       type = types.attrsOf types.attrs;
       readOnly = true;
       internal = true;
-      description = "Each declared package with its owners, kind, source and platform names.";
+      description = "Each declared package with its owners, kind, platform names and whether Home Manager installs it.";
     };
   };
 

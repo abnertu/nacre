@@ -26,13 +26,10 @@ let
   gated = gate: name: map (part: part.module) (lib.filter (part: part.${gate} or null == name) parts);
   # The workstation profile applies only with the desktop.
   profiles = builtins.filter (name: config.desktop.enable || name != "workstation") user.profiles;
-  # The Nix packages of the registry that reach this home.
-  registryEntries = lib.filter (
-    entry:
-    entry.install
-    && entry.source == "nix"
-    && (entry.profiles == null || lib.any (name: builtins.elem name profiles) entry.profiles)
-  ) (builtins.attrValues config.resolvedPackages);
+  # The registry packages that Home Manager installs; they reach every home.
+  registryEntries = lib.filter (entry: entry.install && entry.home) (
+    builtins.attrValues config.resolvedPackages
+  );
   installedPackages = packages ++ map (nixPackage pkgs) registryEntries;
   profileModules = lib.concatMap (
     name:

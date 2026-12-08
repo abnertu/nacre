@@ -25,7 +25,7 @@ let
     name:
     config.resolvedPackages ? ${name}
     && config.resolvedPackages.${name}.install
-    && config.resolvedPackages.${name}.source == "native";
+    && !config.resolvedPackages.${name}.home;
   # A change of the main file or of an enabled drop-in restarts NetworkManager.
   # Enabling or disabling a drop-in changes the list, so it restarts too.
   main = "NetworkManager/conf.d/main.conf";

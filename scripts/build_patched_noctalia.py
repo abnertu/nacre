@@ -22,7 +22,7 @@ RESOLVED = "#lib.configuration.resolvedPackages"
 # The filter of lib.configuration.arch.pacman, for the owners whose packages a
 # machine has before the patched build.
 SELECT = """ps: map (p: p.arch.name) (builtins.filter (p:
-  p.install && p.source == "native" && p.arch.manager == "pacman"
+  p.install && !p.home && p.arch.manager == "pacman"
   && builtins.any (o: builtins.elem o [ "noctalia-build" "noctalia" ]) p.owners
 ) (builtins.attrValues ps))"""
 # The derivation of the noctalia entry's PKGBUILD directory.

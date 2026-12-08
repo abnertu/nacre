@@ -16,7 +16,7 @@ let
     name:
     config.resolvedPackages ? ${name}
     && config.resolvedPackages.${name}.install
-    && config.resolvedPackages.${name}.source == "native";
+    && !config.resolvedPackages.${name}.home;
   # On NixOS, each native fcitx5-* package is a fcitx5 addon, except the parts
   # that NixOS's fcitx5 always bundles.
   fcitx5Addons = lib.filter (

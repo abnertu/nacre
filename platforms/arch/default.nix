@@ -79,14 +79,14 @@ let
   registryRows = map (entry: {
     inherit (entry)
       name
-      source
       kind
       hold
       ;
-    native = if entry.nixOnly then null else entry.arch.name;
-    manager = if entry.source == "nix" then "nix" else entry.arch.manager;
+    # A Home Manager package keeps its Arch name: a pacman copy is a duplicate.
+    native = entry.arch.name;
+    manager = if entry.home then "nix" else entry.arch.manager;
     owner = if entry.owners == [ ] then "machine" else lib.concatStringsSep ", " entry.owners;
-    homes = if entry.source == "nix" then homesOf entry.name else [ ];
+    homes = if entry.home then homesOf entry.name else [ ];
   }) (lib.filter (entry: entry.install || entry.hold) (builtins.attrValues checked.resolvedPackages));
 in
 {
