@@ -5,18 +5,23 @@ default:
     @just --list
 
 # Build every flake check, one Nix process for each check group and VM check.
-# Validate also evaluates every flake output; locally run `nix flake check --no-build`.
+# Validate also evaluates every flake output; see docs/development.md.
 check:
     #!/usr/bin/env bash
     set -euo pipefail
     source {{ quote(justfile_directory() + "/lib/cli/nix.sh") }}
     flake={{ quote(justfile_directory()) }}
-    # Each line is one batch: the other checks, the package checks, then each VM check.
     groups=$(nix eval --no-update-lock-file --json "$flake#lib.checkGroups")
-    mapfile -t batches < <(python3 -c 'import json, sys
+    # One line for each batch: the other checks, the package checks, then each VM check.
+    # A missing or empty group fails, as in Validate.
+    lines=$(python3 -c 'import json, sys
     groups = json.load(sys.stdin)
+    empty = [name for name in ("other", "package", "vm") if not groups.get(name)]
+    if empty:
+        sys.exit("empty check groups: " + ", ".join(empty))
     for batch in [groups["other"], groups["package"], *([name] for name in groups["vm"])]:
         print(" ".join(batch))' <<<"$groups")
+    mapfile -t batches <<<"$lines"
     failed=()
     for batch in "${batches[@]}"; do
       read -ra names <<<"$batch"

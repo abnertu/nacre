@@ -131,6 +131,20 @@ class RecipeTests(unittest.TestCase):
             sorted(built), [["o-1", "o-2"], ["pkg"], ["vm-a"], ["vm-b"]], result.stderr
         )
 
+    def test_check_fails_without_building_on_a_missing_or_empty_group(self):
+        for groups in (
+            {"vm": ["vm-a"], "package": ["pkg"]},
+            {"vm": ["vm-a"], "package": [], "other": ["o-1"]},
+        ):
+            with self.subTest(groups=groups):
+                result = self.invoke(
+                    "check", environment={"CLI_TEST_GROUPS": json.dumps(groups)}
+                )
+                self.assertNotEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    [c for c in self.calls() if c["args"][:1] != ["eval"]], []
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
