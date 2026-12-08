@@ -81,7 +81,11 @@ def prepare(fixture, cpu, gpu, image):
     artifact = fixture / "artifact"
     (artifact / "bin").mkdir(parents=True)
     command(artifact / "bin/deployment", '[[ "$*" == --plan ]]')
-    command(native / "nix", f"printf '%s\\n' {shlex.quote(str(artifact))}")
+    # The package manifest declares no AUR package, so install locks none.
+    command(
+        native / "nix",
+        f"[[ $1 == eval ]] && exec echo '[]'; printf '%s\\n' {shlex.quote(str(artifact))}",
+    )
     home = fixture / "home"
     home.mkdir()
     return {
