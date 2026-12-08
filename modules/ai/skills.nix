@@ -30,7 +30,14 @@ let
       )
   ) { } enabledSets;
 
-  root = name: "${enabledSets.${registry.${name}.set}.source}/${registry.${name}.path}";
+  # A local source stays a path, so a check reads it without copying it to the store first.
+  root =
+    name:
+    let
+      inherit (enabledSets.${registry.${name}.set}) source;
+      subpath = "/${registry.${name}.path}";
+    in
+    if builtins.isPath source then source + subpath else "${source}${subpath}";
 
   # The skill directory of `name`, once its SKILL.md is known to exist.
   resolve =
@@ -38,9 +45,9 @@ let
     let
       skill = if registry ? ${name} then root name else throw "unknown AI skill selection '${name}'";
     in
-    lib.throwIfNot (builtins.pathExists "${skill}/SKILL.md")
-      "AI skill '${name}' is selected but ${skill}/SKILL.md is missing"
-      skill;
+    lib.throwIfNot (builtins.pathExists (
+      skill + "/SKILL.md"
+    )) "AI skill '${name}' is selected but ${toString skill}/SKILL.md is missing" skill;
 in
 {
   inherit registry resolve;
