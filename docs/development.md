@@ -8,6 +8,14 @@ This guide gives contributor procedures. [AGENTS.md](../AGENTS.md) holds the rul
 
 Run `just docs` after a change to an option declaration, `nacre --help`, the package catalog or a package inventory. It copies the references from the `docs` flake package. `just check-fast` runs the `docs-reference` check, which fails while a reference is stale.
 
+## Checks
+
+`just check` builds every flake check. It runs one Nix process for the other checks, one for the package checks and one for each VM check. A failed group does not stop the next group; the recipe fails at the end and names each failed group.
+
+`just check` does not evaluate the other flake outputs. To evaluate them, run `nix flake check --no-build`. The `Evaluate Flake Outputs` job of Validate runs it on each change. A whole-flake evaluation needs about 16 GB of memory.
+
+`just check-fast` builds the format, lint, type, interface and reference checks.
+
 ## Container test
 
 `just container-test` runs the checked-in install script and [container configuration](../checks/container/configuration.nix) in a disposable systemd Arch container. It verifies these behaviors:
@@ -22,7 +30,7 @@ Run `just docs` after a change to an option declaration, `nacre --help`, the pac
 
 The test disables hardware and kernel features that the container cannot use.
 
-Each step prints its duration. Pacman and yay caches persist in the `nacre-container-pacman` and `nacre-container-yay` volumes, pruned to one version of each package. `--keep` keeps the test container.
+Each step prints its duration. The installation of a new machine prints three durations: the source copy and prerequisites, `nacre install`, and `nacre status` with `nacre changes`. Pacman and yay caches persist in the `nacre-container-pacman` and `nacre-container-yay` volumes, pruned to one version of each package. `--keep` keeps the test container and the logs. A failed test keeps its logs and prints their directory. In Actions, Test Deployment Lifecycle uploads them as the `container-test-logs` artifact.
 
 `just check-noctalia` builds, tests and installs the patched Noctalia package with makepkg in an Arch container. It keeps a ccache in `~/.cache/nacre/ccache` unless you give another directory.
 
@@ -30,7 +38,7 @@ Each step prints its duration. Pacman and yay caches persist in the `nacre-conta
 
 | Workflow | Runs on | Covers |
 | --- | --- | --- |
-| Validate | pushes to `main`, pull requests, request | flake checks, NixOS VM checks, installer policy, Hyprland |
+| Validate | pushes to `main`, pull requests, request | flake checks, NixOS VM checks, the evaluation of every flake output, installer policy, Hyprland |
 | Test Deployment Lifecycle | deployment changes in pushes to `main` and pull requests, weekly, request | `just container-test` |
 | Test ISO Installation | installer changes in pushes to `main` and pull requests, request | fresh and restore ISO installations |
 | Build Patched Noctalia | Noctalia and lock changes in pushes to `main` and pull requests, weekly, request | `just check-noctalia` |
@@ -45,9 +53,8 @@ Its TLS private key exists only inside the disposable guest.
 
 The fixture simulates Arch package inventories, unrelated adapters and home activation inside a NixOS VM.
 It does not verify Arch package installation, official image contents, registration or GitLab jobs.
-`just check` requires this native lifecycle test with the published controller from the lock file.
-The Validate workflow runs the same check set and requires KVM access.
-Missing KVM access fails validation.
+`just check` builds this native lifecycle test with the published controller from the lock file.
+The VM checks need KVM access. Missing KVM access fails `just check` and Validate.
 
 ## System settings checks
 
