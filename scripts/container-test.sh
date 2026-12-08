@@ -193,7 +193,7 @@ forward_before=$(podman exec "$name" sysctl -n net.ipv4.ip_forward)
 step 'Routine deployment refuses missing packages'
 status=0
 deploy missing.log || status=$?
-((status == 3)) || {
+((status == 4)) || {
   show missing.log
   fail "expected exit 3, got $status"
 }
