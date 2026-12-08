@@ -42,7 +42,7 @@ _nacre() {
       ;;
     upgrade)
       case ${args[0]:-} in
-        '') words='system self' ;;
+        '') words='system self aur' ;;
         self) words='--yes' ;;
       esac
       ;;

@@ -61,7 +61,7 @@ _nacre() {
             '--checkout-only[write the checkout without deployment]' \
             '--nacre-input[select the Nacre input]:flake reference' ;;
         upgrade)
-          _arguments -C '1:target:(system self)' '*::option:->option' && return
+          _arguments -C '1:target:(system self aur)' '*::option:->option' && return
           [[ $words[1] == self ]] && _arguments '--yes[switch without asking]' ;;
         packages) _arguments '--json[print the report as one JSON object]' ;;
         changes) _arguments '--since[ISO date or time]:time:' ;;

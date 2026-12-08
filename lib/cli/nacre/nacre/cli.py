@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .aur import upgrade_aur
 from .checkhealth import checkhealth
 from .common import Refusal, Usage, config_home, on_nixos, revision, styled
 from .deploy import deploy, forget
@@ -41,6 +42,7 @@ Deployment
   switch                   converge Arch, then activate the home generation
   upgrade system           move arch.snapshot to yesterday, then switch and upgrade packages
   upgrade self [--yes]     pin the newest Nacre on the checkout's channel, plan, then switch
+  upgrade aur              move each AUR package in aur.lock to the AUR head; installs nothing
   uninstall                stop managing this Arch machine; withdraw what Nacre manages
   forget KIND:NAME         leave one drifted record unmanaged; changes no file
 
@@ -254,9 +256,13 @@ def forget_command(machine: Machine, args: list[str]) -> int:
 
 
 def upgrade_command(machine: Machine, args: list[str]) -> int:
-    """upgrade system | upgrade self [--yes]."""
+    """upgrade system | upgrade self [--yes] | upgrade aur."""
     if args == ["system"]:
         return upgrade_system(machine)
+    if args == ["aur"]:
+        if on_nixos():
+            raise Refusal("upgrade aur is not supported on NixOS")
+        return upgrade_aur(machine)
     if args[:1] == ["self"]:
         return upgrade_self(machine, args[1:])
     raise Usage

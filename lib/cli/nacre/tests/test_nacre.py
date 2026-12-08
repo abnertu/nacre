@@ -1041,6 +1041,201 @@ class NacreTests(unittest.TestCase):
         self.assertEqual(result.returncode, 3)
         self.assertIn("nacre upgrade system", result.stderr)
 
+    # nacre upgrade aur, against local Git repositories as the AUR.
+
+    def aur_setup(self, declared, *, unsatisfied=()):
+        """Declare AUR packages {pkgname: held}; fake pacman refuses `unsatisfied`."""
+        self.aur = self.root / "aur"
+        (self.aur / "rpc/v5").mkdir(parents=True, exist_ok=True)
+        self.aur_rpc = {}
+        rows = [
+            {
+                "name": name,
+                "native": name,
+                "manager": "aur",
+                "owner": "test",
+                "kind": "default",
+                "hold": held,
+                "homes": [],
+            }
+            for name, held in declared.items()
+        ]
+        manifest = self.root / "manifest.json"
+        manifest.write_text(json.dumps(rows))
+        refused = " ".join(unsatisfied)
+        self.script(
+            self.root / "bin/pacman",
+            f'refused=" {refused} "\n'
+            'for a; do [[ $refused == *" $a "* ]] && exit 1; done\nexit 0',
+        )
+        self.env = self.env | {
+            "FAKE_EVAL": str(manifest),
+            "NACRE_TEST_AUR": self.aur.as_uri(),
+            "XDG_CACHE_HOME": str(self.root / "cache"),
+        }
+
+    def aur_commit(self, base, version, pkgnames=None, extra="", maintainer="alice"):
+        """Commit a .SRCINFO to the AUR repository of `base`; return the commit."""
+        repo = self.aur / f"{base}.git"
+        git_env = os.environ | {
+            "GIT_AUTHOR_NAME": "t",
+            "GIT_AUTHOR_EMAIL": "t@example.invalid",
+            "GIT_COMMITTER_NAME": "t",
+            "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        }
+        if not repo.exists():
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        pkgver, pkgrel = version.split("-")
+        names = pkgnames or [base]
+        text = f"pkgbase = {base}\n\tpkgver = {pkgver}\n\tpkgrel = {pkgrel}\n{extra}"
+        text += "".join(f"\npkgname = {name}\n" for name in names)
+        (repo / ".SRCINFO").write_text(text)
+        subprocess.run(["git", "-C", str(repo), "add", ".SRCINFO"], check=True)
+        subprocess.run(
+            ["git", "-C", str(repo), "commit", "-q", "-m", version],
+            check=True,
+            env=git_env,
+        )
+        for name in names:
+            self.aur_rpc[name] = {
+                "Name": name,
+                "PackageBase": base,
+                "Maintainer": maintainer,
+                "Version": version,
+            }
+        self.write_rpc()
+        return subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "HEAD"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+
+    def write_rpc(self):
+        (self.aur / "rpc/v5/info").write_text(
+            json.dumps({"type": "multiinfo", "results": list(self.aur_rpc.values())})
+        )
+
+    def aur_lock(self, packages=None):
+        path = self.flake / "aur.lock"
+        if packages is not None:
+            path.write_text(json.dumps({"version": 1, "packages": packages}))
+        return json.loads(path.read_text())["packages"]
+
+    def entry(self, base, commit, version, maintainer="alice"):
+        return {
+            "base": base,
+            "commit": commit,
+            "version": version,
+            "maintainer": maintainer,
+        }
+
+    def test_upgrade_aur_moves_an_entry_to_head(self):
+        self.aur_setup({"foo": False})
+        old = self.aur_commit("foo", "1.0-1")
+        self.aur_lock({"foo": self.entry("foo", old, "1.0-1")})
+        new = self.aur_commit("foo", "1.1-1", maintainer="bob")
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.aur_lock(), {"foo": self.entry("foo", new, "1.1-1", "bob")}
+        )
+        self.assertIn(f"foo 1.0-1 -> 1.1-1 ({new[:12]})", result.stderr)
+
+    def test_upgrade_aur_keeps_a_held_entry(self):
+        self.aur_setup({"foo": True})
+        old = self.aur_commit("foo", "1.0-1")
+        self.aur_lock({"foo": self.entry("foo", old, "1.0-1")})
+        self.aur_commit("foo", "1.1-1")
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.aur_lock(), {"foo": self.entry("foo", old, "1.0-1")})
+
+    def test_upgrade_aur_locks_a_held_package_without_an_entry(self):
+        self.aur_setup({"foo": True})
+        head = self.aur_commit("foo", "1.0-1")
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.aur_lock(), {"foo": self.entry("foo", head, "1.0-1")})
+
+    def test_upgrade_aur_drops_an_undeclared_entry(self):
+        self.aur_setup({"foo": False})
+        head = self.aur_commit("foo", "1.0-1")
+        gone = self.entry("bar", "0" * 40, "1.0-1")
+        self.aur_lock({"foo": self.entry("foo", head, "1.0-1"), "bar": gone})
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(set(self.aur_lock()), {"foo"})
+
+    def test_upgrade_aur_locks_one_commit_for_each_base(self):
+        self.aur_setup({"one": False, "two": False})
+        head = self.aur_commit("pair", "1.0-1", pkgnames=["one", "two", "three"])
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lock = self.aur_lock()
+        self.assertEqual(set(lock), {"one", "two"})
+        self.assertEqual({entry["commit"] for entry in lock.values()}, {head})
+
+    def test_upgrade_aur_keeps_an_entry_that_the_aur_lacks(self):
+        self.aur_setup({"foo": False, "gone": False})
+        self.aur_commit("foo", "1.0-1")
+        kept = self.entry("gone", "1" * 40, "1.0-1")
+        self.aur_lock({"gone": kept})
+        new = self.aur_commit("foo", "1.1-1")
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("gone kept: the AUR has no such package", result.stderr)
+        self.assertEqual(
+            self.aur_lock(), {"gone": kept, "foo": self.entry("foo", new, "1.1-1")}
+        )
+
+    def test_upgrade_aur_changes_nothing_when_the_aur_does_not_answer(self):
+        self.aur_setup({"foo": False})
+        old = self.aur_commit("foo", "1.0-1")
+        self.aur_lock({"foo": self.entry("foo", old, "1.0-1")})
+        self.aur_commit("foo", "1.1-1")
+        (self.aur / "rpc/v5/info").unlink()
+        before = (self.flake / "aur.lock").read_bytes()
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("the AUR did not answer", result.stderr)
+        self.assertEqual((self.flake / "aur.lock").read_bytes(), before)
+
+    def test_upgrade_aur_refuses_a_vcs_source(self):
+        self.aur_setup({"foo": False, "vcs": False})
+        new = self.aur_commit("foo", "1.0-1")
+        old = self.aur_commit("vcs", "1.0-1")
+        self.aur_lock({"vcs": self.entry("vcs", old, "1.0-1")})
+        self.aur_commit(
+            "vcs",
+            "1.1-1",
+            extra="\tsource = vcs::git+https://example.invalid/vcs.git\n",
+        )
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("vcs kept: a VCS source changes the built version", result.stderr)
+        self.assertEqual(
+            self.aur_lock(),
+            {
+                "vcs": self.entry("vcs", old, "1.0-1"),
+                "foo": self.entry("foo", new, "1.0-1"),
+            },
+        )
+
+    def test_upgrade_aur_refuses_an_unsatisfied_dependency(self):
+        self.aur_setup({"foo": False}, unsatisfied=["libnowhere.so"])
+        old = self.aur_commit("foo", "1.0-1")
+        self.aur_lock({"foo": self.entry("foo", old, "1.0-1")})
+        self.aur_commit(
+            "foo", "1.1-1", extra="\tdepends = glibc\n\tmakedepends = libnowhere.so\n"
+        )
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn(
+            "foo kept: no repository package satisfies libnowhere.so", result.stderr
+        )
+        self.assertEqual(self.aur_lock(), {"foo": self.entry("foo", old, "1.0-1")})
+
     def test_upgrade_self_offers_upgrade_system_for_missing_packages(self):
         env, _ = self.upgrade_machine("github:abnertu/nacre", "a" * 40)
         status, output = self.run_nacre_answering(
