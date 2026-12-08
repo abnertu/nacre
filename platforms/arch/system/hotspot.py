@@ -99,19 +99,6 @@ class Hotspot:
     def run(self, *args: Any, **kwargs: Any) -> Any:
         return self.system.run(*args, **kwargs)
 
-    def read(self, field: str) -> str:
-        return self.run(
-            "nmcli",
-            "--escape",
-            "no",
-            "-g",
-            field,
-            "connection",
-            "show",
-            "uuid",
-            self.uuid,
-        ).stdout.strip()
-
     def find_uuid(self) -> str:
         output = self.run(
             "nmcli", "--escape", "no", "-t", "-f", "UUID,NAME", "connection", "show"
@@ -157,13 +144,19 @@ class Hotspot:
         ).stdout.strip()
         self.uuid = self.find_uuid()
         if (
-            self.read("connection.type") != "802-11-wireless"
-            or self.read("802-11-wireless.mode") != "ap"
+            read_property(self.system, self.uuid, "connection.type")
+            != "802-11-wireless"
+            or read_property(self.system, self.uuid, "802-11-wireless.mode") != "ap"
         ):
             raise Conflict("prepared hotspot must be a Wi-Fi AP connection")
-        if self.read("802-11-wireless-security.key-mgmt") not in ("wpa-psk", "sae"):
+        if read_property(
+            self.system, self.uuid, "802-11-wireless-security.key-mgmt"
+        ) not in ("wpa-psk", "sae"):
             raise Conflict("prepared hotspot must use WPA personal security")
-        if self.read("connection.interface-name") not in ("", d["interface"]):
+        if read_property(self.system, self.uuid, "connection.interface-name") not in (
+            "",
+            d["interface"],
+        ):
             raise Conflict("prepared hotspot belongs to a different interface")
         if device_uuid not in ("", "--", self.uuid):
             raise Conflict("hotspot interface is in use by another connection")
