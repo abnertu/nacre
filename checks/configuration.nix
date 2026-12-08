@@ -286,6 +286,46 @@ assert
   builtins.length (
     lib.filter (package: lib.getName package == "winboat") winboatHome.config.home.packages
   ) == 1;
+# On both platforms, each home holds each Home Manager package exactly once,
+# and no native list or system package holds it.
+assert
+  let
+    module = {
+      programs.winboat.enable = true;
+      virtualization = {
+        enable = true;
+        kvm.enable = true;
+        podman.enable = true;
+      };
+      users.users.second = fixtures.login {
+        homeDirectory = "/home/second";
+        profiles = [ "base" ];
+      };
+    };
+    names = [
+      "nix-output-monitor"
+      "winboat"
+    ];
+    once =
+      home:
+      lib.all (
+        name: lib.count (package: lib.getName package == name) home.config.home.packages == 1
+      ) names;
+    arch = fixtures.flake [ module ];
+    inherit (arch.lib.configuration.arch) pacman aur lizardbyte;
+    nixos = (import ../lib/mk-flake.nix { inherit inputs; }) {
+      modules = [
+        ./fixtures/nixos-desktop/configuration.nix
+        module
+      ];
+      nixosModules = [ ./fixtures/nixos/hardware.nix ];
+    };
+    systemNames = map lib.getName nixos.nixosConfigurations.nixdesktop.config.environment.systemPackages;
+  in
+  lib.all once (builtins.attrValues arch.homeConfigurations)
+  && lib.all once (builtins.attrValues nixos.homeConfigurations)
+  && builtins.length (builtins.attrNames nixos.homeConfigurations) == 2
+  && lib.all (name: !builtins.elem name (pacman ++ aur ++ lizardbyte ++ systemNames)) names;
 assert
   !(valid {
     programs.winboat.enable = true;
@@ -757,14 +797,26 @@ assert
   etcFailed { packages.nano.manage = false; } == [ "packages.nano.manage = false needs hold = true" ];
 # Only an inventory installs a Home Manager package; a machine cannot hold it,
 # rename it or add it, and can withdraw a default one.
+assert lib.all
+  (
+    entry:
+    etcFailed { packages.nix-output-monitor = entry; } == [
+      "packages.nix-output-monitor.hold, manage = false and arch do not apply: Home Manager installs nix-output-monitor"
+    ]
+  )
+  [
+    { hold = true; }
+    { arch = "nom"; }
+  ];
 assert
-  etcFailed {
-    packages.nix-output-monitor = {
-      hold = true;
-      arch = "nom";
-    };
-  } == [
+  etcFailed { packages.nix-output-monitor.manage = false; } == [
     "packages.nix-output-monitor.hold, manage = false and arch do not apply: Home Manager installs nix-output-monitor"
+    "packages.nix-output-monitor.manage = false needs hold = true"
+  ];
+# Home Manager installs from the nixpkgs path on Arch too.
+assert
+  etcFailed { packages.nix-output-monitor.nix = "fixture-missing"; } == [
+    "packages.nix-output-monitor.nix: nixpkgs has no package fixture-missing, which profile-dev offers"
   ];
 assert
   etcFailed { packages.winboat = { }; } == [
