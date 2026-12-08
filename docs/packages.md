@@ -109,6 +109,7 @@ On a terminal, Nacre then asks one question for each base, in name order:
 | `a` or `accept` | Write the new entries of the base |
 | `d` or `diff` | Show the change, then ask again |
 | `s` or `skip` | Keep the entries of the base |
+| `r` or `reject` | Keep the entries of the base, and record the head commit as rejected |
 | `q` or `quit` | Stop the review |
 
 - Nacre asks again after any other answer.
@@ -118,9 +119,24 @@ On a terminal, Nacre then asks one question for each base, in name order:
 - The PKGBUILD and the install scripts always show as text, also with a NUL byte.
 - Nacre shows control characters, bidirectional controls and bytes that are not UTF-8 as escapes, such as `\x1b`.
 - A skip is no failure. The skipped change comes back at the next review. A skipped first entry leaves the package without an entry.
+- Reject needs an entry in the same AUR base for each package of the change, and a new commit. Otherwise Nacre prints the rule and asks again. Skip a first entry or a new maintainer.
 - Quit, end of input and Ctrl-C stop the review. The lock keeps the changes that you accepted before the stop. The command exits 130.
 - `--yes` accepts each change without a question. The lines of each change still print.
 - Without a terminal and without `--yes`, no entry moves. One line names the waiting changes. The exit status is 0, or 1 after a package problem.
+
+A reject writes the head commit under the `rejected` key of `aur.lock`, by AUR base:
+
+```json
+"rejected": { "foo": "0123456789abcdef0123456789abcdef01234567" }
+```
+
+- While the head is the rejected commit, the base gives no change, also with `--yes` and without a terminal. Its entries stay.
+- Each `nacre upgrade aur` prints one line for the rejected base. That line is no failure.
+- A package of the base without an entry stays without one. The line names it. Withdraw the package, or remove the line under `rejected`.
+- When the head moves past the rejected commit, the question returns. The diff starts at the locked commit, so it holds the rejected change too.
+- An accept of the base removes its record. A base without an entry in the lock loses its record, except in `nacre install`.
+- To review the rejected commit again, remove its line under `rejected`. Commit `aur.lock`.
+- Deployment reads no record.
 
 | Flag | Shows when |
 | --- | --- |
@@ -145,6 +161,7 @@ On a terminal, Nacre then asks one question for each base, in name order:
 - On a terminal, it asks as `nacre upgrade aur` does. Without a terminal, no entry moves.
 - A stop exits 130 before `arch.snapshot` moves and before the build.
 - When a new commit waits for a review, a warning names the package. That package keeps its locked commit while the repository packages upgrade.
+- A rejected commit gives no warning. The rejected line still prints.
 - A new maintainer at the same commit gives no warning. Only the line of the waiting changes names it.
 - `nacre upgrade system` has no `--yes`. For an unattended upgrade, run `nacre upgrade aur --yes`, then `nacre upgrade system`.
 

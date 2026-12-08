@@ -40,8 +40,15 @@ SUMS = ("ck", "md5", "sha1", "sha224", "sha256", "sha384", "sha512", "b2")
 PROTOCOL = re.compile(r"^[A-Za-z0-9.-]+\+")
 # Files of each AUR repository: a new one is no `new-file`.
 STANDARD_FILES = {"PKGBUILD", ".SRCINFO"}
-QUESTION = "[a]ccept, [d]iff, [s]kip, [q]uit? "
-ANSWERS = {"a": True, "accept": True, "s": False, "skip": False}
+QUESTION = "[a]ccept, [d]iff, [s]kip, [r]eject, [q]uit? "
+ANSWERS = {
+    "a": "accept",
+    "accept": "accept",
+    "s": "skip",
+    "skip": "skip",
+    "r": "reject",
+    "reject": "reject",
+}
 # Without a review base, a text file of the head prints this many lines.
 WHOLE_LINES = 1000
 # Bidirectional controls: they reorder the text that a terminal shows.
@@ -276,10 +283,11 @@ def lock_path(machine: Machine) -> Path:
     return Path(explicit) if explicit else machine.flake / "aur.lock"
 
 
-def read_lock(path: Path) -> dict[str, Entry]:
-    """The entries of a lock file; a missing file is an empty lock."""
+def load_lock(path: Path) -> tuple[dict[str, Entry], dict[str, str]]:
+    """The entries and the rejected commits of a lock file, by base; a missing
+    file is an empty lock."""
     if not path.exists():
-        return {}
+        return {}, {}
     try:
         data = cast(dict[str, object], json.loads(path.read_text()))
         if data.get("version") != LOCK_VERSION:
@@ -288,16 +296,30 @@ def read_lock(path: Path) -> dict[str, Entry]:
         for name, entry in packages.items():
             if set(entry) != set(Entry.__annotations__):
                 raise ValueError(f"entry {name} has unknown keys")
+        rejected: object = data.get("rejected", {})
+        if not isinstance(rejected, dict) or not all(
+            isinstance(key, str) and isinstance(value, str)
+            for key, value in cast(dict[object, object], rejected).items()
+        ):
+            raise ValueError("rejected is not an object of strings")
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise Refusal(f"{path} is not a readable AUR lock: {error}") from error
-    return packages
+    return packages, cast(dict[str, str], rejected)
 
 
-def write_lock(path: Path, packages: dict[str, Entry]) -> None:
-    text = json.dumps(
-        {"version": LOCK_VERSION, "packages": packages}, indent=2, sort_keys=True
-    )
-    path.write_text(text + "\n")
+def read_lock(path: Path) -> dict[str, Entry]:
+    """The entries of a lock file; a missing file is an empty lock."""
+    return load_lock(path)[0]
+
+
+def write_lock(
+    path: Path, packages: dict[str, Entry], rejected: dict[str, str] | None = None
+) -> None:
+    """Write the lock; the `rejected` key only while it holds a record."""
+    data: dict[str, object] = {"version": LOCK_VERSION, "packages": packages}
+    if rejected:
+        data["rejected"] = rejected
+    path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n")
 
 
 def declared(machine: Machine, *, capture: bool = False) -> dict[str, bool]:
@@ -723,8 +745,8 @@ def show_diff(head: Entry, locked: str | None) -> None:
         report(f"{head['base']}: the change cannot show; {error}")
 
 
-def ask(show: Callable[[], None]) -> bool:
-    """Whether the operator accepts the change; ReviewStopped on quit or end of input."""
+def ask(show: Callable[[], None], rejectable: bool) -> str:
+    """`accept`, `skip` or `reject`; ReviewStopped on quit or end of input."""
     while True:
         sys.stderr.write(QUESTION)
         sys.stderr.flush()
@@ -737,6 +759,11 @@ def ask(show: Callable[[], None]) -> bool:
             raise ReviewStopped
         if answer in ("d", "diff"):
             show()
+        elif ANSWERS.get(answer) == "reject" and not rejectable:
+            report(
+                "reject needs an entry of each pkgname of the change in this base "
+                "and a new commit; skip leaves this change to the next review"
+            )
         elif answer in ANSWERS:
             return ANSWERS[answer]
 
@@ -773,19 +800,40 @@ def review(
     old: dict[str, Entry],
     new: dict[str, Entry],
     yes: bool,
-) -> tuple[set[str], bool]:
-    """The accepted bases, and whether the operator stopped the review."""
+) -> tuple[set[str], set[str], bool]:
+    """The accepted and the rejected bases, and whether the operator stopped
+    the review.
+
+    Reject needs an entry of each pkgname in the same base and a head that
+    is not the locked commit, so that each record names a base of the lock
+    and a new commit.
+    """
     accepted: set[str] = set()
+    rejected: set[str] = set()
     try:
         for base, names in pending.items():
             head = new[names[0]]
             locked, found = assessed[base]
             summarize(names, old, new, found)
-            if yes or ask(lambda head=head, locked=locked: show_diff(head, locked)):
+            if yes:
                 accepted.add(base)
+                continue
+            rejectable = all(
+                name in old
+                and old[name]["base"] == head["base"]
+                and old[name]["commit"] != head["commit"]
+                for name in names
+            )
+            answer = ask(
+                lambda head=head, locked=locked: show_diff(head, locked), rejectable
+            )
+            if answer == "accept":
+                accepted.add(base)
+            elif answer == "reject":
+                rejected.add(base)
     except (ReviewStopped, KeyboardInterrupt):
-        return accepted, True
-    return accepted, False
+        return accepted, rejected, True
+    return accepted, rejected, False
 
 
 @contextmanager
@@ -807,6 +855,41 @@ def waiting(pending: dict[str, list[str]]) -> None:
         f"{', '.join(names)}; run nacre upgrade aur on a terminal, "
         "or nacre upgrade aur --yes to accept them"
     )
+
+
+def keep_rejected(
+    pending: dict[str, list[str]],
+    records: dict[str, str],
+    old: dict[str, Entry],
+    new: dict[str, Entry],
+) -> None:
+    """Keep the entries of each base whose head is its rejected commit.
+
+    One line names each such base; a pkgname of it without an entry stays
+    without one.
+    """
+    for base, names in pending.items():
+        commit = new[names[0]]["commit"]
+        if records.get(base) != commit:
+            continue
+        for name in names:
+            if name in old:
+                new[name] = old[name]
+            else:
+                del new[name]
+        locked = [name for name in names if name in old]
+        unlocked = [name for name in names if name not in old]
+        kept = f"; the lock keeps {', '.join(locked)}" if locked else ""
+        line = (
+            f"{base} {commit[:12]} rejected{kept}. Remove the line of {base} under "
+            '"rejected" in aur.lock to review it again'
+        )
+        if unlocked:
+            line += (
+                f"; {', '.join(unlocked)} {'has' if len(unlocked) == 1 else 'have'} "
+                "no entry: withdraw it, or remove that line"
+            )
+        report(line)
 
 
 def report_moves(old: dict[str, Entry], lock: dict[str, Entry]) -> None:
@@ -838,7 +921,7 @@ def upgrade_aur(
     Raises ReviewStopped after writing the changes accepted so far.
     """
     path = lock_path(machine)
-    old = read_lock(path)
+    old, records = load_lock(path)
     packages = declared(machine)
     if not packages and not path.exists():
         return LockResult(failed=False)
@@ -854,12 +937,14 @@ def upgrade_aur(
         report(f"unchanged; the AUR did not answer: {error}")
         return LockResult(failed=True)
     failed = keep_bases(packages, old, new) or failed
+    keep_rejected(changes(packages, old, new), records, old, new)
     assessed, problem = assess(changes(packages, old, new), old, new)
     failed = problem or failed
     pending = changes(packages, old, new)
     stopped = False
+    rejected = set[str]()
     if yes or sys.stdin.isatty():
-        accepted, stopped = review(pending, assessed, old, new, yes)
+        accepted, rejected, stopped = review(pending, assessed, old, new, yes)
     else:
         accepted = set[str]()
         if pending:
@@ -877,8 +962,14 @@ def upgrade_aur(
             if name not in unaccepted or name in old
         }
         report_moves(old, lock)
-        if lock != old or not path.exists():
-            write_lock(path, lock)
+        kept = records | {base: new[pending[base][0]]["commit"] for base in rejected}
+        # An accept moves its base; a base without an entry has no record.
+        kept = {base: commit for base, commit in kept.items() if base not in accepted}
+        if not add_only:
+            bases = {entry["base"] for entry in lock.values()}
+            kept = {base: commit for base, commit in kept.items() if base in bases}
+        if lock != old or kept != records or not path.exists():
+            write_lock(path, lock, kept)
         failed = track(path) or failed
     if stopped:
         report("review stopped; the lock keeps the changes accepted so far")

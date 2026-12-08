@@ -2006,6 +2006,199 @@ class NacreTests(unittest.TestCase):
 
     # The AUR review in nacre upgrade system and nacre install.
 
+    # A rejected AUR commit.
+
+    def aur_rejected(self, packages, rejected):
+        """Write a lock with `packages` and the `rejected` records."""
+        (self.flake / "aur.lock").write_text(
+            json.dumps({"version": 1, "packages": packages, "rejected": rejected})
+        )
+
+    def lock_records(self):
+        return json.loads((self.flake / "aur.lock").read_text()).get("rejected")
+
+    def test_gate_reject_keeps_the_entry_and_records_the_head(self):
+        for answer in ("r", "reject"):
+            with self.subTest(answer):
+                self.aur_setup({"foo": False})
+                shutil.rmtree(self.aur / "foo.git", ignore_errors=True)
+                old, new = self.aur_moved("foo", "1.1-1")
+                self.aur_lock({"foo": old})
+                status, output = self.run_nacre_answering(
+                    ["upgrade", "aur"], f"{answer}\n"
+                )
+                self.assertEqual(status, 0, output)
+                self.assertEqual(output.count(QUESTION), 1, output)
+                self.assertEqual(self.aur_lock(), {"foo": old})
+                self.assertEqual(self.lock_records(), {"foo": new["commit"]})
+
+    def test_gate_asks_nothing_for_a_rejected_head(self):
+        self.aur_setup({"foo": False})
+        old, new = self.aur_moved("foo", "1.1-1")
+        self.aur_rejected({"foo": old}, {"foo": new["commit"]})
+        before = (self.flake / "aur.lock").read_bytes()
+        args = ["upgrade", "aur"]
+
+        def plain(*extra):
+            result = self.run_nacre(*args, *extra)
+            return result.returncode, result.stderr
+
+        for case, run in (
+            # No answer is typed: a question would block until the timeout.
+            ("terminal", lambda: self.run_nacre_answering(args, "")),
+            ("yes", lambda: plain("--yes")),
+            ("no-terminal", plain),
+        ):
+            with self.subTest(case):
+                status, output = run()
+                self.assertEqual(status, 0, output)
+                self.assertNotIn(QUESTION, output)
+                self.assertNotIn("for a review", output)
+                named = [
+                    line for line in output.splitlines() if new["commit"][:12] in line
+                ]
+                self.assertEqual(len(named), 1, output)
+                self.assertIn("rejected", named[0])
+                self.assertEqual((self.flake / "aur.lock").read_bytes(), before)
+
+    def test_gate_reviews_a_head_past_the_rejected_commit(self):
+        self.aur_setup({"foo": False})
+        old = self.aur_commit("foo", "1.0-1", files={"PKGBUILD": "pkgver=1.0\n"})
+        rejected = self.aur_commit("foo", "1.1-1", files={"PKGBUILD": "pkgver=1.1\n"})
+        head = self.aur_commit("foo", "1.2-1", files={"PKGBUILD": "pkgver=1.2\n"})
+        self.aur_rejected({"foo": self.entry("foo", old, "1.0-1")}, {"foo": rejected})
+        status, output = self.run_nacre_answering(["upgrade", "aur"], "d\na\n")
+        self.assertEqual(status, 0, output)
+        self.assertEqual(output.count(QUESTION), 2, output)
+        self.assertIn("\n-pkgver=1.0\n", output)
+        self.assertIn("\n+pkgver=1.2\n", output)
+        self.assertEqual(self.aur_lock(), {"foo": self.entry("foo", head, "1.2-1")})
+        self.assertIsNone(self.lock_records())
+
+    def test_gate_drops_the_record_of_an_undeclared_base(self):
+        self.aur_setup({"foo": False})
+        foo = self.entry("foo", self.aur_commit("foo", "1.0-1"), "1.0-1")
+        bar = self.entry("bar", "b" * 40, "1.0-1")
+        self.aur_rejected({"foo": foo, "bar": bar}, {"bar": "c" * 40})
+        result = self.run_nacre("upgrade", "aur")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.aur_lock(), {"foo": foo})
+        self.assertIsNone(self.lock_records())
+        # nacre install only adds entries: the record stays with its entry.
+        env = self.prepare_install()
+        self.aur_setup({"foo": False, "baz": False})
+        baz = self.aur_commit("baz", "2.0-1")
+        self.aur_rejected({"foo": foo, "bar": bar}, {"bar": "c" * 40})
+        result = self.run_nacre("install", "--role", "minimal", "--yes", **env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.aur_lock(),
+            {"foo": foo, "bar": bar, "baz": self.entry("baz", baz, "2.0-1")},
+        )
+        self.assertEqual(self.lock_records(), {"bar": "c" * 40})
+
+    def test_upgrade_system_keeps_a_rejected_head_without_a_warning(self):
+        self.aur_setup({"foo": False})
+        old, new = self.aur_moved("foo", "1.1-1")
+        self.aur_rejected({"foo": old}, {"foo": new["commit"]})
+        (self.flake / "configuration.nix").write_text(
+            '{\n  arch.snapshot = "2020-01-01";\n}\n'
+        )
+        result = self.run_nacre("upgrade", "system", NACRE_ROOT=str(self.root))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"{new['commit'][:12]} rejected", result.stderr)
+        self.assertNotIn("keep their locked commit", result.stderr)
+        self.assertIn("deploy --update", self.recorded())
+        self.assertEqual(self.aur_lock(), {"foo": old})
+
+    def test_a_malformed_rejected_record_makes_the_lock_unreadable(self):
+        self.aur_setup({"foo": False})
+        foo = self.entry("foo", self.aur_commit("foo", "1.0-1"), "1.0-1")
+        for rejected in (["foo"], {"foo": 1}, "foo"):
+            with self.subTest(rejected=rejected):
+                self.aur_rejected({"foo": foo}, rejected)
+                result = self.run_nacre("upgrade", "aur", "--yes")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn("aur.lock is not a readable AUR lock", result.stderr)
+
+    def test_gate_reject_needs_a_locked_base_and_a_new_commit(self):
+        rule = "reject needs"
+        with self.subTest("maintainer-only"):
+            self.aur_setup({"foo": False})
+            head = self.aur_commit("foo", "1.0-1")
+            self.aur_rpc["foo"]["Maintainer"] = "bob"
+            self.write_rpc()
+            locked = {"foo": self.entry("foo", head, "1.0-1")}
+            self.aur_lock(locked)
+            status, output = self.run_nacre_answering(["upgrade", "aur"], "r\ns\n")
+            self.assertEqual(status, 0, output)
+            self.assertEqual(output.count(QUESTION), 2, output)
+            self.assertEqual(output.count(rule), 1, output)
+            self.assertEqual(self.aur_lock(), locked)
+            self.assertIsNone(self.lock_records())
+        with self.subTest("moved-base"):
+            self.aur_setup({"foo": False})
+            self.aur_commit("newbase", "1.1-1", pkgnames=["foo"])
+            locked = {"foo": self.entry("oldbase", "a" * 40, "1.0-1")}
+            self.aur_lock(locked)
+            status, output = self.run_nacre_answering(["upgrade", "aur"], "r\ns\n")
+            self.assertEqual(status, 0, output)
+            self.assertEqual(output.count(QUESTION), 2, output)
+            self.assertEqual(output.count(rule), 1, output)
+            self.assertEqual(self.aur_lock(), locked)
+            self.assertIsNone(self.lock_records())
+        with self.subTest("first-entry"):
+            self.aur_setup({"one": False, "two": False})
+            old = self.aur_commit("pair", "1.0-1", pkgnames=["one", "two"])
+            self.aur_commit("pair", "1.1-1", pkgnames=["one", "two"])
+            locked = {"one": self.entry("pair", old, "1.0-1")}
+            self.aur_lock(locked)
+            status, output = self.run_nacre_answering(["upgrade", "aur"], "r\ns\n")
+            self.assertEqual(status, 0, output)
+            self.assertEqual(output.count(QUESTION), 2, output)
+            self.assertEqual(output.count(rule), 1, output)
+            self.assertEqual(self.aur_lock(), locked)
+            self.assertIsNone(self.lock_records())
+
+    def test_a_rejection_outlasts_an_aur_problem(self):
+        self.aur_setup({"foo": False})
+        old, new = self.aur_moved("foo", "1.1-1")
+        records = {"foo": new["commit"]}
+        self.aur_rejected({"foo": old}, records)
+        rpc = (self.aur / "rpc/v5/info").read_text()
+        (self.aur / "rpc/v5/info").unlink()
+        result = self.run_nacre("upgrade", "aur", "--yes")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(self.lock_records(), records)
+        (self.aur / "rpc/v5/info").write_text(
+            json.dumps({"type": "multiinfo", "results": []})
+        )
+        result = self.run_nacre("upgrade", "aur", "--yes")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("foo kept: the AUR has no such package", result.stderr)
+        self.assertEqual(self.lock_records(), records)
+        (self.aur / "rpc/v5/info").write_text(rpc)
+        result = self.run_nacre("upgrade", "aur", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.aur_lock(), {"foo": old})
+        self.assertEqual(self.lock_records(), records)
+
+    def test_a_rejection_covers_a_later_pkgname_of_its_base(self):
+        self.aur_setup({"one": False, "two": False})
+        old = self.aur_commit("pair", "1.0-1", pkgnames=["one", "two"])
+        head = self.aur_commit("pair", "1.1-1", pkgnames=["one", "two"])
+        locked = {"one": self.entry("pair", old, "1.0-1")}
+        self.aur_rejected(locked, {"pair": head})
+        result = self.run_nacre("upgrade", "aur", "--yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.aur_lock(), locked)
+        self.assertEqual(self.lock_records(), {"pair": head})
+        named = [line for line in result.stderr.splitlines() if head[:12] in line]
+        self.assertEqual(len(named), 1, result.stderr)
+        for text in ("withdraw", '"rejected"'):
+            self.assertIn(text, named[0])
+        self.assertEqual(named[0].count("two"), 1, named[0])
+
     def snapshot_date(self):
         text = (self.flake / "configuration.nix").read_text()
         match = re.search(r'arch\.snapshot = "([^"]+)"', text)
