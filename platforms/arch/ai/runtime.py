@@ -24,6 +24,8 @@ CADDY_TMPFILES = "/usr/lib/tmpfiles.d/caddy.conf"
 # The unit file name of paths.nix switcherUnit; adapter-manifests checks it.
 SWITCHER_UNIT = "llama-swap.service"
 CADDY_UNIT = "caddy.service"
+# The only address that llama-server, llama-swap and Caddy may bind.
+LOOPBACK = "127.0.0.1"
 # The readiness probe of the router and the proxy.
 READY_ENDPOINT = "/v1/models"
 READY_RETRIES = 10
@@ -255,6 +257,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
             # Ready only to withdraw what an earlier deployment left.
             return bool(self.records)
         d = self.managed()
+        self.check_loopback(d)
         if any(not Path(model["path"]).is_absolute() for model in d["models"].values()):
             raise Conflict("model paths must be absolute")
         if not self.prepared(d, installed):
@@ -264,6 +267,28 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         if installed:
             self.check_native(d)
         return True
+
+    @staticmethod
+    def check_loopback(d: AIManifest) -> None:
+        """Raise `Conflict` unless the server, router and proxy bind only to loopback."""
+        server = d["server"]["host"]
+        if server != LOOPBACK:
+            raise Conflict(
+                f"llama-server must bind to loopback {LOOPBACK}, not {server}"
+            )
+        switcher = d["switcher"]["listen"].rpartition(":")[0]
+        if switcher != LOOPBACK:
+            raise Conflict(
+                f"llama-swap must listen on loopback {LOOPBACK}, not {switcher}"
+            )
+        binds = [
+            line.split()[1:]
+            for line in d["generated"]["caddySite"].splitlines()
+            if line.split()[:1] == ["bind"]
+        ]
+        if binds != [[LOOPBACK]]:
+            shown = " ".join(" ".join(bind) for bind in binds) or "no bind"
+            raise Conflict(f"Caddy must bind to loopback {LOOPBACK}, not {shown}")
 
     def prepared(self, d: AIManifest, installed: bool) -> bool:
         """Whether the selector points at a complete prepared revision.
@@ -372,7 +397,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         retries: int = READY_RETRIES,
         delay: float = READY_DELAY,
     ) -> None:
-        url = f"http://127.0.0.1:{port}{endpoint}"
+        url = f"http://{LOOPBACK}:{port}{endpoint}"
         last_err = ""
         for attempt in range(1, retries + 1):
             try:
@@ -427,7 +452,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
             if any(change.kind != "=" for change in caddy) or f.pending("caddy"):
                 changes.append(Change("~", f"reload {CADDY_UNIT}"))
             status = self.run("tailscale", "serve", "status", "--json").stdout
-            target = f"http://127.0.0.1:{d['localPort']}"
+            target = f"http://{LOOPBACK}:{d['localPort']}"
             port = str(d["httpsPort"])
             if target not in status or port not in status:
                 changes.append(Change("+", f"tailscale serve --https={port} {target}"))
@@ -538,7 +563,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         Raise `Conflict` instead of replacing another Serve configuration.
         """
         f = self.files
-        target = f"http://127.0.0.1:{d['localPort']}"
+        target = f"http://{LOOPBACK}:{d['localPort']}"
         port = str(d["httpsPort"])
         status = self.run("tailscale", "serve", "status", "--json").stdout
         if target not in status or port not in status:

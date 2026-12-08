@@ -59,7 +59,7 @@ let
         [
           "${artifacts.source.installPrefix}/current/bin/llama-server"
           "--model ${lib.escapeShellArg runtimeModel.path}"
-          "--host 127.0.0.1"
+          "--host ${artifacts.server.host}"
           "--port \${PORT}"
           "--no-webui"
           "--jinja"
@@ -93,7 +93,7 @@ let
     in
     lib.nameValuePair model.id {
       cmd = command;
-      proxy = "http://127.0.0.1:\${PORT}";
+      proxy = "http://${artifacts.server.host}:\${PORT}";
       checkEndpoint = "/health";
       inherit aliases;
       filters.setParamsByID = paramsById;
@@ -135,7 +135,7 @@ let
       config.llama.vramLimitsMiB != { }
     ) "ExecStartPre=${pkgs.python3}/bin/python ${./dmem_guard.py} ${guardPolicy}"}
     Environment=LD_LIBRARY_PATH=${prefix}/lib:${prefix}/lib64
-    ExecStart=${lib.optionalString llama "${pkgs.llama-swap}/bin/llama-swap"} --config ${paths.switcherConfig} --listen 127.0.0.1:${toString artifacts.server.port}
+    ExecStart=${lib.optionalString llama "${pkgs.llama-swap}/bin/llama-swap"} --config ${paths.switcherConfig} --listen ${artifacts.server.host}:${toString artifacts.server.port}
     Restart=on-failure
     RestartSec=3
 
@@ -152,12 +152,12 @@ let
   packageCaddy = builtins.readFile ./package-caddy.Caddyfile;
   caddySite = ''
     :${toString artifacts.proxy.localPort} {
-        bind 127.0.0.1
+        bind ${artifacts.server.host}
 
         @api path /health /v1/*
         handle @api {
-            reverse_proxy 127.0.0.1:${toString artifacts.server.port} {
-                header_up Host 127.0.0.1:${toString artifacts.server.port}
+            reverse_proxy ${artifacts.server.host}:${toString artifacts.server.port} {
+                header_up Host ${artifacts.server.host}:${toString artifacts.server.port}
             }
         }
 
@@ -177,7 +177,7 @@ in
         ;
       switcher = {
         binary = lib.optionalString llama "${pkgs.llama-swap}/bin/llama-swap";
-        listen = "127.0.0.1:${toString artifacts.server.port}";
+        listen = "${artifacts.server.host}:${toString artifacts.server.port}";
       }
       // switcher;
       inherit (artifacts) models;

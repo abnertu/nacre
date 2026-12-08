@@ -410,6 +410,25 @@ class AITests(unittest.TestCase):
         self.assertTrue(marker.exists())
         self.assertEqual(self.native.calls, [])
 
+    def assert_stops_off_loopback(self, value: str) -> None:
+        with self.assertRaisesRegex(runtime.Conflict, f"loopback.*{value}"):
+            self.ai().preflight()
+        self.assertEqual(self.native.calls, [])
+
+    def test_server_off_loopback_stops_preflight(self):
+        cast(dict[str, Any], self.desired["server"])["host"] = "0.0.0.0"
+        self.assert_stops_off_loopback("0.0.0.0")
+
+    def test_switcher_off_loopback_stops_preflight(self):
+        cast(dict[str, Any], self.desired["switcher"])["listen"] = "0.0.0.0:11434"
+        self.assert_stops_off_loopback("0.0.0.0")
+
+    def test_proxy_off_loopback_stops_preflight(self):
+        self.generated["caddySite"] = self.generated["caddySite"].replace(
+            "bind 127.0.0.1", "bind 0.0.0.0"
+        )
+        self.assert_stops_off_loopback("0.0.0.0")
+
     def test_missing_prepared_assets_fail_after_selector_exists(self):
         (self.root / "opt/llama/current/bin/llama-server").unlink()
         result = self.ai()

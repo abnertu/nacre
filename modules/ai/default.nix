@@ -56,7 +56,7 @@ let
 
       [model_providers.llama_cpp]
       name = "llama.cpp (llama-swap)"
-      base_url = "http://127.0.0.1:${toString inventory.server.port}/v1"
+      base_url = "http://${inventory.server.host}:${toString inventory.server.port}/v1"
       wire_api = "responses"
       requires_openai_auth = false
       supports_websockets = false
