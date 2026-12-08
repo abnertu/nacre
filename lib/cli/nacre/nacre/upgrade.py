@@ -19,6 +19,7 @@ from .machine import Machine
 # `inputs.nacre.url = "...";` or `nacre.url = "...";` inside `inputs = { ... }`.
 INPUT = re.compile(r'(?<![\w.-])((?:inputs\.)?nacre\.url\s*=\s*")([^"]*)(")')
 SOURCE = re.compile(r"github:abnertu/nacre(?:/([^\s?#]+))?")
+# arch-switch exits with it while declared packages are missing.
 MISSING_PACKAGES = 3
 
 

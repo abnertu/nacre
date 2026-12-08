@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import NoReturn, TypedDict, cast
 
 from nix_adapter import Progress
+from nix_adapter.cli import OPTIONAL_NOT_READY
 from nix_adapter.plan import STYLES
 
 USAGE = (
@@ -46,8 +47,8 @@ CORE_KINDS = (
     "aurbuild",
     "unit",
 )
-# An optional adapter exits 20 only while its preparation has never completed.
-NOT_READY = 20
+# `nacre switch` offers `nacre upgrade system` on this status (lib/cli upgrade.py).
+MISSING_PACKAGES = 3
 # Where arch-switch fetches a locked AUR commit: the AUR, else its GitHub mirror.
 AUR_SOURCES = (
     "https://aur.archlinux.org/{base}.git",
@@ -221,7 +222,7 @@ class Switch:
         on any other failure.
         """
         status = self.adapter(name, "preflight")
-        if status == NOT_READY:
+        if status == OPTIONAL_NOT_READY:
             self.skip(label, reason)
             return False
         if status != 0:
@@ -234,7 +235,7 @@ class Switch:
         Raise `Failure` if it became not ready since preflight, or if it fails.
         """
         status = self.adapter(name, "converge")
-        if status == NOT_READY:
+        if status == OPTIONAL_NOT_READY:
             raise Failure(f"{description} changed after preflight; deployment stopped")
         if status != 0:
             raise Failure("", status)
@@ -257,12 +258,12 @@ class Switch:
         return not (self.root / "usr/lib/modules" / self.kernel).is_dir()
 
     def check_kernel(self) -> None:
-        """Raise `Failure` (exit 75) if the running kernel has no installed modules."""
+        """Raise `Failure` (`os.EX_TEMPFAIL`) if the running kernel has no installed modules."""
         if self.kernel_replaced():
             raise Failure(
                 f"kernel modules do not match running kernel {self.kernel}; "
                 "reboot, then rerun the deployment",
-                75,
+                os.EX_TEMPFAIL,
             )
 
     def installed(self) -> set[str]:
@@ -437,7 +438,9 @@ class Switch:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                raise Failure("another arch-switch is running", 75) from None
+                raise Failure(
+                    "another arch-switch is running", os.EX_TEMPFAIL
+                ) from None
             yield
 
     def validate_host(self) -> None:
@@ -648,7 +651,7 @@ class Switch:
             raise Failure(
                 "declared Arch packages are missing; run nacre upgrade system to install them safely:\n"
                 + "\n".join(f"  {package}" for package in missing),
-                3,
+                MISSING_PACKAGES,
             )
         self.check_kernel()
 

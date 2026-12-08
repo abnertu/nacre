@@ -321,7 +321,7 @@ def locked(path: str) -> Generator[None]:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise Failure("another llama-prepare is running", 75) from None
+            raise Failure("another llama-prepare is running", os.EX_TEMPFAIL) from None
         yield
 
 

@@ -19,6 +19,7 @@ from .packages import ManifestError, State, duplicates, load_manifest
 
 # Home Manager and editors leave these beside a file that was in the way.
 BACKUP_SUFFIXES = (".bak", ".backup", ".orig", ".old")
+# Statuses of noctalia-config (modules/noctalia/preferences/sync.py).
 NOCTALIA_DISABLED = 4
 NOCTALIA_UNCAPTURED = 3
 """`noctalia-config capture --check` status for uncaptured GUI changes."""

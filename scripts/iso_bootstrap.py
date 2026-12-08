@@ -639,7 +639,7 @@ def complete_setup(request: Request, home: Path) -> None:
     try:
         run(*cli, "upgrade", "system")
     except subprocess.CalledProcessError as error:
-        if error.returncode == 75:
+        if error.returncode == os.EX_TEMPFAIL:
             require_running_kernel()
         raise
     check_machine(machine, request, home)
