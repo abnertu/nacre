@@ -71,6 +71,17 @@ fail() {
   annotate "$1"
   exit 1
 }
+# Run COMMAND, a query whose exit status is its answer. ANSWERS lists the
+# statuses that answer it, such as '0 1'. Another status, such as podman's
+# own 125-127, fails the test, so a broken query never reads as absent.
+probe() {
+  local answers=" $1 " output status=0
+  shift
+  output=$("$@" 2>&1) || status=$?
+  [[ $answers == *" $status "* ]] ||
+    fail "query failed (exit $status): $*"$'\n'"$output"
+  return "$status"
+}
 trap 'annotate "command failed (exit $?) at line $LINENO during: $current_step"' ERR
 
 step 'Check the host netfilter modules'
@@ -234,9 +245,9 @@ podman exec "$name" tree --version >/dev/null || fail 'the patched tree build do
 
 [[ $(as_user cat .config/vesktop/settings.json) == "$vesktop_settings" ]] ||
   fail 'the first deployment replaced existing Vesktop preferences'
-if ! as_user test -f .config/vesktop/settings/settings.json ||
-  ! as_user test -w .config/vesktop/settings/settings.json ||
-  as_user test -L .config/vesktop/settings/settings.json; then
+if ! probe '0 1' as_user test -f .config/vesktop/settings/settings.json ||
+  ! probe '0 1' as_user test -w .config/vesktop/settings/settings.json ||
+  probe '0 1' as_user test -L .config/vesktop/settings/settings.json; then
   fail 'the first deployment did not seed writable Vencord preferences'
 fi
 # Vesktop publishes saves by renaming a temporary file over its settings.
@@ -261,8 +272,12 @@ podman exec "$name" chmod 600 /tmp/id_ecdsa
   fail 'the declared SSH key does not log in'
 
 # Nacre's table loads before UFW goes away, and UFW stays disabled.
-nacre_table() { podman exec "$name" nft list table inet nacre >/dev/null 2>&1; }
-ufw_active() { podman exec "$name" ufw status | grep -qx 'Status: active'; }
+nacre_table() { probe '0 1' podman exec "$name" nft list table inet nacre; }
+ufw_active() {
+  local status
+  status=$(podman exec "$name" ufw status) || fail 'query failed: ufw status'
+  grep -qx 'Status: active' <<<"$status"
+}
 nacre_table || fail 'the Nacre firewall table is not loaded'
 ! ufw_active || fail 'UFW is still active after the first deployment'
 loaded=$(podman exec "$name" systemctl show -P ExecMainExitTimestampMonotonic nacre-firewall.service)
@@ -337,24 +352,24 @@ deploy_from "$withdrawn" withdrawn.log || {
   fail 'withdrawal deployment failed'
 }
 last_log=withdrawn.log
-if podman exec "$name" test -e /etc/nacre-container-test.conf ||
-  podman exec "$name" test -e /etc/systemd/system/nacre-demo.service ||
-  podman exec "$name" test -e /etc/systemd/journald.conf.d/60-nix-config.conf ||
-  podman exec "$name" test -e /etc/nacre-container-blob.bin ||
-  podman exec "$name" test -L /etc/nacre-container-link; then
+if probe '0 1' podman exec "$name" test -e /etc/nacre-container-test.conf ||
+  probe '0 1' podman exec "$name" test -e /etc/systemd/system/nacre-demo.service ||
+  probe '0 1' podman exec "$name" test -e /etc/systemd/journald.conf.d/60-nix-config.conf ||
+  probe '0 1' podman exec "$name" test -e /etc/nacre-container-blob.bin ||
+  probe '0 1' podman exec "$name" test -L /etc/nacre-container-link; then
   fail 'a withdrawn file stayed'
 fi
 if [[ $(podman exec "$name" readlink /etc/nacre-container-adopted) != /usr/share/zoneinfo/UTC ]] ||
   [[ $(podman exec "$name" stat -c %U:%G /etc/nacre-container-adopted) != "$user:wheel" ]]; then
   fail 'the adopted /etc link did not come back with its owner'
 fi
-if ! podman exec "$name" getent passwd nacre-svc >/dev/null ||
-  podman exec "$name" test -e /etc/sysusers.d/60-nix-config.conf; then
+if ! probe '0 2' podman exec "$name" getent passwd nacre-svc ||
+  probe '0 1' podman exec "$name" test -e /etc/sysusers.d/60-nix-config.conf; then
   fail 'a withdrawn system account went away, or its sysusers file stayed'
 fi
 [[ $(podman exec "$name" getent shadow nacre-svc | cut -d: -f8) == 1 ]] ||
   fail 'the withdrawn system account nacre-svc is not disabled'
-if podman exec "$name" systemctl is-active --quiet nacre-demo.service; then
+if probe '0 3 4' podman exec "$name" systemctl is-active --quiet nacre-demo.service; then
   fail 'the withdrawn nacre-demo.service still runs'
 fi
 [[ $(podman exec "$name" sysctl -n net.ipv4.ip_forward) == "$forward_before" ]] ||
@@ -369,14 +384,15 @@ listens() {
 stock_sshd() {
   podman exec "$name" systemctl is-active --quiet sshd.service ||
     fail "the sshd from before Nacre stopped after $1"
-  if ! podman exec "$name" sshd -T | grep -qix 'port 22' ||
-    podman exec "$name" sshd -T | grep -qix 'port 2222' ||
+  local config
+  config=$(podman exec "$name" sshd -T) || fail 'query failed: sshd -T'
+  if ! grep -qix 'port 22' <<<"$config" || grep -qix 'port 2222' <<<"$config" ||
     ! listens 22 || listens 2222; then
     fail "sshd did not return to its own configuration after $1"
   fi
 }
 stock_sshd withdrawal
-if nacre_table || podman exec "$name" systemctl is-active --quiet nacre-firewall.service; then
+if nacre_table || probe '0 3 4' podman exec "$name" systemctl is-active --quiet nacre-firewall.service; then
   fail 'the withdrawn firewall still runs'
 fi
 ! ufw_active || fail 'UFW came back after the firewall withdrawal'
@@ -394,7 +410,7 @@ deploy_from "$withdrawn" withdrawn-update.log --update || {
   show withdrawn-update.log
   fail 'withdrawal update failed'
 }
-if podman exec "$name" pacman -Q tree >/dev/null 2>&1; then
+if probe '0 1' podman exec "$name" pacman -Q tree; then
   last_log="withdrawn-update.log"
   fail 'the withdrawn package tree stayed'
 fi
@@ -412,20 +428,21 @@ deploy uninstall.log --uninstall || {
   show uninstall.log
   fail 'uninstall failed'
 }
-if nacre_table || podman exec "$name" test -e /etc/systemd/system/nacre-firewall.service; then
+if nacre_table || probe '0 1' podman exec "$name" test -e /etc/systemd/system/nacre-firewall.service; then
   fail 'uninstall kept the Nacre firewall'
 fi
 ! ufw_active || fail 'UFW came back after uninstall'
 stock_sshd uninstall
-if podman exec "$name" sh -c 'ls /nix/var/nix/profiles/nix-config-system* >/dev/null 2>&1'; then
+# shellcheck disable=SC2016 # The glob expands in the container.
+if probe '0 1' podman exec "$name" sh -c 'set -- /nix/var/nix/profiles/nix-config-system*; test -e "$1"'; then
   fail 'uninstall kept the system generations'
 fi
 podman exec "$name" pacman -Q >/dev/null || fail 'pacman is unusable after uninstall'
-if podman exec "$name" pacman -Q tree >/dev/null 2>&1; then
+if probe '0 1' podman exec "$name" pacman -Q tree; then
   fail 'uninstall kept the package tree that Nacre installed'
 fi
-if podman exec "$name" test -e /var/lib/nix-config/arch; then fail 'uninstall kept pending state'; fi
-if podman exec "$name" grep -q 'BEGIN nix-config' /etc/nix/nix.conf /etc/pacman.conf; then
+if probe '0 1' podman exec "$name" test -e /var/lib/nix-config/arch; then fail 'uninstall kept pending state'; fi
+if probe '0 1' podman exec "$name" grep -q 'BEGIN nix-config' /etc/nix/nix.conf /etc/pacman.conf; then
   fail 'uninstall kept a managed block'
 fi
 deploy_from "$withdrawn" uninstall-again.log --uninstall || {
@@ -436,8 +453,8 @@ if grep -E '^(updated|removed|restored|withdrew|overwrote) ' "$work/uninstall-ag
   last_log=uninstall-again.log
   fail 'a second uninstall changed the host'
 fi
-if podman exec "$name" test -e /etc/systemd/system/nacre-demo.service ||
-  podman exec "$name" systemctl is-active --quiet nacre-demo.service; then
+if probe '0 1' podman exec "$name" test -e /etc/systemd/system/nacre-demo.service ||
+  probe '0 3 4' podman exec "$name" systemctl is-active --quiet nacre-demo.service; then
   fail 'uninstall kept the declared nacre-demo.service'
 fi
 
