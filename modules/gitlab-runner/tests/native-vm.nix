@@ -61,7 +61,7 @@ let
     from native_fixture import home
     home()
   '';
-  wrapper = import ../../../lib/deployment/package.nix {
+  wrapper = import ../../../platforms/arch/deployment/package.nix {
     inherit lib pkgs;
     deploymentName = "native-runner-deployment";
     arch-switch = arch;

@@ -74,7 +74,7 @@ SYSUSERS = "/etc/sysusers.d/60-nix-config.conf"
 NOLOGIN = "/usr/bin/nologin"
 # The mirrorlist that a locked Arch Linux Archive date replaces.
 MIRRORLIST = "/etc/pacman.d/mirrorlist"
-# The profile whose generations are the deployments (lib/deployment/package.nix).
+# The profile whose generations are the deployments (platforms/arch/deployment/package.nix).
 SYSTEM_PROFILE = "nix-config-system"
 # The shadow expiry day of a system account that withdrawal disabled.
 DISABLED = "1"

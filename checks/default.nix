@@ -67,7 +67,7 @@
         ];
       }
       ''
-        python ${../lib/deployment/tests/test_deployment.py} ${../lib/deployment/deploy.sh} ${../lib/deployment/home/switch.sh}
+        python ${../platforms/arch/deployment/tests/test_deployment.py} ${../platforms/arch/deployment/deploy.sh} ${../platforms/arch/deployment/home/switch.sh}
         touch "$out"
       '';
   arch-switch-interface = pkgs.runCommand "arch-switch-interface-check" { } ''

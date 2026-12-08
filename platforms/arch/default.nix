@@ -60,11 +60,11 @@ let
     inherit pkgs adapterPython;
     inherit (systemSettingsConfig) hotspot;
   };
-  home-switch = import ../../lib/deployment/home/package.nix {
+  home-switch = import ./deployment/home/package.nix {
     inherit pkgs;
     activationPackage = homeConfigurations.${homeConfigurationName}.activationPackage;
   };
-  deployment = import ../../lib/deployment/package.nix {
+  deployment = import ./deployment/package.nix {
     inherit
       lib
       pkgs
