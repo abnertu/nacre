@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.25.1 (2026-12-08)
+
+### Fixes
+
+- **checkhealth**: Advise an upgrade when the repository is behind the patched build
+
 ## 0.25.0 (2026-12-08)
 
 ### Features
