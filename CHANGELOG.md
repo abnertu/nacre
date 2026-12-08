@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.22.0 (2026-12-08)
+
+### Features
+
+- **cli**: Lock each AUR package's commit with nacre upgrade aur
+- **arch**: Read the AUR lock through arch.aurLock
+- **core**: Queue and record the AUR builds
+- **arch**: Build the locked AUR commit with makepkg (breaking)
+- **cli**: Move aur.lock in upgrade system and install
+- **scripts**: Lock AUR packages in the ISO and container installs
+
+### Documentation
+
+- Describe aur.lock and the makepkg build
+
 ## 0.21.0 (2026-12-08)
 
 ### Features
