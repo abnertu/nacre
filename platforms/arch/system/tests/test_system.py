@@ -32,6 +32,16 @@ spec.loader.exec_module(runtime)
 System = runtime.System
 
 
+def load_program(variable: str, name: str, root: Path):
+    """Load the program file that the check passes in `variable`, on `root`."""
+    with patch.dict(os.environ, {"NACRE_ROOT": str(root)}):
+        spec = importlib.util.spec_from_file_location(name, os.environ[variable])
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    return module
+
+
 class Fake(FakeNative):
     def __init__(self, files):
         super().__init__()
@@ -223,6 +233,14 @@ class SystemTests(unittest.TestCase):
         self.system = System(self.d, self.files, self.native)
         self.output = io.StringIO()
         self.enterContext(contextlib.redirect_stdout(self.output))
+
+    def test_pending_action_reaches_the_cli(self):
+        system = System(
+            self.d, Files(self.root, (os.getuid(), os.getgid())), self.native
+        )
+        system.files.mark("probe")
+        common = load_program("COMMON_SOURCE", "nacre_common", self.root)
+        self.assertIn("system-probe", common.pending_work())
 
     def write(self, path, text):
         self.files.write(path, text)

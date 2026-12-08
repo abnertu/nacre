@@ -10,8 +10,20 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import patch
 
 from nix_adapter import FakeNative, FakeProcess, Files
+
+
+def load_program(variable: str, name: str, root: Path):
+    """Load the program file that the check passes in `variable`, on `root`."""
+    with patch.dict(os.environ, {"NACRE_ROOT": str(root)}):
+        spec = importlib.util.spec_from_file_location(name, os.environ[variable])
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    return module
+
 
 SOURCE = Path(sys.argv.pop()).resolve()
 PACKAGE_CADDY = Path(sys.argv.pop()).resolve()
@@ -202,6 +214,14 @@ class AITests(unittest.TestCase):
 
     def ai(self):
         return runtime.AI(self.desired, self.files, self.native)
+
+    def test_pending_action_reaches_the_cli(self):
+        ai = runtime.AI(
+            self.desired, Files(self.root, (os.getuid(), os.getgid())), self.native
+        )
+        ai.files.mark("probe")
+        common = load_program("COMMON_SOURCE", "nacre_common", self.root)
+        self.assertIn("ai-probe", common.pending_work())
 
     def test_converges_model_router_and_proxy(self):
         self.ai().converge()

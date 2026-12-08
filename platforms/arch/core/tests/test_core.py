@@ -31,6 +31,17 @@ import receipts  # noqa: E402
 
 GRUB_POLICY = json.loads(Path(sys.argv.pop()).read_text())
 
+
+def load_program(variable: str, name: str, root: Path):
+    """Load the program file that the check passes in `variable`, on `root`."""
+    with patch.dict(os.environ, {"NACRE_ROOT": str(root)}):
+        spec = importlib.util.spec_from_file_location(name, os.environ[variable])
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    return module
+
+
 INCLUDE = "Include = /etc/pacman.d/nix-config-lizardbyte.conf"
 
 
@@ -2384,6 +2395,14 @@ class PackageTests(EtcHarness):
         self.core().withdraw_packages()
         self.assertNotIn("aurbuild:foo", self.receipt()["state"])
         self.assertFalse(self.marker("aurbuild-foo").exists())
+
+    def test_queued_aur_build_reaches_arch_switch_and_the_cli(self):
+        self.lock_aur()
+        self.core().queue_aur()
+        switch = load_program("SWITCH_SOURCE", "arch_switch", self.root)
+        common = load_program("COMMON_SOURCE", "nacre_common", self.root)
+        self.assertTrue(switch.aur_marker(self.root, "foo").exists())
+        self.assertIn("aurbuild-foo", common.pending_work())
 
     def test_withdrawn_aur_package_drops_the_marker_of_a_failed_first_build(self):
         self.lock_aur()

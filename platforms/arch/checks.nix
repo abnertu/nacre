@@ -12,6 +12,8 @@
   ...
 }:
 let
+  # The CLI's pending-work reader, for the marker contract of the adapters.
+  commonSource = ../../lib/cli/nacre/nacre/common.py;
   grubParameters = [
     "fbcon=nodefer"
     "udev.log_level=info"
@@ -71,13 +73,14 @@ in
     };
     pkgs.writeText "system-settings-interface" "passed";
   core-tests = pkgs.runCommand "core-tests" { nativeBuildInputs = [ adapterPython ]; } ''
-    python ${./core}/tests/test_core.py ${grubPolicy}
+    SWITCH_SOURCE=${./switch.py} COMMON_SOURCE=${commonSource} \
+      python ${./core}/tests/test_core.py ${grubPolicy}
     touch "$out"
   '';
   system-settings-tests =
     pkgs.runCommand "system-settings-tests" { nativeBuildInputs = [ adapterPython ]; }
       ''
-        python ${./system}/tests/test_system.py
+        COMMON_SOURCE=${commonSource} python ${./system}/tests/test_system.py
         touch "$out"
       '';
   # The packaged wrapper: root only, the real terminal and root, and the
@@ -100,7 +103,8 @@ in
   ai-services-tests =
     pkgs.runCommand "ai-services-tests" { nativeBuildInputs = [ adapterPython ]; }
       ''
-        python ${./ai}/tests/test_ai.py ${./ai/package-caddy.Caddyfile} ${./ai}/runtime.py
+        COMMON_SOURCE=${commonSource} \
+          python ${./ai}/tests/test_ai.py ${./ai/package-caddy.Caddyfile} ${./ai}/runtime.py
         python ${./ai}/tests/test_dmem_guard.py ${./ai}/dmem_guard.py
         touch "$out"
       '';
