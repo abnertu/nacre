@@ -1,8 +1,11 @@
 # The native generator sources this file after the distribution's defaults.
 { lib, parameters }:
-{
+let
   name = "default/grub.d/zz-nix-config-kernel-params.cfg";
-  path = "/etc/default/grub.d/zz-nix-config-kernel-params.cfg";
+in
+{
+  inherit name;
+  path = "/etc/${name}";
   text = lib.concatMapStrings (argument: ''
     case " ''${GRUB_CMDLINE_LINUX-} ''${GRUB_CMDLINE_LINUX_DEFAULT-} " in
       *[[:space:]]${lib.escapeShellArg argument}[[:space:]]*) ;;

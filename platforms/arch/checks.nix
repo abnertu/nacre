@@ -6,6 +6,8 @@
   arch-switch,
   extensionPurgeSwitch,
   runnerManifest,
+  # The fixture's arch.etcReserved and arch.textPaths.
+  etcPaths,
   llama-prepare,
   hotspot-prepare,
   adapterPython ? pkgs.python3,
@@ -63,6 +65,49 @@ in
             if schema == "Config":
                 for entry in data["patched"]:
                     validate(module.Patched, entry, manifest + " patched")
+
+        # Each /etc file that the core and system adapters write is reserved,
+        # and each drop-in directory that they read is a text path.
+        # Each adapter imports its own sibling modules, such as schema.
+        sys.path.insert(0, "${./core}")
+        accounts = load("${./core}/accounts.py", "accounts")
+        grub = load("${./core}/grub.py", "grub")
+        sys.path[0] = "${./system}"
+        sys.modules.pop("schema", None)
+        system = load("${./system}/runtime.py", "system_runtime")
+        paths = json.load(open("${etcPaths}"))
+        names = json.loads('${builtins.toJSON (import ./system/dropins.nix).names}')
+        drop = [system.dropin_path(name) for name in names]
+
+        def missing(path, entries):
+            name = path.removeprefix("/etc/")
+            return not any(
+                name == entry or entry.endswith("/") and name.startswith(entry)
+                for entry in entries
+            )
+
+        failed = [
+            f"arch.etcReserved lacks {path}"
+            for path in (
+                accounts.SYSUSERS, grub.DROPIN, system.TRIM_DROPIN, system.VCONSOLE,
+                system.LOCALE_GEN, system.LOCALE_CONF, system.LOCALTIME,
+                system.HOSTNAME, *drop,
+            )
+            if missing(path, paths["etcReserved"])
+        ] + [
+            f"arch.textPaths lacks {path.rpartition('/')[0]}"
+            for path in (*drop, system.TRIM_DROPIN)
+            if missing(path.rpartition("/")[0], paths["textPaths"])
+        ]
+        # The AI adapter enables the unit file that its manifest writes.
+        sys.path[0] = "${./ai}"
+        sys.modules.pop("schema", None)
+        ai = load("${./ai}/runtime.py", "ai_runtime")
+        unit = json.loads('${builtins.toJSON (import ./ai/paths.nix).switcherUnit}')
+        if unit.rpartition("/")[2] != ai.SWITCHER_UNIT:
+            failed.append(f"ai/paths.nix switcherUnit is not {ai.SWITCHER_UNIT}")
+        if failed:
+            sys.exit("\n".join(failed))
         PY
         touch "$out"
       '';

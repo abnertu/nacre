@@ -6,7 +6,17 @@ let
   inherit (lib) mkOption types optionals;
   baseline = (import ../../lib/baseline.nix lib).value;
   # The files that the AI adapter writes, relative to /etc.
-  aiPaths = lib.mapAttrs (_: lib.removePrefix "/etc/") (import ./ai/paths.nix);
+  etcName = lib.removePrefix "/etc/";
+  aiPaths = lib.mapAttrs (_: etcName) (import ./ai/paths.nix);
+  # The drop-ins of the system adapter, and the GRUB drop-in of core.
+  dropins = import ./system/dropins.nix;
+  dropinDir = name: "systemd/${name}.conf.d";
+  trimDir = "systemd/system/fstrim.timer.d";
+  grubDropin =
+    (import ./core/grub.nix {
+      inherit lib;
+      parameters = [ ];
+    }).name;
   # A pacman mirror URL: https, one token, with the $repo and $arch variables.
   mirrorUrl =
     types.addCheck types.str (
@@ -33,10 +43,10 @@ let
   reservedPaths = [
     # Core: the repository, managed blocks and account databases.
     "pacman.conf"
-    "pacman.d/nix-config-lizardbyte.conf"
+    (etcName (import ./core/paths.nix).lizardbyte)
     "nix/nix.conf"
     "mkinitcpio.conf"
-    "default/grub.d/zz-nix-config-kernel-params.cfg"
+    grubDropin
     "passwd"
     "group"
     "shadow"
@@ -50,10 +60,10 @@ let
     "localtime"
     "hostname"
     "vconsole.conf"
-    "systemd/timesyncd.conf.d/60-nix-config.conf"
-    "systemd/journald.conf.d/60-nix-config.conf"
-    "systemd/logind.conf.d/60-nix-config.conf"
-    "systemd/system/fstrim.timer.d/60-nix-config.conf"
+  ]
+  ++ map (name: "${dropinDir name}/${dropins.file}") dropins.names
+  ++ [
+    "${trimDir}/${dropins.file}"
     # AI.
     aiPaths.caddyMain
     aiPaths.caddySite
@@ -323,15 +333,13 @@ in
       textPaths = [
         # Core: boot_value reads the sysctl files.
         "sysctl.d"
-        # System settings: the agreement checks read the main files and drop-ins.
-        "systemd/timesyncd.conf"
-        "systemd/timesyncd.conf.d"
-        "systemd/journald.conf"
-        "systemd/journald.conf.d"
-        "systemd/logind.conf"
-        "systemd/logind.conf.d"
-        "systemd/system/fstrim.timer.d"
-      ];
+      ]
+      # System settings: the agreement checks read the main files and drop-ins.
+      ++ lib.concatMap (name: [
+        "systemd/${name}.conf"
+        (dropinDir name)
+      ]) dropins.names
+      ++ [ trimDir ];
       etcReserved =
         reservedPaths
         ++ lib.concatMap (extension: extension.reservedPaths) (builtins.attrValues config.arch.extensions);

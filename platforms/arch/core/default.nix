@@ -16,6 +16,7 @@ let
   nixSettings = config.nix.deployedSettings;
   files = ../files;
   read = name: builtins.readFile (files + "/${name}");
+  paths = import ./paths.nix;
   grub = import ./grub.nix {
     inherit lib;
     parameters = grubKernelParams;
@@ -26,10 +27,10 @@ let
     else
       {
         name = "lizardbyte";
-        path = "/etc/pacman.d/nix-config-lizardbyte.conf";
+        path = paths.lizardbyte;
         text = read "pacman-lizardbyte.conf";
         source = "${files}/pacman-lizardbyte.conf";
-        include = "Include = /etc/pacman.d/nix-config-lizardbyte.conf";
+        include = "Include = ${paths.lizardbyte}";
       };
   nixBlock = {
     path = "/etc/nix/nix.conf";

@@ -206,6 +206,11 @@
           ;
         extensionPurgeSwitch = extensionPurge.packages.${system}.arch-switch;
         runnerManifest = runnerFixture.enabled.packages.${system}.arch-switch.manifests.gitlab-runner;
+        etcPaths = pkgs.writeText "etc-paths.json" (
+          builtins.toJSON {
+            inherit (machine.lib.configuration.arch) etcReserved textPaths;
+          }
+        );
       })
       // (import ./lib/home/checks.nix {
         inherit

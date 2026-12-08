@@ -103,6 +103,11 @@ def locale_key(name: str) -> str:
     return name.lower().replace("-", "")
 
 
+def dropin_path(name: str) -> str:
+    """The drop-in of the systemd service `name` (system/dropins.nix)."""
+    return f"/etc/systemd/{name}.conf.d/{DROPIN_FILE}"
+
+
 class System(BaseAdapter[SystemRequest]):
     pending_template = f"{STATE}/system-{{action}}.pending"
 
@@ -173,9 +178,7 @@ class System(BaseAdapter[SystemRequest]):
     def desired_dropins(self) -> dict[str, str]:
         """The path of each declared drop-in, by setting name."""
         d = self.desired
-        paths = {
-            name: f"/etc/systemd/{name}.conf.d/{DROPIN_FILE}" for name in d["files"]
-        }
+        paths = {name: dropin_path(name) for name in d["files"]}
         if d["trim"] is not None:
             paths["trim"] = TRIM_DROPIN
         return paths
