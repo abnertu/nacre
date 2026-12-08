@@ -26,7 +26,13 @@ readonly image=docker.io/archlinux/archlinux:latest
 work=$(mktemp -d)
 cleanup() {
   local status=$?
-  rm -rf -- "$work"
+  if ((status != 0 || keep)); then
+    printf 'kept logs in %s\n' "$work" >&2
+    # The workflow uploads the logs of a failed run.
+    [[ -z ${GITHUB_OUTPUT:-} ]] || printf 'logs=%s\n' "$work" >>"$GITHUB_OUTPUT"
+  else
+    rm -rf -- "$work"
+  fi
   if ((keep)); then
     printf 'kept container %s\n' "$name" >&2
   else
@@ -76,11 +82,17 @@ done
 ((${#missing[@]} == 0)) || fail "load the host modules first: sudo modprobe -a ${missing[*]}"
 
 step 'Build the container deployment'
-deployment=$(nix build --no-link --print-out-paths "$source_root#container-deployment")
-withdrawn=$(nix build --no-link --print-out-paths "$source_root#container-withdrawn-deployment")
-# shellcheck disable=SC2016 # the single-quoted text is a Nix expression
-read -r user home hostname <<<"$(nix eval --raw "$source_root#lib.container" \
-  --apply 'c: "${c.username} ${c.homeDirectory} ${c.hostname}"')"
+test_inputs=$(nix build --no-link --print-out-paths "$source_root#lib.container")
+deployment=$(readlink -f "$test_inputs/deployment")
+withdrawn=$(readlink -f "$test_inputs/withdrawn")
+{
+  read -r user
+  read -r home
+  read -r hostname
+} < <(python3 -c 'import json, sys
+attributes = json.load(open(sys.argv[1]))
+print(attributes["username"], attributes["homeDirectory"], attributes["hostname"], sep="\n")' \
+  "$test_inputs/attributes.json")
 binary=$(find "$deployment/bin" -mindepth 1 -maxdepth 1 -printf '%f\n' | head -n1)
 
 step 'Start the systemd container'
@@ -130,6 +142,8 @@ for _ in $(seq 30); do
   podman exec "$name" test -d /run/user/1000 && break
   sleep 1
 done
+podman exec "$name" test -d /run/user/1000 ||
+  fail 'the user session directory /run/user/1000 did not appear within 30 s'
 
 as_user() {
   podman exec -u "$user" -w "$home" -e XDG_RUNTIME_DIR=/run/user/1000 -e NO_COLOR=1 \
@@ -239,12 +253,7 @@ parity() {
 parity first
 
 # The declared key logs in on Arch too: nixpkgs' snakeoil test key.
-# shellcheck disable=SC2016 # the single-quoted text is a Nix expression
-key=$(nix build --no-link --print-out-paths --impure --expr '
-  let flake = builtins.getFlake "git+file://'"$source_root"'"; in
-  (import "${flake.inputs.nixpkgs}/nixos/tests/ssh-keys.nix"
-    flake.inputs.nixpkgs.legacyPackages.${builtins.currentSystem}).snakeOilPrivateKey')
-podman cp "$key" "$name:/tmp/id_ecdsa"
+podman cp "$(readlink -f "$test_inputs/id_ecdsa")" "$name:/tmp/id_ecdsa"
 podman exec "$name" chown "$user:" /tmp/id_ecdsa
 podman exec "$name" chmod 600 /tmp/id_ecdsa
 [[ $(as_user ssh -i /tmp/id_ecdsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
@@ -432,7 +441,7 @@ if podman exec "$name" test -e /etc/systemd/system/nacre-demo.service ||
   fail 'uninstall kept the declared nacre-demo.service'
 fi
 
-step 'nacre install deploys a new minimal machine from the template'
+step 'Copy the source and the prerequisites of nacre install'
 # The files Nix sees in this checkout, as the machine flake's nacre input.
 podman exec "$name" mkdir -p /tmp/nacre-src
 git -C "$source_root" ls-files -z --cached |
@@ -461,6 +470,7 @@ nacre() {
   as_user nix --extra-experimental-features 'nix-command flakes' \
     run path:/tmp/nacre-src#nacre -- "$@"
 }
+step 'nacre install deploys a new minimal machine from the template'
 nacre install --yes --role minimal --timezone UTC --locale en_US.UTF-8 \
   >"$work/install.log" 2>&1 || {
   show install.log
@@ -468,6 +478,7 @@ nacre install --yes --role minimal --timezone UTC --locale en_US.UTF-8 \
 }
 as_user grep -Fq 'role = "minimal";' "$machine/configuration.nix" ||
   fail 'install did not write the minimal role'
+step 'nacre status and nacre changes read the installed machine'
 nacre status >"$work/status.log" 2>&1 || {
   show status.log
   fail 'nacre status failed'

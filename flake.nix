@@ -226,16 +226,28 @@
           package = packageChecks;
           other = otherChecks;
         };
-        container = rec {
-          inherit (containerConfiguration.deployment) username;
-          hostname = containerConfiguration.networking.hostname.name;
-          inherit (containerConfiguration.users.users.${username}) homeDirectory;
-        };
+        # What scripts/container-test.sh deploys, built by one Nix process:
+        # both generations, the account attributes and the SSH test key.
+        container =
+          let
+            inherit (containerConfiguration.deployment) username;
+          in
+          pkgs.linkFarm "nacre-container-test" {
+            deployment = container.packages.${system}.deployment;
+            withdrawn = containerWithdrawn.packages.${system}.deployment;
+            "attributes.json" = pkgs.writeText "nacre-container-attributes.json" (
+              builtins.toJSON {
+                inherit username;
+                inherit (containerConfiguration.users.users.${username}) homeDirectory;
+                hostname = containerConfiguration.networking.hostname.name;
+              }
+            );
+            # nixpkgs' snakeoil test key, which the container configuration declares.
+            id_ecdsa = (import "${inputs.nixpkgs}/nixos/tests/ssh-keys.nix" pkgs).snakeOilPrivateKey;
+          };
       };
 
       packages.${system} = {
-        container-deployment = container.packages.${system}.deployment;
-        container-withdrawn-deployment = containerWithdrawn.packages.${system}.deployment;
         inherit nacre docs;
       };
       apps.${system} = {

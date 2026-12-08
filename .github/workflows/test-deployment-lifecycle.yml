@@ -87,7 +87,16 @@ jobs:
         run: sudo modprobe -a nf_tables nft_ct nft_limit nft_log nf_log_syslog
 
       - name: Exercise Deployment Lifecycle in Disposable Arch
+        id: test
         run: nix run --no-update-lock-file .#just -- container-test
+
+      # The test keeps its logs on failure and names their directory.
+      - name: Upload the Container Test Logs
+        if: failure() && steps.test.outputs.logs != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: container-test-logs
+          path: ${{ steps.test.outputs.logs }}
 
       - name: Export Package Caches
         if: env.SAVE_CACHE == 'true'
