@@ -23,6 +23,8 @@ jobs:
   verify_iso:
     name: Verify Installation Before Publication
     uses: ./.github/workflows/test-iso-installation.yml
+    with:
+      patched_noctalia: true
   verify_patched_noctalia:
     name: Verify Patched Noctalia Before Publication
     uses: ./.github/workflows/build-patched-noctalia.yml

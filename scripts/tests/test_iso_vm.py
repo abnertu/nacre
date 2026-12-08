@@ -33,6 +33,10 @@ RESTORE_CORE_VERSION = "0.0.710"
 # line or the serial log.
 TOKEN_ENV = "NACRE_TEST_GITHUB_TOKEN"
 TOKEN_NAME = "opt/nacre/github-token"
+# The guest memory and the limit of the first deployment, in MB and seconds,
+# without and with the patched Noctalia build.
+MEMORY = {False: 4096, True: 6144}
+DEPLOYMENT_LIMIT = {False: 2700, True: 4500}
 
 
 def call(*args, **kwargs):
@@ -326,9 +330,10 @@ class Guest:
         transcript = self.expect(token + ":", timeout=timeout)
         if self.expect("\n").strip() != b"0":
             raise RuntimeError(log_tail(transcript))
+        return transcript
 
 
-def guest_command(case, code, iso=None):
+def guest_command(case, code, iso=None, memory=MEMORY[False]):
     command = [
         "qemu-system-x86_64",
         "-enable-kvm",
@@ -337,7 +342,7 @@ def guest_command(case, code, iso=None):
         "-machine",
         "q35",
         "-m",
-        "4096",
+        str(memory),
         "-smp",
         str(min(os.cpu_count() or 2, 4)),
         "-display",
@@ -431,7 +436,59 @@ def login(guest, hostname):
     )
 
 
-def resume(guest, revision, lock_hash):
+def version_check(patched_noctalia, log):
+    """The shell command that fails when LOG records a changed package version.
+
+    With the patched Noctalia build, a `noctalia` upgrade or downgrade passes:
+    the build can follow another release than the archive date holds."""
+    command = f"grep -E '\\[ALPM\\] (up|down)graded' {log}"
+    if patched_noctalia:
+        # The space and parenthesis keep noctalia-qs and similar names out.
+        command += " | grep -Ev '\\[ALPM\\] (up|down)graded noctalia \\('"
+    return f"if {command}; then exit 1; fi"
+
+
+def prepare_first_plan(guest, patched_noctalia):
+    """Stop the fresh case's first resume, check the mirrors, and resume again."""
+    # The bootstrap archive mirrorlist must be gone before the first plan.
+    guest.send("no")
+    finish_resume(guest, status=1)
+    guest.shell(
+        "grep -q '^Server' /etc/pacman.d/mirrorlist && "
+        "! grep -q archive.archlinux.org /etc/pacman.d/mirrorlist"
+    )
+    print("Restored the live mirrorlist before the first plan", flush=True)
+    # The new machine declares the live mirrors that ranked first.
+    guest.shell(
+        "sed -n '/^ *arch\\.mirrors = \\[$/,/^ *\\];$/p' ~/.config/nacre/configuration.nix | "
+        'grep -Eq \'^ +"https://[^"]+"$\''
+    )
+    print("Seeded arch.mirrors from the live mirrors", flush=True)
+    # The patched Noctalia build takes half an hour on the guest's cores.
+    # Publish Release builds it here with --patched-noctalia; the Build
+    # Patched Noctalia workflow builds it on the runner.
+    if not patched_noctalia:
+        guest.shell(
+            "sed -i '0,/^{$/s//{\\n  desktop.noctalia.patch = false;/' ~/.config/nacre/configuration.nix && "
+            "grep -Fqx '  desktop.noctalia.patch = false;' ~/.config/nacre/configuration.nix"
+        )
+    begin_resume(guest)
+
+
+def verify_patched_noctalia(guest):
+    """Fail unless pacman installed the patched build; print its log lines."""
+    # Only the patched package installs the marker.
+    changes = guest.shell(
+        "pacman -Qo /usr/share/noctalia/nacre-source && "
+        "grep -E '\\[ALPM\\] [a-z]+ noctalia \\(' /var/log/pacman.log"
+    )
+    for line in changes.decode(errors="replace").splitlines():
+        if "[ALPM]" in line:
+            print(line[line.index("[ALPM]") :].strip(), flush=True)
+    print("Built and installed the patched Noctalia", flush=True)
+
+
+def resume(guest, revision, lock_hash, patched_noctalia=False):
     login(guest, "iso-restore" if revision else "iso-fresh")
     guest.shell(
         "test -s /boot/initramfs-linux.img && pacman -Q linux-firmware && findmnt --mountpoint /efi"
@@ -442,39 +499,21 @@ def resume(guest, revision, lock_hash):
         )
     begin_resume(guest)
     if not revision:
-        # The bootstrap archive mirrorlist must be gone before the first plan.
-        guest.send("no")
-        finish_resume(guest, status=1)
-        guest.shell(
-            "grep -q '^Server' /etc/pacman.d/mirrorlist && "
-            "! grep -q archive.archlinux.org /etc/pacman.d/mirrorlist"
-        )
-        print("Restored the live mirrorlist before the first plan", flush=True)
-        # The new machine declares the live mirrors that ranked first.
-        guest.shell(
-            "sed -n '/^ *arch\\.mirrors = \\[$/,/^ *\\];$/p' ~/.config/nacre/configuration.nix | "
-            'grep -Eq \'^ +"https://[^"]+"$\''
-        )
-        print("Seeded arch.mirrors from the live mirrors", flush=True)
-        # The patched Noctalia build takes half an hour on the guest's cores;
-        # the Build Patched Noctalia workflow builds it.
-        guest.shell(
-            "sed -i '0,/^{$/s//{\\n  desktop.noctalia.patch = false;/' ~/.config/nacre/configuration.nix && "
-            "grep -Fqx '  desktop.noctalia.patch = false;' ~/.config/nacre/configuration.nix"
-        )
-        begin_resume(guest)
+        prepare_first_plan(guest, patched_noctalia)
     guest.send("CONTINUE")
     guest.expect(
         "Apply this workstation deployment?", timeout=1800, exited="NACRE_RESUME_EXIT"
     )
     print("Validated the first deployment plan", flush=True)
     guest.send("y")
-    transcript, status = read_resume_status(guest, timeout=2700)
+    started = time.monotonic()
+    transcript, status = read_resume_status(
+        guest, timeout=DEPLOYMENT_LIMIT[patched_noctalia]
+    )
+    print(f"The first deployment took {time.monotonic() - started:.0f} s", flush=True)
     # The base and the first deployment must come from one package date, so
     # the deployment changes no installed version.
-    guest.shell(
-        "if grep -E '\\[ALPM\\] (up|down)graded' /var/log/pacman.log; then exit 1; fi"
-    )
+    guest.shell(version_check(patched_noctalia, "/var/log/pacman.log"))
     if status != b"0":
         raise RuntimeError(
             f"Expected resume exit 0, got {status.decode()}\n{log_tail(transcript)}"
@@ -485,6 +524,8 @@ def resume(guest, revision, lock_hash):
         'printf "%s\\n" "$generation" > "$HOME/.local/state/nix-config/fixture-home-generation"'
     )
     print("Completed the Arch and embedded home deployment", flush=True)
+    if patched_noctalia:
+        verify_patched_noctalia(guest)
     if not revision:
         # The mirrors cache package files; the archive date serves the databases.
         guest.shell(
@@ -671,7 +712,7 @@ def verify_reboot(guest, revision):
     guest.process.wait(timeout=120)
 
 
-def run(repo, iso, firmware, variables, mode, release_asset):
+def run(repo, iso, firmware, variables, mode, release_asset, patched_noctalia=False):
     if not os.access("/dev/kvm", os.R_OK | os.W_OK):
         raise RuntimeError("The installer VM needs access to /dev/kvm")
     with iso.open("rb") as image:
@@ -699,7 +740,14 @@ def run(repo, iso, firmware, variables, mode, release_asset):
             if mode:
                 cases = {mode: cases[mode]}
             for name, revision in cases.items():
-                print(f"Install and boot {name} workstation", flush=True)
+                # The restore case ignores --patched-noctalia.
+                patched = patched_noctalia and not revision
+                memory = MEMORY[patched]
+                print(
+                    f"Install and boot {name} workstation: guest memory {memory} MB, "
+                    f"first deployment limit {DEPLOYMENT_LIMIT[patched]} s",
+                    flush=True,
+                )
                 case = work / name
                 case.mkdir()
                 shutil.copyfile(variables, case / "vars.fd")
@@ -713,14 +761,14 @@ def run(repo, iso, firmware, variables, mode, release_asset):
                     "64G",
                 )
                 (public / "install.sh").write_bytes(install_asset)
-                with Guest(guest_command(case, firmware, iso)) as guest:
+                with Guest(guest_command(case, firmware, iso, memory)) as guest:
                     install(guest, port, revision, public)
                 if revision:
-                    with Guest(guest_command(case, firmware)) as guest:
+                    with Guest(guest_command(case, firmware, memory=memory)) as guest:
                         verify_recovery(guest, revision, lock_hash, failures)
-                with Guest(guest_command(case, firmware)) as guest:
-                    resume(guest, revision, lock_hash)
-                with Guest(guest_command(case, firmware)) as guest:
+                with Guest(guest_command(case, firmware, memory=memory)) as guest:
+                    resume(guest, revision, lock_hash, patched)
+                with Guest(guest_command(case, firmware, memory=memory)) as guest:
                     verify_reboot(guest, revision)
                 (case / "disk.qcow2").unlink()
                 print(f"Verified {name} workstation", flush=True)
@@ -734,6 +782,11 @@ if __name__ == "__main__":
     parser.add_argument("--variables", type=Path, required=True)
     parser.add_argument("--mode", choices=("fresh", "restore"))
     parser.add_argument("--release-asset", type=Path)
+    parser.add_argument(
+        "--patched-noctalia",
+        action="store_true",
+        help="build the patched Noctalia in the fresh case's first deployment",
+    )
     args = parser.parse_args()
     run(
         args.repo,
@@ -742,4 +795,5 @@ if __name__ == "__main__":
         args.variables,
         args.mode,
         args.release_asset,
+        args.patched_noctalia,
     )

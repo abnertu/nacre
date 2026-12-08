@@ -2,11 +2,21 @@ name: Test ISO Installation
 
 on:
   workflow_call:
+    inputs:
+      patched_noctalia:
+        description: Build the patched Noctalia in the fresh installation
+        type: boolean
+        default: false
     outputs:
       install_sha256:
         description: SHA-256 of the installer used in the tagged VM test
         value: ${{ jobs.test_iso.outputs.install_sha256 }}
   workflow_dispatch:
+    inputs:
+      patched_noctalia:
+        description: Build the patched Noctalia in the fresh installation
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -52,15 +62,19 @@ jobs:
   test_iso:
     name: Boot ${{ matrix.case }} Disposable Arch Workstation
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # The patched Noctalia build adds about half an hour to the fresh case.
+    # The restore case ignores the input.
+    timeout-minutes: ${{ matrix.limit }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - case: Fresh
             mode: fresh
+            limit: ${{ inputs.patched_noctalia && 100 || 40 }}
           - case: Restore
             mode: restore
+            limit: 40
     outputs:
       install_sha256: ${{ steps.release_asset.outputs.sha256 }}
     steps:
@@ -105,10 +119,17 @@ jobs:
           # The guest's flake locking queries the GitHub API; unauthenticated calls hit its rate limit.
           NACRE_TEST_GITHUB_TOKEN: ${{ github.token }}
           MODE: ${{ matrix.mode }}
+          PATCHED_NOCTALIA: ${{ inputs.patched_noctalia }}
+          LIMIT: ${{ matrix.limit }}
         run: |
+          printf 'mode=%s patched_noctalia=%s limit=%s %s\n' "$MODE" "$PATCHED_NOCTALIA" "$LIMIT" \
+            "$(grep '^MemTotal:' /proc/meminfo | tr -s ' ')"
           iso_test_args=()
           if [[ $GITHUB_REF_TYPE == tag ]]; then
             iso_test_args+=(--release-asset "$RUNNER_TEMP/install.sh")
+          fi
+          if [[ $PATCHED_NOCTALIA == true ]]; then
+            iso_test_args+=(--patched-noctalia)
           fi
           nix run --no-update-lock-file .#just -- iso-test \
             --iso "$RUNNER_TEMP/arch.iso" \

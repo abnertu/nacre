@@ -42,7 +42,7 @@ Each step prints its duration. The installation of a new machine prints three du
 | --- | --- | --- |
 | Validate | pushes to `main`, pull requests, request | flake checks, NixOS VM checks, the evaluation of every flake output, installer policy, Hyprland |
 | Test Deployment Lifecycle | deployment changes in pushes to `main` and pull requests, weekly, request | `just container-test` |
-| Test ISO Installation | installer changes in pushes to `main` and pull requests, request | fresh and restore ISO installations |
+| Test ISO Installation | installer changes in pushes to `main` and pull requests, request | fresh and restore ISO installations; with the `patched_noctalia` input, as in Publish Release, the fresh one builds the patched Noctalia |
 | Build Patched Noctalia | Noctalia and lock changes in pushes to `main` and pull requests, weekly, request | `just check-noctalia` |
 | Publish Release | a `v*` tag; a request runs the gates only | all four workflows above, then the release |
 | Update Flake Lock | weekly, request | a lock update pull request, with each workflow above |
