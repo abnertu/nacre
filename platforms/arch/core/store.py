@@ -12,6 +12,7 @@ from typing import Any, Literal, cast
 from nix_adapter import AdapterContext, BaseAdapter, Conflict, Files, Native
 from receipts import (
     INTENT,
+    NIX_CONF,
     RECEIPT,
     RECEIPT_LINE,
     STATE,
@@ -132,7 +133,7 @@ class Store(BaseAdapter[CoreRequest]):
         if self._receipt is None:
             loaded = load_receipt(self.files)
             if loaded is None:
-                lines = self.files.read("/etc/nix/nix.conf").splitlines()
+                lines = self.files.read(NIX_CONF).splitlines()
                 self.lost_receipt = RECEIPT_LINE in lines
             self._receipt = loaded or {
                 "version": VERSION,

@@ -11,6 +11,7 @@ from collections.abc import Callable
 
 from accounts import SYSUSERS, Accounts
 from boot import Boot
+from etc import PACMAN_CONF
 from extensions import Extensions
 from hoststate import HostState
 from nix_adapter import Change, Conflict
@@ -108,8 +109,7 @@ class Core(Boot, Repositories, Units, Accounts, Packages, HostState, Extensions)
         if repository:
             self.files.read(repository["path"])
             included = (
-                repository["include"]
-                in self.files.read("/etc/pacman.conf").splitlines()
+                repository["include"] in self.files.read(PACMAN_CONF).splitlines()
             )
             if not included and self.repository_server() is not None:
                 raise Conflict(

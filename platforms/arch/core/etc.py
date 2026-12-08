@@ -13,6 +13,7 @@ import grub
 from nix_adapter import Change, Conflict, Files
 from receipts import (
     INTENT,
+    NIX_CONF,
     RECEIPT_LINE,
     FileRecord,
     Original,
@@ -33,6 +34,9 @@ from store import (
     reload_action,
     restart_action,
 )
+
+# The pacman configuration that a repository Include goes into.
+PACMAN_CONF = "/etc/pacman.conf"
 
 
 def original_content(original: Original) -> Content:
@@ -179,7 +183,7 @@ class Etc(Store):
         """Refuse a host that a Nacre version without receipts deployed."""
         if load_receipt(self.files) is not None:
             return
-        lines = self.files.read("/etc/nix/nix.conf").splitlines()
+        lines = self.files.read(NIX_CONF).splitlines()
         if "# BEGIN nix-config settings" in lines and RECEIPT_LINE not in lines:
             raise Conflict(
                 "this host was deployed by an older Nacre without receipts; "
@@ -433,10 +437,7 @@ class Etc(Store):
         ]
         if repository := d["repository"]:
             changes.append(self.plan_file(repository["path"], repository["text"]))
-            if (
-                repository["include"]
-                not in self.files.read("/etc/pacman.conf").splitlines()
-            ):
+            if repository["include"] not in self.files.read(PACMAN_CONF).splitlines():
                 changes.append(Change("~", "/etc/pacman.conf (add repository Include)"))
         return changes
 

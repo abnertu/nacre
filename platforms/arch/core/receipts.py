@@ -18,6 +18,8 @@ RECEIPT = f"{STATE}/receipts/core.json"
 INTENT = f"{STATE}/receipts/core.intent"
 ADOPTED = f"{STATE}/adopted"
 VERSION = 1
+# The file of the settings block; core/default.nix nixBlock.path names it too.
+NIX_CONF = "/etc/nix/nix.conf"
 # Written into the nix.conf settings block: a host with the block but without
 # this line was deployed by a Nacre version without receipts.
 RECEIPT_LINE = "# nix-config receipts 1"

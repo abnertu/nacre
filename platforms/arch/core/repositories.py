@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from etc import Etc
+from etc import PACMAN_CONF, Etc
 from nix_adapter import Conflict
 from receipts import (
     file_key,
@@ -41,9 +41,9 @@ class Repositories(Etc):
             },
         )
         self.put(repository["path"], repository["text"])
-        pacman = self.files.read("/etc/pacman.conf")
+        pacman = self.files.read(PACMAN_CONF)
         if repository["include"] not in pacman.splitlines():
-            self.put("/etc/pacman.conf", pacman + f"\n{repository['include']}\n")
+            self.put(PACMAN_CONF, pacman + f"\n{repository['include']}\n")
         expected = self.repository_server("--config", repository["source"])
         if expected is None or self.repository_server() != expected:
             raise Conflict(
@@ -69,8 +69,8 @@ class Repositories(Etc):
     def purge_repository(self, repository: Repository) -> None:
         """Drop the repository's Include, then its file."""
         # Drop the Include before its target: pacman cannot load a missing include.
-        lines = self.files.read("/etc/pacman.conf").splitlines(keepends=True)
+        lines = self.files.read(PACMAN_CONF).splitlines(keepends=True)
         kept = [line for line in lines if line.rstrip("\n") != repository["include"]]
         if kept != lines:
-            self.files.write("/etc/pacman.conf", "".join(kept))
+            self.files.write(PACMAN_CONF, "".join(kept))
         self.remove(repository["path"])

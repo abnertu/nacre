@@ -72,6 +72,8 @@ in
         sys.path.insert(0, "${./core}")
         accounts = load("${./core}/accounts.py", "accounts")
         grub = load("${./core}/grub.py", "grub")
+        etc = load("${./core}/etc.py", "etc")
+        receipts = load("${./core}/receipts.py", "receipts")
         sys.path[0] = "${./system}"
         sys.modules.pop("schema", None)
         system = load("${./system}/runtime.py", "system_runtime")
@@ -89,6 +91,7 @@ in
         failed = [
             f"arch.etcReserved lacks {path}"
             for path in (
+                etc.PACMAN_CONF, receipts.NIX_CONF,
                 accounts.SYSUSERS, grub.DROPIN, system.TRIM_DROPIN, system.VCONSOLE,
                 system.LOCALE_GEN, system.LOCALE_CONF, system.LOCALTIME,
                 system.HOSTNAME, *drop,
@@ -99,6 +102,13 @@ in
             for path in (*drop, system.TRIM_DROPIN)
             if missing(path.rpartition("/")[0], paths["textPaths"])
         ]
+        # The core adapter reads the settings block's file by its own name.
+        blocks = json.load(open("${arch-switch.manifests.core}"))["blocks"]
+        if not any(
+            block["name"] == "settings" and block["path"] == receipts.NIX_CONF
+            for block in blocks
+        ):
+            failed.append(f"core manifest settings block is not at {receipts.NIX_CONF}")
         # The AI adapter enables the unit file that its manifest writes.
         sys.path[0] = "${./ai}"
         sys.modules.pop("schema", None)
