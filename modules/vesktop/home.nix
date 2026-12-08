@@ -6,7 +6,7 @@
   ...
 }:
 let
-  defaults = ../../files/home/.config/vesktop;
+  defaults = ./defaults;
   target = "${config.xdg.configHome}/vesktop";
 in
 lib.mkIf nacreConfig.programs.vesktop.enable {
