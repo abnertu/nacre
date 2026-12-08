@@ -12,6 +12,7 @@ import contextlib
 import fcntl
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -628,7 +629,16 @@ class Switch:
             # yay installs repository dependencies outside the download pass;
             # with a locked date, the archive alone serves them.
             archive = ["--config", str(self.archive_config())] if locked else []
-            self.native("yay", *archive, "--sync", "--needed", "--noconfirm", *aur)
+            self.native(
+                "yay",
+                *archive,
+                "--sync",
+                "--needed",
+                "--noconfirm",
+                "--makepkgconf",
+                str(self.makepkg_config()),
+                *aur,
+            )
         self.require("core", "patchedwithdraw")
         for patched in self.unbuilt_patched():
             self.build_patched(patched)
@@ -678,6 +688,25 @@ class Switch:
                 )
             )
         return archive
+
+    def makepkg_config(self) -> Path:
+        """The system makepkg configuration with the debug option off.
+
+        A debug package is no declaration, so its withdrawal would never
+        remove it. An `any` package also lists a debug archive that its build
+        never makes, so yay finds it unbuilt and builds it on every update.
+        """
+        config = self.work / "makepkg.conf"
+        if not config.exists():
+            etc = self.root / "etc"
+            config.write_text(
+                f"source {shlex.quote(str(etc / 'makepkg.conf'))}\n"
+                f"for file in {shlex.quote(str(etc / 'makepkg.conf.d'))}/*.conf; do\n"
+                '  [[ -r $file ]] && source "$file"\n'
+                "done\n"
+                "OPTIONS+=('!debug')\n"
+            )
+        return config
 
     def build_patched(self, patched: Patched) -> None:
         """Build a patched package as the login user, then install it over the repository one.

@@ -260,7 +260,13 @@ class ArchSwitchTests(unittest.TestCase):
             )
         ]
         self.assertIn("kitty", upgrade[upgrade.index("--") :])
-        self.assertIn(
+        yay = next(
+            call for call in self.commands() if call[0] == "yay" and "--needed" in call
+        )
+        configuration = yay.index("--makepkgconf")
+        del yay[configuration : configuration + 2]
+        self.assertEqual(
+            yay,
             [
                 "yay",
                 "--sync",
@@ -271,7 +277,6 @@ class ArchSwitchTests(unittest.TestCase):
                 "--",
                 "extra",
             ],
-            self.commands(),
         )
 
     def declare_patched(self):
@@ -486,6 +491,26 @@ class ArchSwitchTests(unittest.TestCase):
         self.invoke("--update")
         self.assertNotIn("CacheServer", self.state["yay_config"])
         self.assertIn("Server = https://archive.example", self.state["yay_config"])
+
+    def test_update_builds_aur_packages_without_debug_packages(self):
+        etc = self.root / "etc"
+        (etc / "makepkg.conf.d").mkdir(parents=True, exist_ok=True)
+        (etc / "makepkg.conf").write_text("OPTIONS=(strip debug)\n")
+        (etc / "makepkg.conf.d/local.conf").write_text("OPTIONS+=(lto)\n")
+        self.state["missing"] = ["extra"]
+        self.save()
+        self.invoke("--update")
+        config = self.root / "makepkg-config"
+        config.write_text(self.state["makepkg_config"])
+        options = subprocess.run(
+            ["bash", "-c", 'source "$1"; printf "%s\\n" "${OPTIONS[@]}"', "-", config],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split()
+        # The system options stay; the last word on debug turns it off.
+        self.assertEqual(options[:3], ["strip", "debug", "lto"])
+        self.assertEqual([o for o in options if o.endswith("debug")][-1], "!debug")
 
     def test_failed_transaction_and_unlocked_update_are_not_retried(self):
         self.invoke("--update")

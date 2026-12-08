@@ -242,6 +242,10 @@ svc=$(podman exec "$name" getent passwd nacre-svc) || fail 'systemd-sysusers did
 [[ $(podman exec "$name" cat /usr/share/tree/nacre-source) == nacre-fixture-1 ]] ||
   fail 'the patched tree build has no declared source marker'
 podman exec "$name" tree --version >/dev/null || fail 'the patched tree build does not run'
+# A debug package is no declaration: the update must not install one.
+packages=$(podman exec "$name" pacman -Qq) || fail 'query failed: pacman -Qq'
+debug=$(grep -- '-debug$' <<<"$packages" || true)
+[[ -z $debug ]] || fail "the update installed a debug package: ${debug//$'\n'/ }"
 
 [[ $(as_user cat .config/vesktop/settings.json) == "$vesktop_settings" ]] ||
   fail 'the first deployment replaced existing Vesktop preferences'

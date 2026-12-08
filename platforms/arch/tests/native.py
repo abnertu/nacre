@@ -154,6 +154,10 @@ elif command == "pacman":
             shutil.rmtree(root / "usr/lib/modules")
         save()
 elif command == "yay":
+    if "--makepkgconf" in args:
+        path = Path(args[args.index("--makepkgconf") + 1])
+        state["makepkg_config"] = path.read_text()
+        save()
     if "--config" in args:
         state["yay_config"] = Path(args[args.index("--config") + 1]).read_text()
         save()

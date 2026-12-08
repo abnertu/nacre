@@ -137,7 +137,15 @@ if ! command -v yay &>/dev/null; then
   printf '==> Installing yay-bin from AUR...\n'
   yay_dir=$(mktemp -d "/tmp/yay-bin.XXXXXX")
   git clone https://aur.archlinux.org/yay-bin.git "$yay_dir"
-  (cd "$yay_dir" && makepkg -si --noconfirm)
+  # The system makepkg options without debug: no undeclared debug package.
+  cat >"$yay_dir/makepkg.conf" <<'EOF'
+source /etc/makepkg.conf
+for file in /etc/makepkg.conf.d/*.conf; do
+  [[ -r $file ]] && source "$file"
+done
+OPTIONS+=('!debug')
+EOF
+  (cd "$yay_dir" && makepkg --config makepkg.conf -si --noconfirm)
   rm -rf "$yay_dir"
 fi
 

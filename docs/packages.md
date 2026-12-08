@@ -24,7 +24,7 @@ A machine `arch` or `nix` field replaces the catalog mapping completely.
 ## Managers
 
 On Arch, pacman installs repository and LizardByte packages.
-yay installs AUR packages.
+yay installs AUR packages. Nacre builds them with the makepkg option `!debug`, so yay installs no debug package.
 On NixOS, the system installs each package from its `nix` path in nixpkgs.
 Each package belongs to the machine, so each account can use it.
 
