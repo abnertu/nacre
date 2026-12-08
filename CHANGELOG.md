@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.20.0 (2026-12-08)
+
+### Features
+
+- **hardware**: Install nvtop only with AMD graphics (breaking)
+- **ai**: Adopt the record-demo skill
+- **ai**: Link the abnertu skills to a local checkout
+- **packages**: Install every package natively (breaking)
+
+### Fixes
+
+- **noctalia**: Focus a taskbar window that Hyprland names by its stableId
+- **ci**: Pass the VM job's system features through the Nix action
+- **install**: Run the unbundled ISO installer and drop the old checkout path
+- **networkmanager**: Restart only for enabled drop-ins
+- **demo**: Keep the plan colors in the demo GIFs
+- **ai**: Read local skill sources without copying them to the store
+- **ci**: Write evaluation inputs before the read-only flake check
+- **just**: Fail the check recipe on a missing or empty check group
+- **ci**: Evaluate the container test configurations in Validate
+
+### Refactoring
+
+- **arch**: Read the always-present extension purge flag directly
+
+### Documentation
+
+- **cli**: Complete and describe nacre install --snapshot
+- **demo**: Record the demo in a disposable container
+- **guides**: Link the option reference instead of field tables
+- **readme**: Show a build, a deployment and a withdrawal
+- **demo**: Record the demo GIFs with their plan colors
+- **gitlab-runner**: Link the runnerctl configuration guide
+- **development**: Describe the grouped check and the kept container logs
+- **ai**: Split the skillsPath rules and name the updater exception
+- **packages**: Describe native packages
+- **packages**: Use one name for one package concept
+
 ## 0.19.0 (2026-12-07)
 
 ### Features
