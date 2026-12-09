@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.26.0 (2026-12-09)
+
+### Features
+
+- **checkhealth**: Report an unreachable or stale mirror
+- **aur**: Keep the sources of each locked commit
+
+### Fixes
+
+- **install**: Create the machine checkout under XDG_CONFIG_HOME
+- **system**: Refuse an unsupported locale before locale.gen changes
+- **system**: Accept each supported UTF-8 locale
+- **install**: Accept only a supported UTF-8 locale
+- **overview**: Deploy the overview configuration with its unit
+- **aur**: Restart a slow source download on a new connection
+
+### Refactoring
+
+- **arch**: Name pacman.conf and nix.conf once in core
+- **openrazer**: Export the daemon unit name
+
 ## 0.25.1 (2026-12-08)
 
 ### Fixes
