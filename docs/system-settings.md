@@ -21,6 +21,10 @@ When a setting goes away, Nacre returns it to its state before Nacre. The system
 
 A value that changed since Nacre set it stops the deployment. Restore it, or run `nacre forget <kind>:<name>` to leave it unmanaged. The kinds are `dropin`, `locale`, `console`, `timezone`, `hostname` and `hotspot`.
 
+## Locales
+
+On Arch, preflight compares each name in `i18n.generated` with `/usr/share/i18n/SUPPORTED`. A name without a `<name> UTF-8` line stops the deployment before `/etc/locale.gen` changes. A host without `SUPPORTED` gets no check.
+
 ## Kernel modules and sysctl
 
 Features declare the kernel settings that they need. Nacre loads the declared modules before it starts system units. Bluetooth enables the `bluetooth` module. Virtualization loads `bridge`, `br_netfilter` and `veth` and enables IPv4 and IPv6 forwarding and bridge filtering. The hotspot and Tailscale enable IPv4 forwarding. A service outside Nacre that needs forwarding, such as Docker, needs its own `boot.kernel.sysctl` keys. Change the kernel settings with these options:

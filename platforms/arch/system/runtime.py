@@ -54,6 +54,7 @@ TRIM_DROPIN = f"/etc/systemd/system/fstrim.timer.d/{DROPIN_FILE}"
 VCONSOLE = "/etc/vconsole.conf"
 LOCALE_GEN = "/etc/locale.gen"
 LOCALE_CONF = "/etc/locale.conf"
+SUPPORTED_LOCALES = "/usr/share/i18n/SUPPORTED"
 LOCALTIME = "/etc/localtime"
 HOSTNAME = "/etc/hostname"
 
@@ -564,6 +565,7 @@ class System(BaseAdapter[SystemRequest]):
         """Read every file that a declared setting rewrites, so conflicts stop here."""
         d, f = self.desired, self.files
         if (locale := d["locale"]) is not None:
+            self.check_supported_locales(locale["generated"])
             self.generated_locales(LOCALE_GEN, locale["generated"])
             self.locale_conf(LOCALE_CONF, locale["lang"])
         if d["timeZone"] is not None:
@@ -576,6 +578,25 @@ class System(BaseAdapter[SystemRequest]):
             self.console(console)
         if d["trim"] is not None:
             self.trim_dropin(d["trimDropin"])
+
+    def check_supported_locales(self, names: list[str]) -> None:
+        """Raise `Conflict` for a name without a UTF-8 line in glibc's list.
+
+        A host without the list gets no check.
+        """
+        path = self.files.path(SUPPORTED_LOCALES)
+        if not path.is_file():
+            return
+        supported = {
+            fields[0]
+            for line in path.read_text().splitlines()
+            if len(fields := line.split()) == 2 and fields[1] == "UTF-8"
+        }
+        if unsupported := [name for name in names if name not in supported]:
+            raise Conflict(
+                f"declared locales have no UTF-8 line in {SUPPORTED_LOCALES}: "
+                + " ".join(unsupported)
+            )
 
     def check_services(self, installed: bool) -> None:
         """Check the providers, units and assets that declared settings use."""

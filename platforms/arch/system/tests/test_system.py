@@ -529,6 +529,32 @@ class SystemTests(unittest.TestCase):
             "/etc/locale.gen", "# operator\nen_US.UTF-8 UTF-8  \nde_DE.UTF-8 UTF-8\n"
         )
         self.write("/etc/locale.conf", "# operator\nLANG=old\nLC_TIME=zh_TW.UTF-8\n")
+        self.write(
+            "/usr/share/i18n/SUPPORTED",
+            "en_US.UTF-8 UTF-8\nzh_TW.UTF-8 UTF-8\nde_DE.UTF-8 UTF-8\n",
+        )
+
+    def test_unsupported_locale_stops_before_locale_gen_changes(self):
+        self.locale()
+        self.d["locale"]["generated"] = ["en_US.UTF-8", "zz_ZZ.UTF-8"]
+        locale_gen = self.files.read("/etc/locale.gen")
+        locale_conf = self.files.read("/etc/locale.conf")
+        with self.assertRaises(Conflict) as raised:
+            self.system.converge()
+        self.assertIn("zz_ZZ.UTF-8", str(raised.exception))
+        self.assertNotIn("en_US.UTF-8", str(raised.exception))
+        self.assertEqual(self.files.read("/etc/locale.gen"), locale_gen)
+        self.assertEqual(self.files.read("/etc/locale.conf"), locale_conf)
+        self.assertNotIn(("locale-gen",), self.native.calls)
+
+    def test_locale_without_supported_list_deploys(self):
+        self.locale()
+        self.files.path("/usr/share/i18n/SUPPORTED").unlink()
+        self.d["locale"]["generated"] = ["en_US.UTF-8"]
+        self.native.locales = ["C"]
+        self.system.converge()
+        self.assertIn("nix-config locales", self.files.read("/etc/locale.gen"))
+        self.assertIn(("locale-gen",), self.native.calls)
 
     def test_locale_preserves_unowned_and_repeat_does_not_generate(self):
         self.locale()
