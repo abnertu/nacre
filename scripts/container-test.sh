@@ -103,9 +103,12 @@ withdrawn=$(readlink -f "$test_inputs/withdrawn")
   read -r user
   read -r home
   read -r hostname
+  read -r codex_port
+  read -r codex_model
 } < <(python3 -c 'import json, sys
 attributes = json.load(open(sys.argv[1]))
-print(attributes["username"], attributes["homeDirectory"], attributes["hostname"], sep="\n")' \
+print(attributes["username"], attributes["homeDirectory"], attributes["hostname"],
+      attributes["codex"]["port"], attributes["codex"]["model"], sep="\n")' \
   "$test_inputs/attributes.json")
 binary=$(find "$deployment/bin" -mindepth 1 -maxdepth 1 -printf '%f\n' | head -n1)
 # The AUR packages and versions that the deployment locks.
@@ -114,6 +117,9 @@ mapfile -t locked < <(python3 -c 'import json, sys
 for name, entry in sorted(json.load(open(sys.argv[1]))["aurLock"].items()):
     print(name, entry["version"])' "${switch%/bin/arch-switch}/share/arch-switch/config.json")
 ((${#locked[@]})) || fail 'the container deployment locks no AUR package'
+# The Python of the adapters, which the deployment closure brings.
+adapter_python=$(python3 -c 'import json, sys
+print(json.load(open(sys.argv[1]))["adapterPython"])' "${switch%/bin/arch-switch}/share/arch-switch/config.json")
 
 step 'Start the systemd container'
 podman rm -f "$name" >/dev/null 2>&1 || true
@@ -360,6 +366,23 @@ nacre_table || fail 'the Nacre firewall table is not loaded'
 loaded=$(podman exec "$name" systemctl show -P ExecMainExitTimestampMonotonic nacre-firewall.service)
 disabled=$(podman exec "$name" systemctl show -P ExecMainStartTimestampMonotonic nacre-ufw-disable.service)
 ((loaded > 0 && loaded <= disabled)) || fail 'UFW was disabled before the Nacre table loaded'
+
+step 'Codex accepts the generated profile'
+# The installed Codex loads the deployed profile under --strict-config and
+# sends one request to a fake endpoint; the probe uses its own CODEX_HOME.
+codex_profile=$home/.codex/llama-cpp.config.toml
+probe '0 1' as_user test -f "$codex_profile" || fail "the deployment wrote no $codex_profile"
+codex_names() { as_user find "$home/.codex" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort; }
+codex_before=$(codex_names) || fail "query failed: the names in $home/.codex"
+podman cp "$source_root/modules/ai/tests/codex_profile.py" "$name:/tmp/codex_profile.py"
+as_user "$adapter_python" /tmp/codex_profile.py /usr/bin/codex "$codex_port" "$codex_model" \
+  "$codex_profile" >"$work/codex-profile.log" 2>&1 || {
+  show codex-profile.log
+  fail 'Codex refused the generated profile'
+}
+codex_after=$(codex_names) || fail "query failed: the names in $home/.codex"
+[[ $codex_after == "$codex_before" ]] ||
+  fail "the Codex probe changed the names in $home/.codex; new: $(comm -13 <(printf '%s\n' "$codex_before") <(printf '%s\n' "$codex_after") | tr '\n' ' ')"
 
 step 'Repeat deployment changes nothing'
 deploy repeat.log || {

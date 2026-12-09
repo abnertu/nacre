@@ -255,6 +255,13 @@
         container =
           let
             inherit (containerConfiguration.deployment) username;
+            inherit
+              (import ./modules/ai {
+                inherit lib;
+                config = containerConfiguration.ai.resolved;
+              })
+              artifacts
+              ;
           in
           pkgs.linkFarm "nacre-container-test" {
             deployment = container.packages.${system}.deployment;
@@ -264,6 +271,11 @@
                 inherit username;
                 inherit (containerConfiguration.users.users.${username}) homeDirectory;
                 hostname = containerConfiguration.networking.hostname.name;
+                # What the generated Codex profile must request.
+                codex = {
+                  inherit (artifacts.server) port;
+                  model = artifacts.models.${artifacts.profiles.default.model}.id;
+                };
               }
             );
             # nixpkgs' snakeoil test key, which the container configuration declares.

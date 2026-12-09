@@ -94,6 +94,21 @@ let
   codexProfileText =
     name: codex:
     pkgs.writeText "${name}.toml" codex.homeModule.home.file.".codex/llama-cpp.config.toml".text;
+  # Codex of nixpkgs loads the profile under --strict-config and must request
+  # the port and the model that the module declares.
+  codexProbe =
+    name: codex:
+    let
+      inherit (codex) artifacts;
+    in
+    lib.escapeShellArgs [
+      "python"
+      "${../modules/ai/tests/codex_profile.py}"
+      "${pkgs.codex}/bin/codex"
+      (toString artifacts.server.port)
+      artifacts.models.${artifacts.profiles.default.model}.id
+      (codexProfileText name codex)
+    ];
   selectedModelsRaw = {
     llama.model.batchSize = 128;
     llama.models."qwen3.6-35b-a3b-mxfp4-moe" = {
@@ -416,31 +431,21 @@ assert
   lib.filterAttrs (name: _: lib.hasPrefix ".agents/skills/" name) homeDisabled.config.home.file
   == { };
 pkgs.runCommand "capabilities-check" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-    python ${../platforms/arch/ai/tests/test_generated.py} \
-      ${selectedModelsArch.manifest} ${pkgs.llama-swap}/bin/llama-swap \
-      ${../modules/ai/tests/test_router.py} \
-      ${pkgs.writeText "routing-expectations.json" (
-        builtins.toJSON {
-          baselineId = selectedModels.artifacts.models."qwen3.6-35b-a3b-mxfp4-moe".id;
-          batch = selectedModelsRaw.llama.models."qwen3.6-35b-a3b-mxfp4-moe".batchSize;
-          microBatch = selectedModelsRaw.llama.models."qwen3.6-35b-a3b-mxfp4-moe".microBatchSize;
-          concurrent = selectedModelsRaw.llama.concurrentModels;
-          exclusiveManifest = exclusiveModelsArch.manifest;
-          exclusiveDefaultId = exclusiveModels.artifacts.models."qwen3.6-35b-a3b-mxfp4-moe".id;
-          exclusiveTargetId = exclusiveModels.artifacts.models."qwen2.5-coder-1.5b-q8-0".id;
-        }
-      )}
-    python - ${codexProfileText "codex-default" codexProfile} \
-      ${codexProfileText "codex-selected" selectedCodexProfile} <<'PY'
-  import sys
-  import tomllib
-  from urllib.parse import urlsplit
-
-  for filename in sys.argv[1:]:
-      with open(filename, "rb") as source:
-          profile = tomllib.load(source)
-      provider = profile["model_providers"][profile["model_provider"]]
-      assert urlsplit(provider["base_url"]).port
-  PY
-    touch $out
+  python ${../platforms/arch/ai/tests/test_generated.py} \
+    ${selectedModelsArch.manifest} ${pkgs.llama-swap}/bin/llama-swap \
+    ${../modules/ai/tests/test_router.py} \
+    ${pkgs.writeText "routing-expectations.json" (
+      builtins.toJSON {
+        baselineId = selectedModels.artifacts.models."qwen3.6-35b-a3b-mxfp4-moe".id;
+        batch = selectedModelsRaw.llama.models."qwen3.6-35b-a3b-mxfp4-moe".batchSize;
+        microBatch = selectedModelsRaw.llama.models."qwen3.6-35b-a3b-mxfp4-moe".microBatchSize;
+        concurrent = selectedModelsRaw.llama.concurrentModels;
+        exclusiveManifest = exclusiveModelsArch.manifest;
+        exclusiveDefaultId = exclusiveModels.artifacts.models."qwen3.6-35b-a3b-mxfp4-moe".id;
+        exclusiveTargetId = exclusiveModels.artifacts.models."qwen2.5-coder-1.5b-q8-0".id;
+      }
+    )}
+  ${codexProbe "codex-default" codexProfile}
+  ${codexProbe "codex-selected" selectedCodexProfile}
+  touch $out
 ''
