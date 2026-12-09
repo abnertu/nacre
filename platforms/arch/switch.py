@@ -60,6 +60,19 @@ CACHE = "nacre"
 NATIVE_PATH = "/usr/local/sbin:/usr/local/bin:/usr/bin"
 PKGEXT = ".pkg.tar.zst"
 ARCH = "x86_64"
+# The restart of a slow AUR source download (`--makepkg-download`): a
+# connection below SPEED_LIMIT bytes/s for SPEED_TIME s aborts, and the next
+# run resumes on a new connection. After LIMITED_RUNS slow runs, the system
+# agent runs without the limit. Worst case, on a link below the limit for a
+# file that needs more than SPEED_TIME s: about 100 s, then the download runs
+# as without the restart. A host without ranges loses the bytes of each run.
+SPEED_LIMIT = 500_000
+SPEED_TIME = 20
+LIMITED_RUNS = 5
+# curl's status when a speed limit aborts the transfer, and when the host
+# refuses a resume.
+CURL_TIMEOUT = 28
+CURL_NO_RANGES = 33
 # The core adapter's pending markers (core/receipts.py STATE), and the
 # marker of a queued AUR build (core/packages.py AUR_ACTION).
 STATE = "var/lib/nix-config/arch"
@@ -957,7 +970,8 @@ class Switch:
         return archive
 
     def makepkg_config(self) -> Path:
-        """The system makepkg configuration with the debug option off.
+        """The system makepkg configuration with the debug option off and
+        the curl download agents wrapped in `--makepkg-download`.
 
         A debug package is no declaration, so its withdrawal would never
         remove it, and its build costs time on every update.
@@ -970,7 +984,7 @@ class Switch:
                 f"for file in {shlex.quote(str(etc / 'makepkg.conf.d'))}/*.conf; do\n"
                 '  [[ -r $file ]] && source "$file"\n'
                 "done\n"
-                "OPTIONS+=('!debug')\n"
+                "OPTIONS+=('!debug')\n" + download_agents()
             )
         return config
 
@@ -1096,6 +1110,96 @@ def srcinfo_differences(committed: str, generated: str) -> list[str]:
 def aur_marker(root: Path, name: str) -> Path:
     """The marker that core writes under `root` to queue the AUR build of `name`."""
     return root / STATE / AUR_MARKER.format(name=name)
+
+
+def download_agents() -> str:
+    """The makepkg configuration lines that wrap each `http` and `https` curl
+    agent with `%o` in this program's `--makepkg-download`.
+
+    makepkg splits an agent with `read -a`, which drops a backslash, on
+    spaces, and replaces `%o` and `%u` in each word, so a path with one of
+    those stays unwrapped.
+    """
+    words = [sys.executable, str(Path(__file__).resolve())]
+    if any(mark in word for word in words for mark in (" ", "\\", "%o", "%u")):
+        return ""
+    entry = shlex.quote(f"{words[0]} -I {words[1]} --makepkg-download %o")
+    return (
+        f"_nacre_entry={entry}\n"
+        'for _nacre_index in "${!DLAGENTS[@]}"; do\n'
+        "  _nacre_agent=${DLAGENTS[_nacre_index]}\n"
+        "  _nacre_protocol=${_nacre_agent%%::*}\n"
+        "  _nacre_command=${_nacre_agent#*::}\n"
+        "  _nacre_program=${_nacre_command%% *}\n"
+        "  if [[ ($_nacre_protocol == http || $_nacre_protocol == https)"
+        " && ${_nacre_program##*/} == curl && $_nacre_command == *%o* ]]; then\n"
+        '    DLAGENTS[_nacre_index]="$_nacre_protocol::$_nacre_entry $_nacre_command"\n'
+        "  fi\n"
+        "done\n"
+        "unset _nacre_entry _nacre_index _nacre_agent _nacre_protocol"
+        " _nacre_command _nacre_program\n"
+    )
+
+
+class DownloadStopped(Exception):
+    """A download run cannot go on: the status of the download entry, and
+    the line to print, if any."""
+
+    def __init__(self, code: int, message: str = ""):
+        super().__init__(message)
+        self.code = code
+
+
+def download_run(partial: Path, command: list[str]) -> int:
+    """Run one download; repeat it from zero once when the host refuses the resume."""
+    status = subprocess.run(command, check=False).returncode
+    if status == CURL_NO_RANGES:
+        try:
+            partial.unlink(missing_ok=True)
+        except OSError as error:
+            raise DownloadStopped(
+                1, f"cannot remove {partial}: {error.strerror}"
+            ) from None
+        status = subprocess.run(command, check=False).returncode
+    if status < 0:
+        raise DownloadStopped(128 - status)
+    return status
+
+
+def makepkg_download(partial: Path, agent: list[str]) -> int:
+    """Download with the system curl `agent` into `partial`, as makepkg's agent.
+
+    A slow connection aborts and the next run resumes on a new one. The last
+    run is the agent unchanged, with the system's own retries.
+    """
+    limited = [
+        *agent,
+        "--speed-limit",
+        str(SPEED_LIMIT),
+        "--speed-time",
+        str(SPEED_TIME),
+        "--retry",
+        "0",
+        "-C",
+        "-",
+    ]
+    try:
+        for _ in range(LIMITED_RUNS):
+            status = download_run(partial, limited)
+            if status != CURL_TIMEOUT:
+                if status == 0:
+                    return 0
+                break
+        return download_run(partial, agent)
+    except DownloadStopped as stopped:
+        if str(stopped):
+            print(str(stopped), file=sys.stderr)
+        return stopped.code
+    except KeyboardInterrupt:
+        return 130
+    except OSError as error:
+        print(f"cannot run {agent[0]}: {error.strerror}", file=sys.stderr)
+        return 1
 
 
 def makepkg_environment(work: Path) -> dict[str, str]:
@@ -1228,6 +1332,8 @@ def run_mode(switch: Switch, mode: str, record: str | None) -> None:
 def main(argv: list[str]) -> int:
     """Run arch-switch with the packaged `--config FILE` and the operator's
     arguments; return its exit status."""
+    if argv[:1] == ["--makepkg-download"] and len(argv) >= 3:
+        return makepkg_download(Path(argv[1]), argv[2:])
     if argv[:1] != ["--config"] or len(argv) < 2:
         print("arch-switch must be started through its package", file=sys.stderr)
         return 2

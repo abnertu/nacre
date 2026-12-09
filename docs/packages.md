@@ -174,6 +174,8 @@ A reject writes the head commit under the `rejected` key of `aur.lock`, by AUR b
 3. After the repository transaction, it builds each package with `makepkg --syncdeps --rmdeps`, with the option `!debug`, in a private directory.
 4. When every build succeeds, it installs the built packages in one `pacman --upgrade` transaction. A failed build installs none.
 
+A source download slower than 500 KB/s for 20 s restarts on a new connection, up to five times. Then it continues without the limit. Each restart shows `Operation too slow` in the build output. It resumes where the host supports ranges. This applies to the `http` and `https` curl agents of `makepkg.conf`; another agent stays unchanged.
+
 - The compared fields are the pkgnames, `pkgver`, `pkgrel`, `epoch`, `install`, `validpgpkeys`, and the `source`, `depends`, `makedepends`, `checkdepends` and checksum arrays with their `_<arch>` forms.
 - The comparison reads each section, and each array in order. An empty override in a pkgname section counts. Other fields, such as `pkgdesc` and `optdepends`, are not compared.
 - `nacre switch` never builds. `nacre plan` lists each pending build with its version and commit.

@@ -5,9 +5,11 @@ import fcntl
 import importlib.util
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import Any
@@ -15,6 +17,51 @@ from unittest import mock
 
 SOURCE = Path(sys.argv.pop()).resolve()
 FAKE = Path(__file__).with_name("native.py")
+# The source that the fake download host serves, and the bytes that one
+# slow connection delivers before its speed limit aborts it.
+HOST_SOURCE = bytes(range(256)) * 40
+HOST_CHUNK = 1024
+# A fake download program under <root>/usr/bin. It records each call in
+# <root>/requests.jsonl and acts as the host that <root>/host.json describes.
+FAKE_HOST = """
+import json, os, signal, sys, time
+from pathlib import Path
+
+root = Path(sys.argv[0]).parents[2]
+host = json.loads((root / "host.json").read_text())
+if host.get("action") == "wait":
+    # The test interrupts once the request is recorded: die by the signal.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+args = sys.argv[1:]
+log = root / "requests.jsonl"
+number = len(log.read_text().splitlines()) if log.exists() else 0
+resume = any(a == "-C" and b == "-" for a, b in zip(args, args[1:]))
+out = Path(args[args.index("-o") + 1]) if "-o" in args else None
+offset = out.stat().st_size if resume and out and out.exists() else 0
+limited = "--speed-limit" in args
+with log.open("a") as record:
+    record.write(json.dumps({"program": Path(sys.argv[0]).name, "args": args,
+                             "offset": offset, "limited": limited}) + "\\n")
+if host.get("action") == "kill":
+    os.kill(os.getpid(), signal.SIGTERM)
+if host.get("action") == "wait":
+    time.sleep(60)
+if out is None:
+    sys.exit(0)
+if str(number) in host.get("fail", {}):
+    sys.exit(host["fail"][str(number)])
+if offset and not host.get("ranges", True):
+    sys.exit(33)
+content = bytes(range(256)) * 40
+slow = host.get("slow", [])
+with out.open("r+b" if offset else "wb") as target:
+    target.seek(offset)
+    target.truncate()
+    if limited and (slow == "all" or number in slow):
+        target.write(content[offset : offset + 1024])
+        sys.exit(28)
+    target.write(content[offset:])
+"""
 CORE = ["python", "/fixture/core-adapter", "/fixture/core-manifest"]
 SYSTEM = ["python", "/fixture/system-adapter", "/fixture/system-manifest"]
 
@@ -57,6 +104,7 @@ class ArchSwitchTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
+        self.source = SOURCE
         for name in ("usr/lib/modules/" + os.uname().release, "run/user/1000", "bin"):
             (self.root / name).mkdir(parents=True)
         (self.root / "etc").mkdir()
@@ -142,7 +190,7 @@ class ArchSwitchTests(unittest.TestCase):
     def command(self, *args):
         return [
             sys.executable,
-            str(SOURCE),
+            str(self.source),
             "--config",
             str(self.root / "config.json"),
             *args,
@@ -537,6 +585,189 @@ class ArchSwitchTests(unittest.TestCase):
             self.commands().index(downloads[1]),
             self.index(lambda call: call[0] == "makepkg" and "--syncdeps" in call),
         )
+
+    def download_agents(self, agents, host):
+        """Declare `agents` in the system makepkg.conf, with fakes for their
+        programs, and capture the generated configuration with `--update`."""
+        for name in ("curl", "wget"):
+            program = self.root / "usr/bin" / name
+            program.parent.mkdir(parents=True, exist_ok=True)
+            program.write_text(f"#!{sys.executable}\n{FAKE_HOST}")
+            program.chmod(0o755)
+        (self.root / "etc/makepkg.conf").write_text(
+            "DLAGENTS=("
+            + " ".join(f"'{agent.format(root=self.root)}'" for agent in agents)
+            + ")\n"
+        )
+        (self.root / "host.json").write_text(json.dumps(host))
+        self.queue("extra")
+        self.invoke("--update")
+        (self.root / "makepkg-config").write_text(self.state["makepkg_config"])
+
+    def download_command(self, protocol, url="https://host.example/source.tar"):
+        """The `protocol` agent of the captured configuration, split as
+        makepkg's download_file does: `IFS=' ' read -a`, without `-r`."""
+        words = subprocess.run(
+            [
+                "bash",
+                "-c",
+                'source "$1"; for a in "${DLAGENTS[@]}"; do '
+                '[[ $a == "$2::"* ]] && agent=${a#*::}; done; '
+                "IFS=' ' read -a words <<<\"$agent\"; "
+                'printf "%s\\0" "${words[@]}"',
+                "-",
+                self.root / "makepkg-config",
+                protocol,
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split("\0")[:-1]
+        partial = self.root / "download/source.tar.part"
+        partial.parent.mkdir(exist_ok=True)
+        return [
+            word.replace("%o", str(partial)).replace("%u", url) for word in words
+        ], partial
+
+    def download(self, protocol="https"):
+        """Run the `protocol` agent; return its result and the partial file."""
+        command, partial = self.download_command(protocol)
+        result = subprocess.run(command, capture_output=True, text=True)
+        return result, partial
+
+    def requests(self):
+        path = self.root / "requests.jsonl"
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text().splitlines()]
+
+    def test_slow_source_download_resumes_on_a_new_connection(self):
+        # The entry also runs from a path with characters that bash expands.
+        odd = self.root / 'odd$HOME`x`"q"' / "switch.py"
+        # makepkg's `read -a` drops a backslash: such a path stays unwrapped.
+        escaped = self.root / "odd\\x" / "switch.py"
+        for source in (odd, escaped):
+            source.parent.mkdir()
+            source.write_text(SOURCE.read_text())
+        for source in (SOURCE, odd, escaped):
+            with self.subTest(source=source):
+                self.source = source
+                (self.root / "requests.jsonl").unlink(missing_ok=True)
+                (self.root / "download/source.tar.part").unlink(missing_ok=True)
+                self.download_agents(
+                    ["https::{root}/usr/bin/curl -fL --retry 3 -o %o %u"],
+                    {"slow": [0]},
+                )
+                result, partial = self.download()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    [request["offset"] for request in self.requests()],
+                    [0] if source == escaped else [0, HOST_CHUNK],
+                )
+                self.assertEqual(partial.read_bytes(), HOST_SOURCE)
+
+    def test_slow_link_source_download_completes_without_the_limit(self):
+        # The system agent resumes, as Arch's default does, so the run
+        # without the limit meets a host without ranges too.
+        agents = ["https::{root}/usr/bin/curl -fL -C - --retry 3 -o %o %u"]
+        self.download_agents(agents, {"slow": "all"})
+        for host in ({"slow": "all"}, {"slow": "all", "ranges": False}):
+            with self.subTest(host=host):
+                (self.root / "requests.jsonl").unlink(missing_ok=True)
+                (self.root / "host.json").write_text(json.dumps(host))
+                result, partial = self.download()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(partial.read_bytes(), HOST_SOURCE)
+                runs = self.requests()
+                if not host.get("ranges", True):
+                    # Each refused resume repeats its run from zero.
+                    runs = [r for r in runs if r["offset"] == 0]
+                self.assertEqual([r["limited"] for r in runs], [True] * 5 + [False])
+                partial.unlink()
+        # Another failure of a limited run goes to the run without the limit.
+        (self.root / "requests.jsonl").unlink()
+        (self.root / "host.json").write_text(json.dumps({"fail": {"0": 22}}))
+        result, partial = self.download()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([r["limited"] for r in self.requests()], [True, False])
+        self.assertEqual(partial.read_bytes(), HOST_SOURCE)
+
+    def test_other_source_download_agents_run_unchanged(self):
+        self.download_agents(
+            [
+                "http::{root}/usr/bin/wget -O %o %u",
+                "https::{root}/usr/bin/curl %u",
+            ],
+            {},
+        )
+        for protocol, words in (
+            ("http", ["-O", "{partial}", "{url}"]),
+            ("https", ["{url}"]),
+        ):
+            with self.subTest(protocol=protocol):
+                (self.root / "requests.jsonl").unlink(missing_ok=True)
+                url = f"{protocol}://host.example/source.tar"
+                command, partial = self.download_command(protocol, url)
+                subprocess.run(command, check=True)
+                self.assertEqual(
+                    [r["args"] for r in self.requests()],
+                    [[w.format(partial=partial, url=url) for w in words]],
+                )
+
+    def test_source_download_entry_stops_on_a_signal_or_a_missing_agent(self):
+        agents = ["https::{root}/usr/bin/curl -fL --retry 3 -o %o %u"]
+        self.download_agents(agents, {"action": "kill"})
+        result, _ = self.download()
+        self.assertEqual(result.returncode, 143, result.stderr)
+        self.assertEqual(len(self.requests()), 1)
+
+        (self.root / "requests.jsonl").unlink()
+        (self.root / "host.json").write_text(json.dumps({"action": "wait"}))
+        command, _ = self.download_command("https")
+        process = subprocess.Popen(
+            command, stderr=subprocess.PIPE, text=True, start_new_session=True
+        )
+        for _ in range(500):
+            if self.requests():
+                break
+            time.sleep(0.02)
+        os.killpg(process.pid, signal.SIGINT)
+        _, stderr = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 130, stderr)
+        self.assertEqual(len(self.requests()), 1)
+        self.assertNotIn("Traceback", stderr)
+
+        missing = self.root / "usr/bin/missing"
+        result = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(SOURCE),
+                "--makepkg-download",
+                str(self.root / "download.part"),
+                str(missing),
+                "-o",
+                str(self.root / "download.part"),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertIn(str(missing), result.stderr)
+
+        # A partial file that the entry cannot remove after a refused resume.
+        (self.root / "requests.jsonl").unlink()
+        (self.root / "host.json").write_text(json.dumps({"ranges": False}))
+        command, partial = self.download_command("https")
+        partial.write_bytes(HOST_SOURCE[:HOST_CHUNK])
+        partial.parent.chmod(0o555)
+        self.addCleanup(partial.parent.chmod, 0o755)
+        result = subprocess.run(command, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertEqual(len(self.requests()), 1)
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assertIn(f"cannot remove {partial}", result.stderr)
 
     def test_update_builds_aur_packages_without_debug_packages(self):
         etc = self.root / "etc"
