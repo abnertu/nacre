@@ -56,6 +56,9 @@ AUR_SOURCES = (
     "https://aur.archlinux.org/{base}.git",
     "https://github.com/archlinux/aur.git",
 )
+# The archive-alone download runs after a mirror failure. A stall of the
+# archive ends every transfer in flight; each run resumes from the cache.
+ARCHIVE_DOWNLOADS = 3
 # The directory under the XDG cache home that holds Nacre's builds.
 CACHE = "nacre"
 # The native package builds: their PATH, package file suffix and architecture.
@@ -992,28 +995,46 @@ class Switch:
 
         A mirror can serve a package without its signature, and pacman fetches
         the signature only from the package's server. The retry drops the
-        mirrors, so the archive date serves what is missing. Only this
-        download repeats: the transaction itself never does.
+        mirrors, so the archive date serves what is missing. The archive can
+        stall every connection at once, so a failed archive run repeats, up to
+        `ARCHIVE_DOWNLOADS` runs; pacman keeps the files that completed. A run
+        that a signal ended stops the download. Only this download repeats:
+        the transaction itself never does.
         """
-        if (
-            self.native(
-                "sudo",
-                str(self.bin / "pacman"),
-                "--downloadonly",
-                *transaction,
-                check=False,
-            ).returncode
-            == 0
-        ):
+        status = self.download_run(transaction)
+        if status == 0:
             return
         self.say("A mirror failed; downloading the rest from the archive date")
-        self.root_command(
-            "pacman",
-            "--config",
-            str(self.archive_config()),
+        for run in range(1, ARCHIVE_DOWNLOADS + 1):
+            if run > 1:
+                self.say(
+                    "The archive download failed; downloading the rest again "
+                    f"({run} of {ARCHIVE_DOWNLOADS})"
+                )
+            status = self.download_run(
+                transaction, "--config", str(self.archive_config())
+            )
+            if status == 0:
+                return
+        raise Failure("", status)
+
+    def download_run(self, transaction: list[str], *options: str) -> int:
+        """Run one `pacman --downloadonly` of `transaction` with `options`;
+        return its status.
+
+        Raise `Failure` with the shell's signal status when a signal ended it.
+        """
+        status = self.native(
+            "sudo",
+            str(self.bin / "pacman"),
+            *options,
             "--downloadonly",
             *transaction,
-        )
+            check=False,
+        ).returncode
+        if status < 0:
+            raise Failure("", 128 - status)
+        return status
 
     def archive_config(self) -> Path:
         """The pacman configuration without the mirrors, so the archive serves each file.

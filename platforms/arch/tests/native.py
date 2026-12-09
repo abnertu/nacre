@@ -6,6 +6,7 @@ import io
 import json
 import os
 import shutil
+import signal
 import sys
 import tarfile
 from pathlib import Path
@@ -164,6 +165,13 @@ elif command == "pacman":
             config = Path(args[args.index("--config") + 1]).read_text()
             state["retry_config"] = config
             save()
+        if state.get("download_signal"):
+            os.kill(os.getpid(), signal.SIGTERM)
+        if state.get("download_failures"):
+            # Fail this many download runs, from the mirrors or the archive.
+            state["download_failures"] -= 1
+            save()
+            sys.exit(1)
         if state.get("download_failure") == "always" or (
             state.get("download_failure") and not archive
         ):

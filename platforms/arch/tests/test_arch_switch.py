@@ -583,12 +583,44 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertIn("from the archive", result.stdout + result.stderr)
         self.assertEqual(len(self.transactions(download=False)), 1)
 
-        (self.root / "commands.jsonl").unlink()
+    def test_locked_update_repeats_a_failed_archive_download(self):
+        self.config["snapshot"] = "2026-12-01"
+        self.write_config()
+        self.state["download_failures"] = 2
+        self.save()
+        result = self.invoke("--update")
+        downloads = self.transactions(download=True)
+        self.assertEqual(len(downloads), 3)
+        self.assertNotIn("--config", downloads[0])
+        self.assertIn("--config", downloads[1])
+        self.assertIn("--config", downloads[2])
+        self.assertIn("downloading the rest again (2 of 3)", result.stdout)
+        self.assertEqual(len(self.transactions(download=False)), 1)
+        self.assertLess(
+            self.commands().index(downloads[2]),
+            self.commands().index(self.transactions(download=False)[0]),
+        )
+
+    def test_locked_update_stops_after_three_archive_downloads(self):
+        self.config["snapshot"] = "2026-12-01"
+        self.write_config()
         self.state["download_failure"] = "always"
         self.save()
         self.invoke("--update", code=1)
-        self.assertEqual(len(self.transactions(download=True)), 2)
+        downloads = self.transactions(download=True)
+        self.assertEqual(len(downloads), 4)
+        self.assertEqual(sum("--config" in call for call in downloads), 3)
         self.assertEqual(self.transactions(download=False), [])
+
+    def test_locked_update_stops_when_a_signal_ends_the_download(self):
+        self.config["snapshot"] = "2026-12-01"
+        self.write_config()
+        self.state["download_signal"] = True
+        self.save()
+        result = self.invoke("--update", code=128 + signal.SIGTERM)
+        self.assertEqual(len(self.transactions(download=True)), 1)
+        self.assertEqual(self.transactions(download=False), [])
+        self.assertNotIn("Traceback", result.stderr)
 
     def test_locked_update_installs_aur_dependencies_from_the_archive(self):
         self.config["snapshot"] = "2026-12-01"
