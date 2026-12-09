@@ -2,7 +2,7 @@
 
 Public instance files expose a configured `#runnerctl` command even when deployment is disabled.
 
-Nacre pins [gitlab-runnerctl v0.4.5](https://github.com/abnertu/gitlab-runnerctl/releases/tag/v0.4.5) for deployment and configured operator commands.
+Nacre pins [gitlab-runnerctl v0.4.6](https://github.com/abnertu/gitlab-runnerctl/releases/tag/v0.4.6) for deployment and configured operator commands.
 
 ## Public configuration
 
@@ -121,7 +121,7 @@ The first command previews the removal and exits with status 1.
 If the second command fails, correct the cause that it reports.
 Then repeat it until it prints `removed` or `unchanged`.
 Use `--keep-gitlab` only after you confirm that the runner is gone in GitLab.
-The [controller guide](https://github.com/abnertu/gitlab-runnerctl/tree/v0.4.5#usage) gives the removal order, refusals and retries.
+The [controller guide](https://github.com/abnertu/gitlab-runnerctl/tree/v0.4.6#usage) gives the removal order, refusals and retries.
 
 Delete the declaration only after `remove` prints `removed` or `unchanged`.
 `#runnerctl` knows only declared instances.
