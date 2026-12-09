@@ -20,6 +20,10 @@ let
       target_link_libraries(TestNacreRemoteAppMove PRIVATE xfreerdp-client)
       add_executable(TestNacreRemoteAppIme EXCLUDE_FROM_ALL TestNacreRemoteAppIme.c)
       target_link_libraries(TestNacreRemoteAppIme PRIVATE xfreerdp-client)
+      # Xlib frees a context when its input method exits, so a stale context
+      # shows as a double free in this process's allocator.
+      target_compile_options(TestNacreRemoteAppIme PRIVATE -fsanitize=address)
+      target_link_options(TestNacreRemoteAppIme PRIVATE -fsanitize=address)
       EOF
     '';
     doCheck = true;
@@ -27,14 +31,15 @@ let
       (pkgs.qt6Packages.fcitx5-with-addons.override { addons = [ pkgs.fcitx5-chewing ]; })
       pkgs.dbus
       pkgs.xdotool
-      pkgs.xprop
       pkgs.xvfb-run
     ];
     checkPhase = ''
       runHook preCheck
       cmake --build . --target TestNacreRemoteAppMove TestNacreRemoteAppIme
       xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' ./client/X11/TestNacreRemoteAppMove
-      bash ${./tests/remoteapp-ime.sh} ./client/X11/TestNacreRemoteAppIme
+      for scenario in compose absent restart unwatched; do
+        bash ${./tests/remoteapp-ime.sh} ./client/X11/TestNacreRemoteAppIme "$scenario"
+      done
       runHook postCheck
     '';
   });

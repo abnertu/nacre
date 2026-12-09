@@ -19,12 +19,32 @@ diff --git a/client/X11/xf_event.c b/client/X11/xf_event.c
 diff --git a/client/X11/xf_keyboard.c b/client/X11/xf_keyboard.c
 --- a/client/X11/xf_keyboard.c
 +++ b/client/X11/xf_keyboard.c
-@@ -884,1 +884,95 @@
+@@ -884,1 +884,181 @@
 -void xf_keyboard_free(xfContext* xfc)
 +/* Keep one XIM connection for the focused RemoteApp. An input context must
 + * survive from the IME trigger through composition and commit. */
-+void xf_keyboard_ime_focus(xfContext* xfc, Window window)
++enum
 +{
++	XF_IME_WATCH_NONE,
++	XF_IME_WATCH_REGISTERED,
++	XF_IME_WATCH_UNAVAILABLE
++};
++
++/* Xlib frees the IM and each of its contexts when the input method server exits. */
++static void xf_keyboard_ime_destroyed(XIM im, XPointer clientData, XPointer callData)
++{
++	xfContext* xfc = (xfContext*)clientData;
++	WINPR_UNUSED(im);
++	WINPR_UNUSED(callData);
++	xfc->remoteIme = nullptr;
++	xfc->remoteImeContext = nullptr;
++	xfc->remoteImeWindow = None;
++}
++
++/* Give the focused RemoteApp window the only input context. */
++static void xf_keyboard_ime_context(xfContext* xfc)
++{
++	const Window window = xfc->remoteImeFocus;
 +	if (xfc->remoteImeContext && xfc->remoteImeWindow == window)
 +		return;
 +	if (xfc->remoteImeContext)
@@ -34,17 +54,8 @@ diff --git a/client/X11/xf_keyboard.c b/client/X11/xf_keyboard.c
 +		xfc->remoteImeContext = nullptr;
 +		xfc->remoteImeWindow = None;
 +	}
-+	if (window == None || !xfc->remote_app ||
-+	    !freerdp_settings_get_bool(xfc->common.context.settings, FreeRDP_UnicodeInput))
++	if (window == None || !xfc->remoteIme)
 +		return;
-+	if (!xfc->remoteIme)
-+	{
-+		if (!XSetLocaleModifiers(""))
-+			return;
-+		xfc->remoteIme = XOpenIM(xfc->display, nullptr, nullptr, nullptr);
-+		if (!xfc->remoteIme)
-+			return;
-+	}
 +	XWindowAttributes attributes = WINPR_C_ARRAY_INIT;
 +	if (!XGetWindowAttributes(xfc->display, window, &attributes))
 +		return;
@@ -61,14 +72,89 @@ diff --git a/client/X11/xf_keyboard.c b/client/X11/xf_keyboard.c
 +	XSetICFocus(xfc->remoteImeContext);
 +}
 +
++/* Xlib calls this when an input method server starts, also inside the
++ * registration when one already runs. */
++static void xf_keyboard_ime_open(Display* display, XPointer clientData, XPointer callData)
++{
++	xfContext* xfc = (xfContext*)clientData;
++	WINPR_UNUSED(callData);
++	if (!xfc->remoteIme)
++	{
++		xfc->remoteIme = XOpenIM(display, nullptr, nullptr, nullptr);
++		if (!xfc->remoteIme)
++		{
++			/* Xlib does not call this again until an open IM is destroyed. */
++			xfc->remoteImeRetry = TRUE;
++			return;
++		}
++		XIMCallback destroyed = { .client_data = (XPointer)xfc,
++			                      .callback = xf_keyboard_ime_destroyed };
++		XSetIMValues(xfc->remoteIme, XNDestroyCallback, &destroyed, nullptr);
++	}
++	xf_keyboard_ime_context(xfc);
++}
++
++static void xf_keyboard_ime_watch(xfContext* xfc)
++{
++	if (XRegisterIMInstantiateCallback(xfc->display, nullptr, nullptr, nullptr,
++	                                   xf_keyboard_ime_open, (XPointer)xfc))
++	{
++		xfc->remoteImeWatch = XF_IME_WATCH_REGISTERED;
++		return;
++	}
++	xfc->remoteImeWatch = XF_IME_WATCH_UNAVAILABLE;
++	WLog_WARN(TAG, "Failed to watch for an input method; a restarted one opens at the next focus");
++	xf_keyboard_ime_open(xfc->display, (XPointer)xfc, nullptr);
++}
++
++static void xf_keyboard_ime_unwatch(xfContext* xfc)
++{
++	XUnregisterIMInstantiateCallback(xfc->display, nullptr, nullptr, nullptr,
++	                                 xf_keyboard_ime_open, (XPointer)xfc);
++	xfc->remoteImeWatch = XF_IME_WATCH_NONE;
++}
++
++void xf_keyboard_ime_focus(xfContext* xfc, Window window)
++{
++	const BOOL unicode = xfc->remote_app &&
++	                     freerdp_settings_get_bool(xfc->common.context.settings, FreeRDP_UnicodeInput);
++	xfc->remoteImeFocus = unicode ? window : None;
++	if (xfc->remoteImeFocus != None)
++	{
++		if (xfc->remoteImeWatch == XF_IME_WATCH_NONE && XSetLocaleModifiers(""))
++			xf_keyboard_ime_watch(xfc);
++		else if (xfc->remoteImeWatch == XF_IME_WATCH_REGISTERED && xfc->remoteImeRetry)
++		{
++			xfc->remoteImeRetry = FALSE;
++			xf_keyboard_ime_unwatch(xfc);
++			xf_keyboard_ime_watch(xfc);
++		}
++		else if (xfc->remoteImeWatch == XF_IME_WATCH_UNAVAILABLE)
++		{
++			/* Without the watch, open the input method at each focus. */
++			xf_keyboard_ime_open(xfc->display, (XPointer)xfc, nullptr);
++		}
++	}
++	xf_keyboard_ime_context(xfc);
++	if (xfc->remoteImeFocus == None && xfc->remoteImeWatch == XF_IME_WATCH_UNAVAILABLE &&
++	    xfc->remoteIme)
++	{
++		/* Without a context nothing filters events, so Xlib cannot see the server exit.
++		 * Close the input method, so that the next focus opens a live one. */
++		XCloseIM(xfc->remoteIme);
++		xfc->remoteIme = nullptr;
++	}
++}
++
 +/* Return 0 for a normal X event, 1 for an IME event, and -1 on send failure. */
 +int xf_keyboard_ime_event(xfContext* xfc, XEvent* event)
 +{
-+	if (!xfc->remoteImeContext)
++	/* Xlib sees an input method server leave and return only through this filter. */
++	if (!xfc->remoteImeContext && xfc->remoteImeWatch != XF_IME_WATCH_REGISTERED)
 +		return 0;
 +	if (XFilterEvent(event, None))
 +		return 1;
-+	if (event->type != KeyPress && event->type != KeyRelease)
++	if (!xfc->remoteImeContext || (event->type != KeyPress && event->type != KeyRelease))
 +		return 0;
 +	const unsigned int keycode = event->xkey.keycode;
 +	if (keycode >= ARRAYSIZE(xfc->KeyboardState))
@@ -116,16 +202,18 @@ diff --git a/client/X11/xf_keyboard.c b/client/X11/xf_keyboard.c
 +}
 +
 +void xf_keyboard_free(xfContext* xfc)
-@@ -886,1 +980,7 @@
+@@ -886,1 +1066,9 @@
 -	xf_keyboard_modifier_map_free(xfc);
 +	xf_keyboard_ime_focus(xfc, None);
++	if (xfc->remoteImeWatch == XF_IME_WATCH_REGISTERED)
++		xf_keyboard_ime_unwatch(xfc);
 +	if (xfc->remoteIme)
 +	{
 +		XCloseIM(xfc->remoteIme);
 +		xfc->remoteIme = nullptr;
 +	}
 +	xf_keyboard_modifier_map_free(xfc);
-@@ -1239,1 +1339,1 @@
+@@ -1239,1 +1427,1 @@
 -		if (freerdp_settings_get_bool(xfc->common.context.settings, FreeRDP_UnicodeInput) &&
 +		if (!xfc->remoteImeContext && freerdp_settings_get_bool(xfc->common.context.settings, FreeRDP_UnicodeInput) &&
 diff --git a/client/X11/xf_keyboard.h b/client/X11/xf_keyboard.h
@@ -139,9 +227,12 @@ diff --git a/client/X11/xf_keyboard.h b/client/X11/xf_keyboard.h
 diff --git a/client/X11/xfreerdp.h b/client/X11/xfreerdp.h
 --- a/client/X11/xfreerdp.h
 +++ b/client/X11/xfreerdp.h
-@@ -207,1 +207,4 @@
+@@ -207,1 +207,7 @@
 -	BOOL deferAlt;
 +	XIM remoteIme;
 +	XIC remoteImeContext;
 +	Window remoteImeWindow;
++	Window remoteImeFocus;
++	BYTE remoteImeWatch;
++	BOOL remoteImeRetry;
 +	BOOL deferAlt;
