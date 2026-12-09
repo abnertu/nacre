@@ -23,7 +23,9 @@ A value that changed since Nacre set it stops the deployment. Restore it, or run
 
 ## Locales
 
-On Arch, preflight compares each name in `i18n.generated` with `/usr/share/i18n/SUPPORTED`. A name without a `<name> UTF-8` line stops the deployment before `/etc/locale.gen` changes. A host without `SUPPORTED` gets no check.
+`i18n.generated` and `i18n.lang` accept a supported UTF-8 locale. This is a name that glibc's `SUPPORTED` list gives with the charset `UTF-8`. Examples are `en_US.UTF-8`, `ur_PK`, `sr_RS@latin` and `C.UTF-8`. The option type checks the syntax of the name: a language, an optional territory, an optional `.UTF-8` and an optional modifier. A name of another charset, such as `en_US.ISO-8859-1`, stops the evaluation.
+
+Each platform checks the name against glibc's list. On NixOS, the `glibcLocales` build refuses a name outside the list. On Arch, preflight compares each name in `i18n.generated` with `/usr/share/i18n/SUPPORTED`. A name without a `<name> UTF-8` line stops the deployment before `/etc/locale.gen` changes. A host without `SUPPORTED` gets no check.
 
 ## Kernel modules and sysctl
 

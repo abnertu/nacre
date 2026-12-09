@@ -9,10 +9,8 @@ let
   token = types.strMatching "[a-zA-Z0-9_+-]+";
   octet = "(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])";
   interfaceName = types.strMatching "[a-zA-Z0-9][a-zA-Z0-9_.-]{0,14}";
-  localeName = enum [
-    "en_US.UTF-8"
-    "zh_TW.UTF-8"
-  ];
+  # The syntax of a supported UTF-8 locale; glibc's SUPPORTED list decides membership.
+  localeName = types.strMatching "C\\.UTF-8|[a-z]{2,3}(_[A-Z]{2})?(\\.UTF-8)?(@[a-z0-9]+)?";
   mebibytes = bounded 1 1048576;
   # A managed setting: its enable switch and fields.
   section =
@@ -83,12 +81,12 @@ in
     generated = mkOption {
       type = types.nonEmptyListOf localeName;
       default = [ "en_US.UTF-8" ];
-      description = "Locales enabled in the managed block of /etc/locale.gen.";
+      description = "Locales enabled in the managed block of /etc/locale.gen. Each is a supported UTF-8 locale: a name that glibc's SUPPORTED list gives with the charset UTF-8.";
     };
     lang = mkOption {
       type = localeName;
       default = "en_US.UTF-8";
-      description = "LANG in /etc/locale.conf.";
+      description = "LANG in /etc/locale.conf. A supported UTF-8 locale from `generated`.";
     };
   };
 

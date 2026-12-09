@@ -371,9 +371,9 @@ Whether to enable management of the locales and the system language.
 
 ### `i18n.generated`
 
-Locales enabled in the managed block of /etc/locale.gen.
+Locales enabled in the managed block of /etc/locale.gen. Each is a supported UTF-8 locale: a name that glibc's SUPPORTED list gives with the charset UTF-8.
 
-- Type: `non-empty (list of (one of "en_US.UTF-8", "zh_TW.UTF-8"))`
+- Type: `non-empty (list of string matching the pattern C\.UTF-8|[a-z]{2,3}(_[A-Z]{2})?(\.UTF-8)?(@[a-z0-9]+)?)`
 - Default:
 
   ```nix
@@ -384,9 +384,9 @@ Locales enabled in the managed block of /etc/locale.gen.
 
 ### `i18n.lang`
 
-LANG in /etc/locale.conf.
+LANG in /etc/locale.conf. A supported UTF-8 locale from `generated`.
 
-- Type: `one of "en_US.UTF-8", "zh_TW.UTF-8"`
+- Type: `string matching the pattern C\.UTF-8|[a-z]{2,3}(_[A-Z]{2})?(\.UTF-8)?(@[a-z0-9]+)?`
 - Default: `"en_US.UTF-8"`
 
 ## `networking`

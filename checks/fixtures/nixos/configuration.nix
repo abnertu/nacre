@@ -6,6 +6,12 @@
   networking.hostname.name = lib.mkDefault "nixfixture";
   deployment.username = "fixture";
   time.timeZone = "Europe/Berlin";
+  # A suffix, no suffix, and a modifier.
+  i18n.generated = [
+    "en_US.UTF-8"
+    "ur_PK"
+    "sr_RS@latin"
+  ];
   hardware.graphics = "amd";
   hardware.cpu.microcode = "amd";
   # The lifecycle test probes these from its client node and a trusted veth.

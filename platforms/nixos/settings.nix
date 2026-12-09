@@ -12,9 +12,8 @@ lib.mkMerge [
   (lib.mkIf (present settings.timeZone) { time.timeZone = settings.timeZone; })
   (lib.mkIf (present settings.locale) {
     i18n.defaultLocale = settings.locale.lang;
-    i18n.supportedLocales = map (
-      locale: "${locale}/${lib.last (lib.splitString "." locale)}"
-    ) settings.locale.generated;
+    # Each accepted name is a UTF-8 locale.
+    i18n.supportedLocales = map (locale: "${locale}/UTF-8") settings.locale.generated;
   })
   (lib.mkIf (present settings.console) {
     console.keyMap = settings.console.keymap;

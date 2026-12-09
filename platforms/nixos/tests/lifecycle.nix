@@ -201,6 +201,8 @@ pkgs.testers.runNixOSTest {
           machine.succeed("test \"$(hostname)\" = nixfixture")
           machine.succeed("readlink /etc/localtime | grep -q Europe/Berlin")
           machine.succeed("grep -q '^LANG=en_US.UTF-8' /etc/locale.conf")
+          locales = machine.succeed("locale -a").split()
+          assert {"ur_PK", "sr_RS@latin"} <= set(locales), locales
           machine.succeed("grep -qx 'KEYMAP=de' /etc/vconsole.conf")
           machine.succeed("grep -q 'time.example.org' /etc/systemd/timesyncd.conf")
           machine.succeed("grep -qx 'SystemMaxUse=64M' /etc/systemd/journald.conf")
