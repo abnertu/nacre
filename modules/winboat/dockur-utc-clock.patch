@@ -1,0 +1,59 @@
+diff --git a/answer.sh b/answer.sh
+--- a/answer.sh
++++ b/answer.sh
+@@ -49,1 +49,6 @@
+-  if [ -n "$domain" ]; then
++  if ! updateClockXML "$asset"; then
++    error "Failed to update the clock setting in answer file!"
++    return 1
++  fi
++
++  if [ -n "$domain" ]; then
+@@ -522,1 +527,46 @@
+-
++
++  return 0
++}
++
++# Windows reads the RTC at boot. The Dockur RTC runs in UTC, so set the value
++# in the specialize pass, before the first desktop.
++updateClockXML() {
++
++  local asset="$1"
++  local deployment="$XML_SETTINGS_SPECIALIZE/u:component[@name='Microsoft-Windows-Deployment']"
++  local list="$deployment/*[local-name()='RunSynchronous']"
++  local item="*[local-name()='RunSynchronousCommand']"
++  local command='reg.exe add "HKLM\SYSTEM\CurrentControlSet\Control\TimeZoneInformation" /v RealTimeIsUniversal /t REG_DWORD /d 1 /f'
++  local count orders order next=1
++
++  count=$(getXMLNodeCount "$asset" "$deployment") || return 1
++
++  if [ "$count" = "0" ]; then
++    warn "No specialize deployment component in answer file; the guest server sets the UTC clock at the first logon."
++    return 0
++  fi
++
++  # XPath 1.0 has no max(), so take the largest order in the shell.
++  count=$(getXMLNodeCount "$asset" "$list/$item/*[local-name()='Order']") || return 1
++
++  if [ "$count" != "0" ]; then
++    orders=$(xmlstarlet sel -N "$XML_NS_UNATTEND_ARG" -T -t \
++      -m "$list/$item/*[local-name()='Order']" -v "normalize-space(.)" -n "$asset") || return 1
++    for order in $orders; do
++      [[ "$order" =~ ^[0-9]+$ ]] || return 1
++      # Base 10, so that a leading zero does not mean octal.
++      order=$(( 10#$order ))
++      (( order < next )) || next=$(( order + 1 ))
++    done
++  fi
++
++  # A new command has no child until this edit gives it an order and a path.
++  local new="$list/$item[not(node())]"
++  xmlstarlet ed -L -N "$XML_NS_UNATTEND_ARG" -N "$XML_NS_WCM_ARG" \
++    -s "$deployment[not(u:RunSynchronous)]" -t elem -n RunSynchronous \
++    -s "$list[not($item[contains(*[local-name()='Path'], 'RealTimeIsUniversal')])]" -t elem -n RunSynchronousCommand \
++    -s "$new" -t attr -n wcm:action -v add \
++    -s "$new" -t elem -n Order -v "$next" \
++    -s "$list/$item[*[local-name()='Order'] = '$next'][not(*[local-name()='Path'])]" -t elem -n Path -v "$command" \
++    "$asset" || return 1
++

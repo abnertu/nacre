@@ -50,9 +50,11 @@ let
     ];
   });
   # This version matches the Windows image in WinBoat's Podman template.
-  dockurAnswerSource = pkgs.fetchurl {
-    url = "https://raw.githubusercontent.com/dockur/windows/v6.05/src/answer.sh";
-    hash = "sha256-wJ+uxQqlYFdyUUuqgUOZ5htqqJDptM94C8+3ezDGRS4=";
+  dockurSource = pkgs.fetchFromGitHub {
+    owner = "dockur";
+    repo = "windows";
+    tag = "v6.05";
+    hash = "sha256-IyqDVXPQZzJpG865YLtqNbTFaDzNY+IXq/pIoo2R34c=";
   };
   cldrWindowsZones = pkgs.fetchurl {
     url = "https://raw.githubusercontent.com/unicode-org/cldr/release-48/common/supplemental/windowsZones.xml";
@@ -67,17 +69,23 @@ let
     pkgs.runCommand "winboat-dockur-answer.sh"
       {
         nativeBuildInputs = [
+          pkgs.iconv
+          pkgs.libxml2
           pkgs.patch
           pkgs.python3
           pkgs.xmlstarlet
         ];
       }
       ''
-        cp ${dockurAnswerSource} answer.sh
+        cp ${dockurSource}/src/answer.sh answer.sh
+        chmod u+w answer.sh
         patch -p1 < ${./dockur-credentials.patch}
         patch -p1 < ${./dockur-time-zone.patch}
+        cp answer.sh answer-reference.sh
+        patch -p1 < ${./dockur-utc-clock.patch}
         bash -n answer.sh
         python3 ${./tests/guest-time-zone.py} answer.sh ${windowsTimeZones}
+        python3 ${./tests/guest-utc-clock.py} answer.sh answer-reference.sh ${dockurSource}/assets
         install -m 0555 answer.sh "$out"
       '';
 in
