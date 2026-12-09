@@ -17,6 +17,10 @@ untitled floating X11 dialog: it adds no workspace window, and its
 taskbar entry can come only from its foreign toplevel, which a click
 still focuses. A client that sets its title after it maps is listed
 through its title event.
+
+This rule is the fallback for a Hyprland without the toplevel mapping, or
+with a failed mapping request. A later change holds a floating XWayland
+client by its foreign toplevel when the mapping is complete.
 ---
  .../hyprland/hyprland_workspace_backend.cpp   |  19 ++++
  .../hyprland/hyprland_workspace_backend.h     |   2 +

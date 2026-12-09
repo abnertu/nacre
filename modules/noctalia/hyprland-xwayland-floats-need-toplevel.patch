@@ -1,0 +1,980 @@
+From 09d68f32fc208e5db9a3901cc70a0e78b92882ae Mon Sep 17 00:00:00 2001
+From: abner <qw0207060413@gmail.com>
+Date: Wed, 9 Dec 2026 16:38:57 +0800
+Subject: [PATCH] fix(hyprland): list a floating XWayland client only with a
+ foreign toplevel
+
+Hyprland lists an override-redirect X11 window, such as a menu, an input
+method popup or a notification popup, as a floating XWayland client. Its
+IPC has no key that tells such a window from a managed one, so the
+untitled rule hid it only while it had no title. A popup that sets its
+title after it maps got a taskbar entry and counted for its workspace.
+
+Hyprland exports a foreign toplevel exactly for the windows that are not
+override-redirect. With a complete toplevel mapping, the backend now
+holds a floating XWayland client only when a foreign toplevel maps to
+its address. Without a mapping, or after a mapping request failed, the
+untitled rule decides as before. Tiled XWayland clients and native
+clients stay, as before.
+
+The platform sets the resolver and applies it again after each toplevel
+change, from the kept client state and without an IPC request. A client
+that is not held keeps its full state, so a late toplevel lists it with
+its class, title, workspace and urgent flag. A visit to its workspace
+clears that flag too. A kept client that does not parse is skipped alone. The mapping keeps a failed request and reports
+it, so that the rule falls back. It does not request that toplevel
+again, so the report cannot start a request loop.
+---
+ meson.build                                   |   1 +
+ src/compositors/compositor_platform.cpp       |  16 +
+ src/compositors/compositor_platform.h         |   1 +
+ .../hyprland/hyprland_toplevel_mapping.cpp    |  15 +-
+ .../hyprland/hyprland_toplevel_mapping.h      |   9 +
+ .../hyprland/hyprland_workspace_backend.cpp   |  89 +++++-
+ .../hyprland/hyprland_workspace_backend.h     |  11 +-
+ src/compositors/wayland_workspaces.cpp        |  17 ++
+ src/compositors/wayland_workspaces.h          |   3 +
+ src/compositors/workspace_backend.h           |  17 ++
+ tests/hyprland_toplevel_mapping_test.cpp      | 136 +++++++++
+ tests/hyprland_workspace_backend_test.cpp     | 289 +++++++++++++++++-
+ 12 files changed, 583 insertions(+), 21 deletions(-)
+ create mode 100644 tests/hyprland_toplevel_mapping_test.cpp
+
+diff --git a/meson.build b/meson.build
+index f2f0893..7c6b10a 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1298,6 +1298,7 @@ if build_tests
+     'greeter_appearance_sync',
+     'gtk_extensions',
+     'hook_manager',
++    'hyprland_toplevel_mapping',
+     'hyprland_workspace_backend',
+     'i18n_supported_languages',
+     'ical_parser',
+diff --git a/src/compositors/compositor_platform.cpp b/src/compositors/compositor_platform.cpp
+index 16200d2..d701019 100644
+--- a/src/compositors/compositor_platform.cpp
++++ b/src/compositors/compositor_platform.cpp
+@@ -646,6 +646,11 @@ CompositorPlatform::CompositorPlatform(WaylandConnection& wayland)
+   m_keyboardLayoutBackend = createKeyboardLayoutBackend(*m_runtimeRegistry);
+
+   m_workspaces->setOutputNameResolver([this](wl_output* output) { return connectorNameForOutput(output); });
++  m_workspaces->setToplevelResolver({
++      .mappingComplete =
++          [this] { return m_hyprlandToplevelMapping != nullptr && m_hyprlandToplevelMapping->complete(); },
++      .hasToplevel = [this](std::string_view windowId) { return isCompositorWindowIdKnown(windowId); },
++  });
+
+   m_compositorGlobals.setWorkspaceManagerCallbacks(
+       [this](ext_workspace_manager_v1* manager) { bindExtWorkspace(manager); },
+@@ -1187,6 +1192,7 @@ void CompositorPlatform::bindHyprlandToplevelMappingManager(hyprland_toplevel_ma
+       m_hyprlandToplevelMapping->cleanup();
+       m_hyprlandToplevelMapping.reset();
+     }
++    reevaluateWorkspaceToplevels();
+     return;
+   }
+   if (m_hyprlandToplevelMapping == nullptr) {
+@@ -1195,6 +1201,13 @@ void CompositorPlatform::bindHyprlandToplevelMappingManager(hyprland_toplevel_ma
+   }
+   m_hyprlandToplevelMapping->initialize(manager);
+   syncHyprlandToplevelMappings();
++  reevaluateWorkspaceToplevels();
++}
++
++void CompositorPlatform::reevaluateWorkspaceToplevels() {
++  if (m_workspaces != nullptr) {
++    m_workspaces->reevaluateToplevels();
++  }
+ }
+
+ void CompositorPlatform::syncHyprlandToplevelMappings() {
+@@ -1228,6 +1241,9 @@ void CompositorPlatform::notifyToplevelsChanged() {
+
+ void CompositorPlatform::dispatchToplevelsChanged() {
+   syncHyprlandToplevelMappings();
++  // The workspace backend holds a floating XWayland client by its toplevel, so apply the
++  // new toplevels before the change callbacks read the windows.
++  reevaluateWorkspaceToplevels();
+   if (syncLabwcMetadata() && m_workspaceChangeCallback) {
+     // Window open/close/focus changes occupancy on labwc: re-evaluate
+     // workspace widgets and smart auto-hide.
+diff --git a/src/compositors/compositor_platform.h b/src/compositors/compositor_platform.h
+index 43921ab..1c1830f 100644
+--- a/src/compositors/compositor_platform.h
++++ b/src/compositors/compositor_platform.h
+@@ -149,6 +149,7 @@ public:
+   void setToplevelChangeCallback(ChangeCallback callback);
+   void bindHyprlandToplevelMappingManager(hyprland_toplevel_mapping_manager_v1* manager);
+   void syncHyprlandToplevelMappings();
++  void reevaluateWorkspaceToplevels();
+   std::optional<std::string> compositorWindowIdForToplevel(zwlr_foreign_toplevel_handle_v1* handle) const;
+   std::optional<std::string> compositorWindowIdForExtToplevel(ext_foreign_toplevel_handle_v1* handle) const;
+   std::optional<std::string> compositorWindowIdForToplevelInfo(const ToplevelInfo& info) const;
+diff --git a/src/compositors/hyprland/hyprland_toplevel_mapping.cpp b/src/compositors/hyprland/hyprland_toplevel_mapping.cpp
+index 7bda1d0..d400a83 100644
+--- a/src/compositors/hyprland/hyprland_toplevel_mapping.cpp
++++ b/src/compositors/hyprland/hyprland_toplevel_mapping.cpp
+@@ -26,6 +26,8 @@ namespace compositors::hyprland {
+       clearRequest(request);
+     }
+     m_pending.clear();
++    m_failedWlrHandles.clear();
++    m_failedExtHandles.clear();
+     m_windowIdByWlrHandle.clear();
+     m_windowIdByExtHandle.clear();
+     m_wlrHandleByWindowId.clear();
+@@ -51,7 +53,7 @@ namespace compositors::hyprland {
+         continue;
+       }
+       seen.emplace(handle, true);
+-      if (!m_windowIdByWlrHandle.contains(handle)) {
++      if (!m_windowIdByWlrHandle.contains(handle) && !m_failedWlrHandles.contains(handle)) {
+         requestWlrMapping(handle);
+       }
+     }
+@@ -63,6 +65,7 @@ namespace compositors::hyprland {
+         stale.push_back(handle);
+       }
+     }
++    std::erase_if(m_failedWlrHandles, [&](zwlr_foreign_toplevel_handle_v1* handle) { return !seen.contains(handle); });
+     for (auto* handle : stale) {
+       if (const auto it = m_windowIdByWlrHandle.find(handle); it != m_windowIdByWlrHandle.end()) {
+         m_wlrHandleByWindowId.erase(it->second);
+@@ -97,7 +100,7 @@ namespace compositors::hyprland {
+         continue;
+       }
+       seen.emplace(handle, true);
+-      if (!m_windowIdByExtHandle.contains(handle)) {
++      if (!m_windowIdByExtHandle.contains(handle) && !m_failedExtHandles.contains(handle)) {
+         requestExtMapping(handle);
+       }
+     }
+@@ -109,6 +112,7 @@ namespace compositors::hyprland {
+         stale.push_back(handle);
+       }
+     }
++    std::erase_if(m_failedExtHandles, [&](ext_foreign_toplevel_handle_v1* handle) { return !seen.contains(handle); });
+     for (auto* handle : stale) {
+       if (const auto it = m_windowIdByExtHandle.find(handle); it != m_windowIdByExtHandle.end()) {
+         m_extHandleByWindowId.erase(it->second);
+@@ -313,8 +317,15 @@ namespace compositors::hyprland {
+       return;
+     }
+
++    // Keep the failure: the toplevel has no address, so the mapping is not complete.
++    if (it->second.kind == TargetKind::Wlr && it->second.wlrToplevel != nullptr) {
++      self->m_failedWlrHandles.insert(it->second.wlrToplevel);
++    } else if (it->second.kind == TargetKind::Ext && it->second.extToplevel != nullptr) {
++      self->m_failedExtHandles.insert(it->second.extToplevel);
++    }
+     self->clearRequest(it->second);
+     self->m_pending.erase(it);
++    self->notifyChanged();
+   }
+
+ } // namespace compositors::hyprland
+diff --git a/src/compositors/hyprland/hyprland_toplevel_mapping.h b/src/compositors/hyprland/hyprland_toplevel_mapping.h
+index 188bce5..4f7a43e 100644
+--- a/src/compositors/hyprland/hyprland_toplevel_mapping.h
++++ b/src/compositors/hyprland/hyprland_toplevel_mapping.h
+@@ -5,6 +5,7 @@
+ #include <optional>
+ #include <string>
+ #include <unordered_map>
++#include <unordered_set>
+ #include <vector>
+
+ struct hyprland_toplevel_mapping_manager_v1;
+@@ -32,6 +33,11 @@ namespace compositors::hyprland {
+     ext_foreign_toplevel_handle_v1* extHandleForWindowId(std::string_view windowId) const;
+
+     bool available() const noexcept { return m_manager != nullptr; }
++    // True when the manager is bound and no live toplevel has a failed request. A pending
++    // request leaves the mapping complete: its toplevel gets its address later.
++    bool complete() const noexcept {
++      return m_manager != nullptr && m_failedWlrHandles.empty() && m_failedExtHandles.empty();
++    }
+
+     static void handleWindowAddress(
+         void* data, hyprland_toplevel_window_mapping_handle_v1* request, std::uint32_t addressHi,
+@@ -65,6 +71,9 @@ namespace compositors::hyprland {
+     std::unordered_map<std::string, zwlr_foreign_toplevel_handle_v1*> m_wlrHandleByWindowId;
+     std::unordered_map<std::string, ext_foreign_toplevel_handle_v1*> m_extHandleByWindowId;
+     std::unordered_map<hyprland_toplevel_window_mapping_handle_v1*, MappingRequest> m_pending;
++    // Live toplevels whose request failed. They are not requested again.
++    std::unordered_set<zwlr_foreign_toplevel_handle_v1*> m_failedWlrHandles;
++    std::unordered_set<ext_foreign_toplevel_handle_v1*> m_failedExtHandles;
+     ChangeCallback m_changeCallback;
+   };
+
+diff --git a/src/compositors/hyprland/hyprland_workspace_backend.cpp b/src/compositors/hyprland/hyprland_workspace_backend.cpp
+index 3a9d587..f440a64 100644
+--- a/src/compositors/hyprland/hyprland_workspace_backend.cpp
++++ b/src/compositors/hyprland/hyprland_workspace_backend.cpp
+@@ -28,6 +28,39 @@ HyprlandWorkspaceBackend::HyprlandWorkspaceBackend(
+ void HyprlandWorkspaceBackend::setOutputNameResolver(OutputNameResolver outputNameResolver) {
+   m_outputNameResolver = std::move(outputNameResolver);
+ }
++
++void HyprlandWorkspaceBackend::setToplevelResolver(WorkspaceToplevelResolver::Resolver resolver) {
++  m_toplevelResolver = std::move(resolver);
++}
++
++void HyprlandWorkspaceBackend::reevaluateToplevels() {
++  std::vector<std::uint64_t> released;
++  for (const auto& [address, toplevel] : m_toplevels) {
++    if (!holdsClient(address, toplevel)) {
++      released.push_back(address);
++    }
++  }
++  std::vector<std::uint64_t> held;
++  for (const auto& [address, toplevel] : m_unlistedClients) {
++    if (holdsClient(address, toplevel)) {
++      held.push_back(address);
++    }
++  }
++  if (released.empty() && held.empty()) {
++    return;
++  }
++  for (const auto address : released) {
++    auto node = m_toplevels.extract(address);
++    m_unlistedClients.insert_or_assign(address, std::move(node.mapped()));
++  }
++  for (const auto address : held) {
++    auto node = m_unlistedClients.extract(address);
++    m_toplevels.insert_or_assign(address, std::move(node.mapped()));
++  }
++  recomputeWorkspaceFlags();
++  notifyChanged();
++}
++
+ bool HyprlandWorkspaceBackend::connectSocket() {
+   if (m_runtime.connectSocket()) {
+     refreshSnapshot();
+@@ -240,8 +273,8 @@ std::optional<std::uint64_t> HyprlandWorkspaceBackend::resolveWindowAddress(cons
+         return address;
+       }
+     }
+-    for (const auto& [address, stableId] : m_unlistedClients) {
+-      if (address == *parsed || (stableId != 0 && stableId == *parsed)) {
++    for (const auto& [address, toplevel] : m_unlistedClients) {
++      if (address == *parsed || (toplevel.stableId != 0 && toplevel.stableId == *parsed)) {
+         return address;
+       }
+     }
+@@ -574,7 +607,7 @@ void HyprlandWorkspaceBackend::refreshClients() {
+
+   std::unordered_map<std::uint64_t, ToplevelState> next;
+   next.reserve(json->size());
+-  std::unordered_map<std::uint64_t, std::uint64_t> nextUnlisted;
++  std::unordered_map<std::uint64_t, ToplevelState> nextUnlisted;
+   std::string nextFocusedWindowId = m_focusedWindowId;
+
+   for (const auto& item : *json) {
+@@ -611,18 +644,16 @@ void HyprlandWorkspaceBackend::refreshClients() {
+       }
+     }
+
+-    // Hyprland lists unmanaged X11 windows, such as menus, input panels and resize
+-    // edges, as floating XWayland clients and exposes no override-redirect flag. An
+-    // untitled floating XWayland client is taken as one of them. This also skips an
+-    // untitled X11 dialog. Hyprland still exports such a dialog as a foreign toplevel,
+-    // so focusWindow keeps it. A title event lists the client once it sets a title.
+-    if (item.value("xwayland", false) && item.value("floating", false) && item.value("title", "").empty()) {
+-      nextUnlisted.emplace(*address, state.stableId);
+-      continue;
+-    }
++    state.floatingXwayland = item.value("xwayland", false) && item.value("floating", false);
++    state.title = StringUtils::windowTitleSingleLine(item.value("title", ""));
++    const bool held = holdsClient(*address, state);
+     if (const auto wsIt = item.find("workspace"); wsIt != item.end() && wsIt->is_object()) {
+       const auto identity = parseJsonWorkspaceIdentity(*wsIt, m_ipcSchema);
+       if (!identity.has_value()) {
++        if (!held) {
++          // A client that is not held cannot make the reply invalid: skip it alone.
++          continue;
++        }
+         kLog.warn("rejecting malformed Hyprland client workspace identity");
+         return;
+       }
+@@ -634,7 +665,6 @@ void HyprlandWorkspaceBackend::refreshClients() {
+     if (state.appId.empty()) {
+       state.appId = item.value("initialClass", "");
+     }
+-    state.title = StringUtils::windowTitleSingleLine(item.value("title", ""));
+     if (const auto atIt = item.find("at"); atIt != item.end() && atIt->is_array() && atIt->size() >= 2) {
+       state.x = (*atIt)[0].get<std::int32_t>();
+       state.y = (*atIt)[1].get<std::int32_t>();
+@@ -650,10 +680,16 @@ void HyprlandWorkspaceBackend::refreshClients() {
+     if (!urgentSet) {
+       if (const auto existing = m_toplevels.find(*address); existing != m_toplevels.end()) {
+         urgent = existing->second.urgent;
++      } else if (const auto kept = m_unlistedClients.find(*address); kept != m_unlistedClients.end()) {
++        urgent = kept->second.urgent;
+       }
+     }
+
+     state.urgent = urgent;
++    if (!held) {
++      nextUnlisted.emplace(*address, std::move(state));
++      continue;
++    }
+     next.emplace(*address, std::move(state));
+
+     if (item.value("focused", false)) {
+@@ -666,6 +702,24 @@ void HyprlandWorkspaceBackend::refreshClients() {
+   m_focusedWindowId = std::move(nextFocusedWindowId);
+ }
+
++bool HyprlandWorkspaceBackend::holdsClient(std::uint64_t address, const ToplevelState& state) const {
++  // Hyprland floats each unmanaged X11 window, such as a menu, an input method popup or a
++  // notification popup, and lists it as a client without an override-redirect key. So a
++  // tiled XWayland client and a native client are always windows.
++  if (!state.floatingXwayland) {
++    return true;
++  }
++  // Hyprland exports a foreign toplevel exactly for the managed windows. With a complete
++  // mapping, a floating XWayland client is a window only when a toplevel maps to it.
++  const auto& resolver = m_toplevelResolver;
++  if (resolver.mappingComplete && resolver.hasToplevel && resolver.mappingComplete()) {
++    return resolver.hasToplevel(compositors::hyprland::formatWindowAddress(address));
++  }
++  // Without a mapping, an untitled floating XWayland client is taken as unmanaged. This
++  // also skips an untitled X11 dialog, and a popup with a title is held.
++  return !state.title.empty();
++}
++
+ void HyprlandWorkspaceBackend::recomputeWorkspaceFlags() {
+   std::unordered_map<std::string, std::size_t> occupiedCounts;
+   std::unordered_set<std::string> urgentByWorkspace;
+@@ -1053,9 +1107,12 @@ void HyprlandWorkspaceBackend::handleWorkspaceActivated(std::string_view workspa
+ }
+
+ void HyprlandWorkspaceBackend::clearUrgentForWorkspace(std::string_view workspaceKey) {
+-  for (auto& [_, toplevel] : m_toplevels) {
+-    if (toplevel.workspaceKey == workspaceKey) {
+-      toplevel.urgent = false;
++  // Clients that are not held too, so that a client held later does not bring the flag back.
++  for (auto* clients : {&m_toplevels, &m_unlistedClients}) {
++    for (auto& [_, toplevel] : *clients) {
++      if (toplevel.workspaceKey == workspaceKey) {
++        toplevel.urgent = false;
++      }
+     }
+   }
+ }
+diff --git a/src/compositors/hyprland/hyprland_workspace_backend.h b/src/compositors/hyprland/hyprland_workspace_backend.h
+index a2bdad0..2d61330 100644
+--- a/src/compositors/hyprland/hyprland_workspace_backend.h
++++ b/src/compositors/hyprland/hyprland_workspace_backend.h
+@@ -20,6 +20,7 @@ namespace compositors::hyprland {
+ class HyprlandWorkspaceBackend final : public WorkspaceBackend,
+                                        public WorkspaceOutputNameResolver,
+                                        public WorkspaceSocketConnector,
++                                       public WorkspaceToplevelResolver,
+                                        public compositors::hyprland::HyprlandEventHandler {
+ public:
+   using OutputNameResolver = WorkspaceOutputNameResolver::Resolver;
+@@ -28,6 +29,8 @@ public:
+
+   bool connectSocket() override;
+   void setOutputNameResolver(OutputNameResolver outputNameResolver) override;
++  void setToplevelResolver(WorkspaceToplevelResolver::Resolver resolver) override;
++  void reevaluateToplevels() override;
+
+   const char* backendName() const override { return "hyprland-ipc"; }
+   bool isAvailable() const noexcept override;
+@@ -99,6 +102,7 @@ private:
+     std::string appId;
+     std::string title;
+     bool urgent = false;
++    bool floatingXwayland = false;
+     std::int32_t x = 0;
+     std::int32_t y = 0;
+   };
+@@ -107,6 +111,7 @@ private:
+   WorkspaceRefreshResult refreshWorkspaces();
+   void refreshMonitors();
+   void refreshClients();
++  bool holdsClient(std::uint64_t address, const ToplevelState& state) const;
+   std::optional<std::uint64_t> resolveWindowAddress(const std::string& windowId);
+   void recomputeWorkspaceFlags();
+   void ensureSnapshotFresh() const;
+@@ -135,10 +140,12 @@ private:
+   std::string assignmentKeyFor(std::string_view workspaceKey) const;
+
+   OutputNameResolver m_outputNameResolver;
++  WorkspaceToplevelResolver::Resolver m_toplevelResolver;
+   std::vector<WorkspaceState> m_workspaces;
+   std::unordered_map<std::uint64_t, ToplevelState> m_toplevels;
+-  // Clients that refreshClients does not list, but focusWindow can focus: address to stableId.
+-  std::unordered_map<std::uint64_t, std::uint64_t> m_unlistedClients;
++  // Clients that refreshClients does not hold, but focusWindow can focus. The full state is
++  // kept, so that reevaluateToplevels can hold a client without a compositor request.
++  std::unordered_map<std::uint64_t, ToplevelState> m_unlistedClients;
+   std::unordered_map<std::string, std::string> m_activeWorkspaceByMonitor;
+   // Special workspace open on each monitor, absent when it shows its regular workspace.
+   std::unordered_map<std::string, std::string> m_openSpecialWorkspaceByMonitor;
+diff --git a/src/compositors/wayland_workspaces.cpp b/src/compositors/wayland_workspaces.cpp
+index 1cf8533..9d411d4 100644
+--- a/src/compositors/wayland_workspaces.cpp
++++ b/src/compositors/wayland_workspaces.cpp
+@@ -45,6 +45,7 @@ WaylandWorkspaces::WaylandWorkspaces(compositors::CompositorRuntimeRegistry& run
+   m_hyprlandBackend = hyprlandBackend.get();
+   m_hyprlandConnector = hyprlandBackend.get();
+   m_outputNameResolvers.push_back(hyprlandBackend.get());
++  m_toplevelResolvers.push_back(hyprlandBackend.get());
+   m_backends.push_back(std::move(hyprlandBackend));
+
+   auto swayBackend = std::make_unique<SwayWorkspaceBackend>(
+@@ -103,6 +104,22 @@ void WaylandWorkspaces::setOutputNameResolver(const std::function<std::string(wl
+   }
+ }
+
++void WaylandWorkspaces::setToplevelResolver(const WorkspaceToplevelResolver::Resolver& resolver) {
++  for (auto* backend : m_toplevelResolvers) {
++    if (backend != nullptr) {
++      backend->setToplevelResolver(resolver);
++    }
++  }
++}
++
++void WaylandWorkspaces::reevaluateToplevels() {
++  for (auto* backend : m_toplevelResolvers) {
++    if (backend != nullptr) {
++      backend->reevaluateToplevels();
++    }
++  }
++}
++
+ void WaylandWorkspaces::initialize() {
+   auto availableOrConnected = [](WorkspaceBackend* backend, WorkspaceSocketConnector* connector = nullptr) {
+     return backend != nullptr && (backend->isAvailable() || (connector != nullptr && connector->connectSocket()));
+diff --git a/src/compositors/wayland_workspaces.h b/src/compositors/wayland_workspaces.h
+index da0c2c9..5ceb28e 100644
+--- a/src/compositors/wayland_workspaces.h
++++ b/src/compositors/wayland_workspaces.h
+@@ -28,6 +28,8 @@ public:
+   void bindKdeVirtualDesktop(org_kde_plasma_virtual_desktop_management* management);
+   void bindDwlIpcWorkspace(zdwl_ipc_manager_v2* manager);
+   void setOutputNameResolver(const std::function<std::string(wl_output*)>& resolver);
++  void setToplevelResolver(const WorkspaceToplevelResolver::Resolver& resolver);
++  void reevaluateToplevels();
+   void initialize();
+   void onOutputAdded(wl_output* output);
+   void onOutputRemoved(wl_output* output);
+@@ -69,6 +71,7 @@ private:
+   std::vector<std::unique_ptr<WorkspaceBackend>> m_backends;
+   std::vector<class OutputLifecycleObserver*> m_outputObservers;
+   std::vector<WorkspaceOutputNameResolver*> m_outputNameResolvers;
++  std::vector<WorkspaceToplevelResolver*> m_toplevelResolvers;
+   ExtWorkspaceProtocolBinder* m_extWorkspaceBinder = nullptr;
+   KdeVirtualDesktopProtocolBinder* m_kdeVirtualDesktopBinder = nullptr;
+   DwlIpcWorkspaceProtocolBinder* m_dwlIpcWorkspaceBinder = nullptr;
+diff --git a/src/compositors/workspace_backend.h b/src/compositors/workspace_backend.h
+index dc3fb5e..8032052 100644
+--- a/src/compositors/workspace_backend.h
++++ b/src/compositors/workspace_backend.h
+@@ -136,6 +136,23 @@ public:
+   virtual void setOutputNameResolver(Resolver resolver) = 0;
+ };
+
++// Tells a backend which compositor windows have a foreign toplevel. A compositor exports
++// one for each managed window, so a backend can tell a managed window from an unmanaged one.
++class WorkspaceToplevelResolver {
++public:
++  struct Resolver {
++    // True when each live toplevel has a known window address, or will get one.
++    std::function<bool()> mappingComplete;
++    // True when a live foreign toplevel maps to this window address.
++    std::function<bool(std::string_view)> hasToplevel;
++  };
++
++  virtual ~WorkspaceToplevelResolver() = default;
++  virtual void setToplevelResolver(Resolver resolver) = 0;
++  // Applies the resolver to the kept client state again, without a compositor request.
++  virtual void reevaluateToplevels() = 0;
++};
++
+ class WorkspaceSocketConnector {
+ public:
+   virtual ~WorkspaceSocketConnector() = default;
+diff --git a/tests/hyprland_toplevel_mapping_test.cpp b/tests/hyprland_toplevel_mapping_test.cpp
+new file mode 100644
+index 0000000..91e7050
+--- /dev/null
++++ b/tests/hyprland_toplevel_mapping_test.cpp
+@@ -0,0 +1,136 @@
++#include "compositors/hyprland/hyprland_toplevel_mapping.h"
++#include "hyprland-toplevel-mapping-v1-client-protocol.h"
++#include "tests/test_check.h"
++#include "wlr-foreign-toplevel-management-unstable-v1-client-protocol.h"
++
++#include <algorithm>
++#include <array>
++#include <cerrno>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <fcntl.h>
++#include <sys/socket.h>
++#include <unistd.h>
++#include <vector>
++#include <wayland-client.h>
++
++namespace {
++
++  constexpr std::uint16_t kGetWindowForToplevelWlr = 1;
++  constexpr std::uint16_t kWindowAddressEvent = 0;
++  constexpr std::uint16_t kFailedEvent = 1;
++
++  struct MappingRequest {
++    std::uint32_t requestId = 0;
++    std::uint32_t toplevelId = 0;
++  };
++
++  // Reads each message that the client sent and returns its mapping requests. Each message
++  // is a header of object id and size with opcode, followed by its arguments.
++  std::vector<MappingRequest> takeMappingRequests(int peer, std::uint32_t managerId) {
++    std::vector<std::uint8_t> bytes;
++    std::array<std::uint8_t, 4096> buffer{};
++    while (true) {
++      const ssize_t count = ::recv(peer, buffer.data(), buffer.size(), MSG_DONTWAIT);
++      if (count <= 0) {
++        TEST_CHECK(count == 0 || errno == EAGAIN || errno == EWOULDBLOCK);
++        break;
++      }
++      bytes.insert(bytes.end(), buffer.begin(), buffer.begin() + count);
++    }
++
++    std::vector<MappingRequest> requests;
++    std::size_t offset = 0;
++    while (offset + 8 <= bytes.size()) {
++      std::array<std::uint32_t, 4> words{};
++      std::memcpy(words.data(), bytes.data() + offset, std::min<std::size_t>(16, bytes.size() - offset));
++      const auto size = static_cast<std::size_t>(words[1] >> 16);
++      const auto opcode = static_cast<std::uint16_t>(words[1] & 0xffff);
++      TEST_CHECK(size >= 8 && offset + size <= bytes.size());
++      if (words[0] == managerId && opcode == kGetWindowForToplevelWlr) {
++        requests.push_back({.requestId = words[2], .toplevelId = words[3]});
++      }
++      offset += size;
++    }
++    return requests;
++  }
++
++  void sendEvent(int peer, std::uint32_t objectId, std::uint16_t opcode, const std::vector<std::uint32_t>& args) {
++    std::vector<std::uint32_t> message{objectId, (static_cast<std::uint32_t>(8 + (4 * args.size())) << 16) | opcode};
++    message.insert(message.end(), args.begin(), args.end());
++    const auto size = message.size() * sizeof(std::uint32_t);
++    TEST_CHECK(::send(peer, message.data(), size, MSG_NOSIGNAL) == static_cast<ssize_t>(size));
++  }
++
++  template <typename T> T* createProxy(wl_display* display, const wl_interface& interface) {
++    return reinterpret_cast<T*>(wl_proxy_create(reinterpret_cast<wl_proxy*>(display), &interface));
++  }
++
++  std::uint32_t proxyId(void* proxy) { return wl_proxy_get_id(static_cast<wl_proxy*>(proxy)); }
++
++} // namespace
++
++// Drives the mapping through a client connection whose peer stands in for Hyprland: the
++// test reads each mapping request and answers it with a protocol event.
++int main() {
++  std::array<int, 2> fds{};
++  TEST_CHECK(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, fds.data()) == 0);
++  const int peer = fds[1];
++  wl_display* display = wl_display_connect_to_fd(fds[0]);
++  TEST_CHECK(display != nullptr);
++
++  auto* manager =
++      createProxy<hyprland_toplevel_mapping_manager_v1>(display, hyprland_toplevel_mapping_manager_v1_interface);
++  auto* failing = createProxy<zwlr_foreign_toplevel_handle_v1>(display, zwlr_foreign_toplevel_handle_v1_interface);
++  auto* mapped = createProxy<zwlr_foreign_toplevel_handle_v1>(display, zwlr_foreign_toplevel_handle_v1_interface);
++  const auto managerId = proxyId(manager);
++
++  compositors::hyprland::HyprlandToplevelMapping mapping;
++  int changes = 0;
++  mapping.setChangeCallback([&changes] { ++changes; });
++  TEST_CHECK(!mapping.complete());
++  mapping.initialize(manager);
++  TEST_CHECK(mapping.complete());
++
++  // A pending request leaves the mapping complete.
++  mapping.syncWlrHandles({failing, mapped});
++  TEST_CHECK(wl_display_flush(display) >= 0);
++  const auto requests = takeMappingRequests(peer, managerId);
++  TEST_CHECK(requests.size() == 2);
++  TEST_CHECK(mapping.complete());
++
++  for (const auto& request : requests) {
++    if (request.toplevelId == proxyId(failing)) {
++      sendEvent(peer, request.requestId, kFailedEvent, {});
++    } else {
++      TEST_CHECK(request.toplevelId == proxyId(mapped));
++      sendEvent(peer, request.requestId, kWindowAddressEvent, {0x0, 0x55aa});
++    }
++  }
++  TEST_CHECK(wl_display_dispatch(display) >= 0);
++
++  // A failed request makes the mapping incomplete and reports the change.
++  TEST_CHECK(!mapping.complete());
++  TEST_CHECK(changes == 2);
++  TEST_CHECK(mapping.windowIdForWlrHandle(mapped).has_value());
++  TEST_CHECK(!mapping.windowIdForWlrHandle(failing).has_value());
++
++  // The failed toplevel is not requested again, so the change callback cannot loop.
++  mapping.syncWlrHandles({failing, mapped});
++  TEST_CHECK(wl_display_flush(display) >= 0);
++  TEST_CHECK(takeMappingRequests(peer, managerId).empty());
++  TEST_CHECK(!mapping.complete());
++
++  // The mapping is complete again once the failed toplevel is gone.
++  mapping.syncWlrHandles({mapped});
++  TEST_CHECK(mapping.complete());
++
++  mapping.cleanup();
++  TEST_CHECK(!mapping.complete());
++  wl_proxy_destroy(reinterpret_cast<wl_proxy*>(failing));
++  wl_proxy_destroy(reinterpret_cast<wl_proxy*>(mapped));
++  wl_display_disconnect(display);
++  ::close(peer);
++  return 0;
++}
+diff --git a/tests/hyprland_workspace_backend_test.cpp b/tests/hyprland_workspace_backend_test.cpp
+index 5e86a27..567133b 100644
+--- a/tests/hyprland_workspace_backend_test.cpp
++++ b/tests/hyprland_workspace_backend_test.cpp
+@@ -36,6 +36,8 @@ namespace {
+     TitleEvents,
+     TitleEventsOpened,
+     UntitledClients,
++    ToplevelClients,
++    ToplevelMalformed,
+   };
+
+   // Named workspaces (`workspace = name:0, ...`) get negative ids, in an order unrelated to
+@@ -448,6 +450,115 @@ namespace {
+     }
+   ])";
+
++  // Floating XWayland clients that the resolver of each case knows or not. Workspace 2 and
++  // alpha hold nothing else, so their occupied flags show whether 0x500 and 0x501 count.
++  constexpr std::string_view kToplevelClientsJson = R"([
++    {
++      "address": "0x500",
++      "workspace": {"address": "2", "type": "numbered", "name": "Two"},
++      "class": "org.example.Popup",
++      "initialClass": "org.example.Popup",
++      "title": "Popup",
++      "at": [40, 50],
++      "size": [246, 60],
++      "xwayland": true,
++      "floating": true
++    },
++    {
++      "address": "0x501",
++      "workspace": {"address": "alpha", "type": "named", "name": "Alpha"},
++      "class": "org.example.Dialog",
++      "initialClass": "org.example.Dialog",
++      "title": "",
++      "at": [60, 70],
++      "size": [400, 300],
++      "xwayland": true,
++      "floating": true
++    },
++    {
++      "address": "0x502",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Viewer",
++      "initialClass": "org.example.Viewer",
++      "title": "Viewer",
++      "at": [100, 200],
++      "size": [469, 800],
++      "xwayland": true,
++      "floating": true
++    },
++    {
++      "address": "0x503",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Picker",
++      "initialClass": "org.example.Picker",
++      "title": "",
++      "at": [120, 220],
++      "size": [300, 200],
++      "xwayland": true,
++      "floating": true
++    },
++    {
++      "address": "0x504",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Tiled",
++      "initialClass": "org.example.Tiled",
++      "title": "Tiled",
++      "at": [0, 0],
++      "size": [934, 1016],
++      "xwayland": true,
++      "floating": false
++    },
++    {
++      "address": "0x505",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Native",
++      "initialClass": "org.example.Native",
++      "title": "Native",
++      "at": [200, 300],
++      "size": [376, 62],
++      "xwayland": false,
++      "floating": true
++    }
++  ])";
++
++  // A titled floating XWayland client without a valid workspace identity, and valid clients
++  // that the toplevel rule does not reach.
++  constexpr std::string_view kToplevelMalformedJson = R"([
++    {
++      "address": "0x506",
++      "workspace": {"type": "numbered", "name": "Broken"},
++      "class": "org.example.Popup",
++      "initialClass": "org.example.Popup",
++      "title": "Popup",
++      "at": [40, 50],
++      "size": [246, 60],
++      "xwayland": true,
++      "floating": true
++    },
++    {
++      "address": "0x504",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Tiled",
++      "initialClass": "org.example.Tiled",
++      "title": "Tiled",
++      "at": [0, 0],
++      "size": [934, 1016],
++      "xwayland": true,
++      "floating": false
++    },
++    {
++      "address": "0x505",
++      "workspace": {"address": "8", "type": "numbered", "name": "Eight"},
++      "class": "org.example.Native",
++      "initialClass": "org.example.Native",
++      "title": "Native",
++      "at": [200, 300],
++      "size": [376, 62],
++      "xwayland": false,
++      "floating": true
++    }
++  ])";
++
+   std::string gRuntimeDir;
+   std::mutex gRequestsMutex;
+   std::vector<std::string> gRequests;
+@@ -504,6 +615,12 @@ namespace {
+       }
+       schema = SnapshotSchema::TypedIdentity;
+     }
++    if (schema == SnapshotSchema::ToplevelClients || schema == SnapshotSchema::ToplevelMalformed) {
++      if (command.contains("j/clients")) {
++        return std::string(schema == SnapshotSchema::ToplevelClients ? kToplevelClientsJson : kToplevelMalformedJson);
++      }
++      schema = SnapshotSchema::TypedIdentity;
++    }
+     if (command.contains("j/workspaces")) {
+       switch (schema) {
+       case SnapshotSchema::Legacy:
+@@ -605,7 +722,8 @@ namespace {
+     TEST_CHECK(socketPath.size() < sizeof(address.sun_path));
+     std::memcpy(address.sun_path, socketPath.c_str(), socketPath.size() + 1);
+     TEST_CHECK(::bind(listener, reinterpret_cast<const sockaddr*>(&address), sizeof(address)) == 0);
+-    TEST_CHECK(::listen(listener, 8) == 0);
++    // No one accepts on the event socket, so its backlog must hold a connection for each runtime.
++    TEST_CHECK(::listen(listener, 64) == 0);
+     return listener;
+   }
+
+@@ -894,6 +1012,173 @@ namespace {
+     TEST_CHECK(countRequests(takeRequests(), "j/clients") == 1);
+   }
+
++  // Stands in for the platform's toplevel mapping: the window addresses with a live
++  // foreign toplevel, and whether the mapping is available and complete.
++  struct FakeToplevels {
++    std::vector<std::string> known;
++    bool complete = true;
++
++    WorkspaceToplevelResolver::Resolver resolver() {
++      return {
++          .mappingComplete = [this] { return complete; },
++          .hasToplevel = [this](std::string_view windowId) { return std::ranges::contains(known, windowId); },
++      };
++    }
++  };
++
++  bool holds(const HyprlandWorkspaceBackend& backend, std::string_view windowId) {
++    return findWindow(backend.workspaceWindows(nullptr), windowId) != nullptr;
++  }
++
++  bool occupied(const HyprlandWorkspaceBackend& backend, std::string_view workspaceId) {
++    const auto all = backend.all();
++    const auto* workspace = findWorkspace(all, workspaceId);
++    return workspace != nullptr && workspace->occupied;
++  }
++
++  // A titled floating XWayland client without a foreign toplevel is an unmanaged window.
++  void checkTitledWithoutToplevel(HyprlandWorkspaceBackend& backend, FakeToplevels& toplevels) {
++    (void)toplevels;
++    auto& eventHandler = static_cast<compositors::hyprland::HyprlandEventHandler&>(backend);
++    eventHandler.handleEvent("openwindow", "500,Two,org.example.Popup,");
++    TEST_CHECK(!holds(backend, "500"));
++    eventHandler.handleEvent("windowtitlev2", "500,Popup");
++    TEST_CHECK(!holds(backend, "500"));
++    TEST_CHECK(!occupied(backend, "2"));
++  }
++
++  // A floating XWayland client with a foreign toplevel is a window, with or without a title.
++  void checkWithToplevel(HyprlandWorkspaceBackend& backend, FakeToplevels& toplevels) {
++    (void)toplevels;
++    TEST_CHECK(holds(backend, "502"));
++    TEST_CHECK(holds(backend, "503"));
++  }
++
++  // A toplevel that maps after the client lists the client from the kept state.
++  void checkLateToplevel(
++      HyprlandWorkspaceBackend& backend, FakeToplevels& toplevels, std::string_view windowId,
++      std::string_view workspaceId, std::string_view appId, std::string_view title
++  ) {
++    auto& eventHandler = static_cast<compositors::hyprland::HyprlandEventHandler&>(backend);
++    TEST_CHECK(!holds(backend, windowId));
++    eventHandler.handleEvent("urgent", windowId);
++    TEST_CHECK(!holds(backend, windowId));
++    TEST_CHECK(!occupied(backend, workspaceId));
++
++    toplevels.known.emplace_back(windowId);
++    (void)takeRequests();
++    backend.reevaluateToplevels();
++    TEST_CHECK(takeRequests().empty());
++    const auto windows = backend.workspaceWindows(nullptr);
++    const auto* window = findWindow(windows, windowId);
++    TEST_CHECK(window != nullptr);
++    TEST_CHECK(window->appId == appId && window->title == title);
++    TEST_CHECK(window->workspaceKey == workspaceId);
++    const auto all = backend.all();
++    const auto* workspace = findWorkspace(all, workspaceId);
++    TEST_CHECK(workspace != nullptr && workspace->occupied && workspace->urgent);
++  }
++
++  // The untitled rule decides while the mapping is unavailable, and the toplevel rule once it is.
++  void checkMappingSwitch(HyprlandWorkspaceBackend& backend, FakeToplevels& toplevels) {
++    toplevels.complete = false;
++    backend.reevaluateToplevels();
++    TEST_CHECK(holds(backend, "500"));
++    TEST_CHECK(!holds(backend, "501"));
++
++    toplevels.complete = true;
++    backend.reevaluateToplevels();
++    TEST_CHECK(!holds(backend, "500"));
++    TEST_CHECK(!occupied(backend, "2"));
++
++    toplevels.complete = false;
++    backend.reevaluateToplevels();
++    TEST_CHECK(holds(backend, "500"));
++    TEST_CHECK(occupied(backend, "2"));
++  }
++
++  // A failed mapping request leaves a managed window without an address, so the untitled rule
++  // decides again and keeps it.
++  void checkFailedMapping(HyprlandWorkspaceBackend& backend, FakeToplevels& toplevels) {
++    TEST_CHECK(!holds(backend, "500"));
++    toplevels.complete = false;
++    backend.reevaluateToplevels();
++    TEST_CHECK(holds(backend, "500"));
++    TEST_CHECK(occupied(backend, "2"));
++  }
++
++  // A re-evaluation notifies only when a client moves between the held and the kept clients.
++  void checkReevaluationNotifies(HyprlandWorkspaceBackend& backend, FakeToplevels& toplevels) {
++    int changes = 0;
++    backend.setChangeCallback([&changes] { ++changes; });
++    toplevels.known.emplace_back("500");
++    backend.reevaluateToplevels();
++    TEST_CHECK(changes == 1);
++    TEST_CHECK(holds(backend, "500"));
++    backend.reevaluateToplevels();
++    TEST_CHECK(changes == 1);
++    TEST_CHECK(holds(backend, "500"));
++    backend.setChangeCallback({});
++  }
++
++  // A kept client that does not parse is skipped alone; the reply stays valid. A tiled
++  // XWayland client and a native floating client need no foreign toplevel.
++  void checkMalformedKeptClient(HyprlandWorkspaceBackend& backend, FakeToplevels& toplevels) {
++    (void)toplevels;
++    TEST_CHECK(!holds(backend, "506"));
++    TEST_CHECK(holds(backend, "504"));
++    TEST_CHECK(holds(backend, "505"));
++    TEST_CHECK(occupied(backend, "8"));
++  }
++
++  // Visiting a workspace clears the urgent flag of a client that is not held, so a toplevel
++  // that maps later does not mark the visited workspace urgent.
++  void checkKeptUrgentCleared(HyprlandWorkspaceBackend& backend, FakeToplevels& toplevels) {
++    auto& eventHandler = static_cast<compositors::hyprland::HyprlandEventHandler&>(backend);
++    eventHandler.handleEvent("urgent", "500");
++    TEST_CHECK(!holds(backend, "500"));
++    eventHandler.handleEvent("workspacev2", "2,Two");
++    toplevels.known.emplace_back("500");
++    backend.reevaluateToplevels();
++    TEST_CHECK(holds(backend, "500"));
++    const auto all = backend.all();
++    const auto* two = findWorkspace(all, "2");
++    TEST_CHECK(two != nullptr && two->occupied && !two->urgent);
++  }
++
++  template <typename Check>
++  void withToplevelBackend(
++      std::atomic<SnapshotSchema>& schema, SnapshotSchema clients, std::vector<std::string> known, Check check
++  ) {
++    schema.store(clients);
++    FakeToplevels toplevels{.known = std::move(known)};
++    compositors::hyprland::HyprlandRuntime runtime;
++    HyprlandWorkspaceBackend backend([](wl_output*) { return std::string("WAYLAND-1"); }, runtime);
++    backend.setToplevelResolver(toplevels.resolver());
++    TEST_CHECK(backend.connectSocket());
++    check(backend, toplevels);
++  }
++
++  void checkToplevelRule(std::atomic<SnapshotSchema>& schema) {
++    withToplevelBackend(schema, SnapshotSchema::ToplevelClients, {"502", "503"}, checkTitledWithoutToplevel);
++    withToplevelBackend(schema, SnapshotSchema::ToplevelClients, {"502", "503"}, checkWithToplevel);
++    withToplevelBackend(
++        schema, SnapshotSchema::ToplevelClients, {}, [](HyprlandWorkspaceBackend& backend, FakeToplevels& toplevels) {
++          checkLateToplevel(backend, toplevels, "500", "2", "org.example.Popup", "Popup");
++        }
++    );
++    withToplevelBackend(
++        schema, SnapshotSchema::ToplevelClients, {}, [](HyprlandWorkspaceBackend& backend, FakeToplevels& toplevels) {
++          checkLateToplevel(backend, toplevels, "501", "name:alpha", "org.example.Dialog", "");
++        }
++    );
++    withToplevelBackend(schema, SnapshotSchema::ToplevelClients, {}, checkMappingSwitch);
++    withToplevelBackend(schema, SnapshotSchema::ToplevelClients, {}, checkFailedMapping);
++    withToplevelBackend(schema, SnapshotSchema::ToplevelClients, {}, checkReevaluationNotifies);
++    withToplevelBackend(schema, SnapshotSchema::ToplevelMalformed, {}, checkMalformedKeptClient);
++    withToplevelBackend(schema, SnapshotSchema::ToplevelClients, {}, checkKeptUrgentCleared);
++  }
++
+ } // namespace
+
+ int main() {
+@@ -1034,6 +1319,8 @@ int main() {
+     checkUntitledClients(backend);
+   }
+
++  checkToplevelRule(schema);
++
+   stop.store(true);
+   ::shutdown(requestListener, SHUT_RDWR);
+   ::close(requestListener);

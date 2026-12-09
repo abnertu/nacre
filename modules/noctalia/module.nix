@@ -1,7 +1,9 @@
 # The desktop session starts the native Noctalia shell, patched so that a
 # taskbar click focuses a window that Hyprland names by its stableId, window
 # titles follow Hyprland's title events, and the taskbar and workspaces skip
-# hidden clients and untitled floating XWayland clients.
+# hidden clients and floating XWayland clients without a foreign toplevel.
+# Without Hyprland's toplevel mapping, they skip untitled floating XWayland
+# clients instead.
 {
   config,
   lib,
@@ -19,12 +21,14 @@ let
   # patchRevision with each change of the patches or the source. It restarts
   # at 1 with a new version.
   archRelease = "1";
-  patchRevision = 1;
+  patchRevision = 2;
   # The one patched source of both platforms. Nacre pins the Noctalia source,
   # so the target version does not wait for nixpkgs. plugin-file-cache-test.patch
   # is upstream's fix of a test that reads the host HOME; drop it with the
   # first release that contains it. The hyprland-* patches are an ordered
-  # series; each applies on the one before it.
+  # series; each applies on the one before it. The untitled rule of
+  # hyprland-untitled-xwayland-floats.patch is the fallback of the toplevel
+  # rule in hyprland-xwayland-floats-need-toplevel.patch.
   source = unstable.applyPatches {
     name = "noctalia-${version}-patched-source";
     src = unstable.fetchFromGitHub {
@@ -39,6 +43,7 @@ let
       ./hyprland-hidden-clients.patch
       ./hyprland-window-title-event.patch
       ./hyprland-untitled-xwayland-floats.patch
+      ./hyprland-xwayland-floats-need-toplevel.patch
     ];
   };
   release = "${archRelease}.${toString patchRevision}";

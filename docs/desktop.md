@@ -159,17 +159,21 @@ Recovery restores content only if the current state matches the recorded transit
 ## Patched Noctalia
 
 Noctalia 5.7.0 lists every Hyprland client in its taskbar and workspaces.
-Nacre applies four patches to its Hyprland backend:
+Nacre applies five patches to its Hyprland backend:
 
 - A taskbar click focuses a window that Hyprland 0.57 names by its stableId instead of its address. Without this patch, a click on such an entry does nothing.
 - A client that Hyprland reports as `hidden` adds no taskbar entry and does not occupy its workspace.
 - A title change of a window shows in the taskbar without a focus change.
-- A floating XWayland client without a title adds no taskbar entry and does not occupy its workspace. This skips X11 menus, input panels and RemoteApp resize edges.
-- An untitled floating XWayland client can keep a taskbar entry through its foreign toplevel. A click on that entry focuses the client.
+- A floating XWayland client without a foreign toplevel adds no taskbar entry and does not occupy its workspace. This skips X11 menus, input method popups, notification popups and resize edges.
+- Without the toplevel mapping, or after a mapping request failed, a floating XWayland client without a title adds no taskbar entry and does not occupy its workspace.
+- With a foreign toplevel, an untitled floating XWayland window is a window as each other. A click on its entry focuses it.
 
 Limits:
 
-- An untitled floating XWayland window, such as an untitled dialog, gets no workspace count. Its taskbar entry comes only from its foreign toplevel. A bar with an output filter drops that entry.
+- Without the toplevel mapping, or after a mapping request failed, an untitled floating XWayland window, such as an untitled dialog, gets no workspace count. Its taskbar entry then comes only from its foreign toplevel. A bar with an output filter drops that entry.
+- A managed floating XWayland window shows in the taskbar and counts for its workspace after Hyprland answers the mapping request. This is a short delay.
+- Until the first mapping answer after a start, no floating XWayland client shows or counts.
+- An unmanaged X11 main window, such as an override-redirect fullscreen game or an unmanaged Wine window, gets no taskbar entry and no workspace count.
 - A hidden client, such as a swallowed window, gets no workspace count. A bar with an output filter drops its taskbar entry. Hyprland cannot focus a hidden client, so a click on its entry does nothing.
 - Hyprland sends no event when `hidden` changes. The change shows at the next focus change.
 
