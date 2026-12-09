@@ -2,6 +2,10 @@
 
 ## 0.27.1 (2026-12-09)
 
+### Fixes
+
+- **gitlab-runner**: Adopt gitlab-runnerctl 0.4.6, which removes the registry certificate directory that it created when a CA is withdrawn
+
 ## 0.27.0 (2026-12-09)
 
 ### Features
