@@ -71,6 +71,14 @@ When a prerequisite is missing, the script enables `[multilib]` and installs bas
 
 A skip or a stop at the AUR review ends the installation before the plan. The machine files stay. Run `nacre upgrade aur`, then `nacre upgrade system`.
 
+The locale must be a [supported UTF-8 locale](system-settings.md#locales) with the syntax that the option type accepts. The installer reads the list from `/usr/share/i18n/SUPPORTED`. The detected locale comes from `LANG`:
+
+- A `LANG` with a UTF-8 codeset gives the UTF-8 entry with the same language, territory and modifier. The codeset comparison ignores case and dashes. `ur_PK.UTF-8` gives `ur_PK`, and `sr_RS.utf8@latin` gives `sr_RS@latin`.
+- A `LANG` without a codeset gives only a UTF-8 entry of the same name.
+- Another or an unset `LANG` gives `en_US.UTF-8`. For a set `LANG`, `nacre install` prints `LANG=<value> is not a supported UTF-8 locale; the locale is en_US.UTF-8` on stderr, also with `--yes`.
+
+A `--locale` value or an entered locale is used as written. A name outside the list stops the installation before a write, with `select a supported UTF-8 locale such as en_US.UTF-8`. A `SUPPORTED` file without a UTF-8 entry also stops it. Without `SUPPORTED`, the installer uses `LANG` and does no list check.
+
 The new flake follows the release tag of the running `nacre`, such as `github:abnertu/nacre/v0.11.0`. A `nacre` from another commit writes `github:abnertu/nacre`, which follows `main`.
 
 For unattended installation, supply each value and `--yes`. `--yes` also locks each AUR package at the AUR head without a review. Use the newest release tag, so that the machine flake follows it:

@@ -40,6 +40,64 @@ VALUE_OPTIONS = (
 # source revision; tests override the revision.
 VERSION = "@version@"
 REVISION = os.environ.get("NACRE_TEST_REVISION") or "@revision@"
+# glibc's list of locale names and charsets, below the install root.
+SUPPORTED_LOCALES = "usr/share/i18n/SUPPORTED"
+FALLBACK_LOCALE = "en_US.UTF-8"
+# The syntax that the i18n options accept (modules/system/options.nix).
+LOCALE_SYNTAX = re.compile(r"C\.UTF-8|[a-z]{2,3}(_[A-Z]{2})?(\.UTF-8)?(@[a-z0-9]+)?")
+
+
+def supported_locales(root: Path) -> list[str] | None:
+    """The UTF-8 names of glibc's list under `root` that the options accept.
+
+    None when the list is missing.
+    """
+    path = root / SUPPORTED_LOCALES
+    if not path.is_file():
+        return None
+    return [
+        fields[0]
+        for line in path.read_text().splitlines()
+        if (fields := line.split())[1:] == ["UTF-8"]
+        and LOCALE_SYNTAX.fullmatch(fields[0])
+    ]
+
+
+def default_locale(lang: str, supported: list[str] | None) -> tuple[str, str]:
+    """The locale for `lang`, and `lang` itself when it gave the fallback.
+
+    Without the list, `lang` stays as it is, with `.utf8` written as `.UTF-8`.
+    A list without a name gives the fallback silently; `render` refuses it.
+    """
+    if not lang:
+        return FALLBACK_LOCALE, ""
+    if supported is None:
+        return lang.replace(".utf8", ".UTF-8"), ""
+    if not supported:
+        return FALLBACK_LOCALE, ""
+    if locale := locale_from_lang(lang, supported):
+        return locale, ""
+    return FALLBACK_LOCALE, lang
+
+
+def locale_from_lang(lang: str, supported: list[str]) -> str | None:
+    """The supported UTF-8 locale for `lang`, or None.
+
+    A UTF-8 codeset maps to the entry with the same language, territory and
+    modifier. A name without a codeset maps only to itself.
+    """
+    match = re.fullmatch(r"([^.@]+)(?:\.([^@]*))?(@.+)?", lang)
+    if match is None:
+        return None
+    name, codeset, modifier = match[1], match[2], match[3] or ""
+    if codeset is None:
+        candidates = [lang]
+    # glibc compares a codeset without case and dashes.
+    elif codeset.lower().replace("-", "") == "utf8":
+        candidates = [f"{name}.UTF-8{modifier}", name + modifier]
+    else:
+        return None
+    return next((c for c in candidates if c in supported), None)
 
 
 class Installer:
@@ -60,9 +118,14 @@ class Installer:
             "role": "workstation",
             "timezone": query("timedatectl", "show", "--property=Timezone", "--value")
             or "UTC",
-            "locale": os.environ.get("LANG", "en_US.UTF-8").replace(".utf8", ".UTF-8"),
             "snapshot": newest_snapshot(),
         }
+        self.supported = supported_locales(self.root)
+        # A set LANG that gives no supported UTF-8 locale; run reports it
+        # unless the operator gives or enters a locale.
+        self.values["locale"], self.unsupported_lang = default_locale(
+            os.environ.get("LANG", ""), self.supported
+        )
         self.yes = self.force = self.checkout_only = False
         self.repo = ""
         self.input_ref = ""
@@ -123,6 +186,12 @@ class Installer:
         )
         if not self.yes and interactive:
             self.ask()
+        if self.unsupported_lang and "locale" not in self.given:
+            print(
+                f"LANG={self.unsupported_lang} is not a supported UTF-8 locale; "
+                f"the locale is {FALLBACK_LOCALE}",
+                file=sys.stderr,
+            )
         content = self.render()
         runner = self.capture_runner_files()
         self.write_configuration(content.replace("  # @runner@", runner), url)
@@ -171,6 +240,9 @@ class Installer:
             answer = input(f"{key} [{self.values[key]}]: ").strip()
             if answer:
                 self.values[key] = answer
+                if key == "locale":
+                    # An entered locale is the operator's choice, not a fallback.
+                    self.unsupported_lang = ""
 
     @staticmethod
     def confirmed(interactive: bool) -> bool:
@@ -416,6 +488,14 @@ class Installer:
             ),
             (re.fullmatch(r"[A-Za-z0-9_+/-]+", v["timezone"]), "invalid time zone"),
             (re.fullmatch(r"[A-Za-z0-9_@.-]+", v["locale"]), "invalid locale"),
+            (
+                self.supported != [],
+                f"/{SUPPORTED_LOCALES} has no UTF-8 locale; reinstall glibc",
+            ),
+            (
+                self.supported is None or v["locale"] in self.supported,
+                "select a supported UTF-8 locale such as en_US.UTF-8",
+            ),
             (valid_date(v["snapshot"]), f"invalid archive date: {v['snapshot']}"),
         )
         for ok, message in checks:

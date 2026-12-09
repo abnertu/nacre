@@ -29,6 +29,8 @@ def prepare(fixture, cpu, gpu, image):
     boot.mkdir(parents=True)
     (root / "proc").mkdir()
     (root / "proc/cpuinfo").write_text(f"vendor_id\t: {cpu}\n")
+    (root / "usr/share/i18n").mkdir(parents=True)
+    (root / "usr/share/i18n/SUPPORTED").write_text("en_US.UTF-8 UTF-8\n")
     device = root / "sys/bus/pci/devices/0000:03:00.0"
     device.mkdir(parents=True)
     (device / "class").write_text("0x030000\n")

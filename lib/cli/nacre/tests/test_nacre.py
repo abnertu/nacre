@@ -848,6 +848,12 @@ class NacreTests(unittest.TestCase):
         (root / "boot").mkdir(parents=True)
         (root / "etc").mkdir()
         (root / "etc/hostname").write_text("box\n")
+        (root / "usr/share/i18n").mkdir(parents=True)
+        (root / "usr/share/i18n/SUPPORTED").write_text(
+            "en_US.UTF-8 UTF-8\nur_PK UTF-8\nsr_RS@latin UTF-8\nen_US ISO-8859-1\n"
+            # A glibc name that the option type does not accept.
+            "es_419.UTF-8 UTF-8\n"
+        )
         if mirrorlist is not None:
             (root / "etc/pacman.d").mkdir()
             (root / "etc/pacman.d/mirrorlist").write_text(mirrorlist)
@@ -2803,6 +2809,90 @@ class NacreTests(unittest.TestCase):
                     "# shipped example\n",
                 )
                 self.assertEqual(self.recorded(), [])
+
+    FALLBACK = "is not a supported UTF-8 locale"
+
+    def install_locale(self, *args, **env):
+        """Install into a fresh fixture; the result and the written `lang`."""
+        self.tearDown_install()
+        result = self.run_nacre(
+            "install", "--yes", *args, **(self.prepare_install() | env)
+        )
+        written = (self.flake / "configuration.nix").read_text()
+        lang = re.search(r'lang = "([^"]*)";', written)
+        return result, lang[1] if lang else None
+
+    def test_install_maps_lang_to_a_supported_locale(self):
+        for lang, expected in (
+            ("ur_PK.UTF-8", "ur_PK"),
+            ("sr_RS.utf8@latin", "sr_RS@latin"),
+            ("en_US.utf8", "en_US.UTF-8"),
+            # glibc compares the codeset without case and dashes.
+            ("en_US.UTF8", "en_US.UTF-8"),
+            ("en_US.utf-8", "en_US.UTF-8"),
+        ):
+            with self.subTest(lang=lang):
+                result, written = self.install_locale(LANG=lang)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(written, expected)
+                self.assertNotIn(self.FALLBACK, result.stdout + result.stderr)
+
+    def test_install_falls_back_from_an_unsupported_lang_with_one_line(self):
+        for lang in ("C", "en_US", "es_419.UTF-8"):
+            with self.subTest(lang=lang):
+                result, written = self.install_locale(LANG=lang)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(written, "en_US.UTF-8")
+                line = (
+                    f"LANG={lang} is not a supported UTF-8 locale; "
+                    "the locale is en_US.UTF-8"
+                )
+                self.assertEqual(result.stderr.splitlines().count(line), 1)
+                self.assertNotIn(self.FALLBACK, result.stdout)
+        result, written = self.install_locale("--locale", "sr_RS@latin", LANG="C")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(written, "sr_RS@latin")
+        self.assertNotIn(self.FALLBACK, result.stdout + result.stderr)
+
+    def test_install_refuses_an_unsupported_locale_option(self):
+        for locale in ("en_US", "zz_ZZ.UTF-8", "ur_PK.UTF-8", "es_419.UTF-8"):
+            with self.subTest(locale=locale):
+                result, _ = self.install_locale("--locale", locale)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(
+                    "select a supported UTF-8 locale such as en_US.UTF-8",
+                    result.stderr,
+                )
+                self.assertEqual(
+                    (self.flake / "configuration.nix").read_text(),
+                    "# shipped example\n",
+                )
+
+    def test_install_refuses_a_supported_list_without_utf8_entries(self):
+        for text in ("", "en_US ISO-8859-1\n"):
+            with self.subTest(text=text):
+                self.tearDown_install()
+                env = self.prepare_install()
+                (self.root / "machine/usr/share/i18n/SUPPORTED").write_text(text)
+                result = self.run_nacre("install", "--yes", **env, LANG="en_US.utf8")
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn(
+                    "/usr/share/i18n/SUPPORTED has no UTF-8 locale", result.stderr
+                )
+                self.assertEqual(
+                    (self.flake / "configuration.nix").read_text(),
+                    "# shipped example\n",
+                )
+
+    def test_install_without_a_supported_list_keeps_lang(self):
+        env = self.prepare_install()
+        (self.root / "machine/usr/share/i18n/SUPPORTED").unlink()
+        result = self.run_nacre("install", "--yes", **env, LANG="en_US.utf8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(
+            'lang = "en_US.UTF-8";', (self.flake / "configuration.nix").read_text()
+        )
+        self.assertNotIn(self.FALLBACK, result.stdout + result.stderr)
 
     def machine_repository(self):
         """A bare machine repository whose flake pins Nacre v0.9.0."""

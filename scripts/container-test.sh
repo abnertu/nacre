@@ -501,13 +501,18 @@ nacre() {
     run path:/tmp/nacre-src#nacre -- "$@"
 }
 step 'nacre install deploys a new minimal machine from the template'
-nacre install --yes --role minimal --timezone UTC --locale en_US.UTF-8 \
+# A locale without a suffix and with a modifier.
+nacre install --yes --role minimal --timezone UTC --locale sr_RS@latin \
   >"$work/install.log" 2>&1 || {
   show install.log
   fail 'nacre install failed'
 }
 as_user grep -Fq 'role = "minimal";' "$machine/configuration.nix" ||
   fail 'install did not write the minimal role'
+podman exec "$name" locale -a | grep -qx 'sr_RS@latin' ||
+  fail 'install did not generate sr_RS@latin'
+podman exec "$name" grep -qx 'LANG=sr_RS@latin' /etc/locale.conf ||
+  fail 'install did not set LANG=sr_RS@latin'
 as_user cat "$machine/aur.lock" | cmp -s - "$source_root/checks/fixtures/aur.lock" ||
   fail 'install changed the AUR lock of the new machine'
 step 'nacre status and nacre changes read the installed machine'
