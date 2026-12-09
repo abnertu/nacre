@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.26.1 (2026-12-09)
+
+### Fixes
+
+- **winboat**: Keep RemoteApp input across an input method restart
+- **winboat**: Read the guest clock as UTC from the first desktop
+- **winboat**: Apply a RemoteApp window style before its map
+- **noctalia**: List a floating XWayland client only with a foreign toplevel
+
+### Documentation
+
+- **winboat**: Record the RemoteApp taskbar icon and the reinstall steps
+
 ## 0.26.0 (2026-12-09)
 
 ### Features
