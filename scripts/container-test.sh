@@ -299,9 +299,6 @@ deploy update.log --update || {
   done <<<"$clones"
   fail 'update failed'
 }
-if probe '0 1' podman exec "$name" pacman -Q noto-fonts-tc-vf; then
-  fail 'the update installed noto-fonts-tc-vf, which the container configuration withdraws'
-fi
 for package in "${locked[@]}"; do
   [[ $(podman exec "$name" pacman -Q "${package% *}") == "$package" ]] ||
     fail "AUR package ${package% *} is not installed at its locked version ${package#* }"

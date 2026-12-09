@@ -31,7 +31,7 @@ Run `just docs` after a change to an option declaration, `nacre --help`, the pac
 - Installation of a new minimal machine.
 - Nix store integrity.
 
-The test disables hardware and kernel features that the container cannot use. The container configuration withdraws `noto-fonts-tc-vf`, because its AUR build downloads a large source on each run. The script seeds the AUR clone of the fixture base in `~/.cache/nacre/aur/clones`, because no AUR server has that base.
+The test disables hardware and kernel features that the container cannot use. The script seeds the AUR clone of the fixture base in `~/.cache/nacre/aur/clones`, because no AUR server has that base.
 
 Each step prints its duration. The installation of a new machine prints three durations: the source copy and prerequisites, `nacre install`, and `nacre status` with `nacre changes`. The pacman cache persists in the `nacre-container-pacman` volume, pruned to one version of each package. The AUR sources persist in the `nacre-container-aur-sources` volume, with the sources of the last built commit of each AUR base. The new machine gets a copy of `checks/fixtures/aur.lock`, so the AUR builds use fixed commits. `--keep` keeps the test container and the logs. A failed test keeps its logs and prints their directory. In Actions, Test Deployment Lifecycle uploads them as the `container-test-logs` artifact.
 
