@@ -182,6 +182,7 @@ A source download slower than 500 KB/s for 20 s restarts on a new connection, up
 - `nacre checkhealth` warns about a package without an entry, and about an unheld package whose installed version differs from the lock.
 - To rebuild a package at the same commit, run `nacre forget aurbuild:NAME`, then `nacre upgrade system`.
 - Clones stay in `$XDG_CACHE_HOME/nacre/aur`, by default `~/.cache/nacre/aur`. Patched package builds use `$XDG_CACHE_HOME/nacre` too.
+- The sources of the last build of each AUR base stay in `aur/sources`. A rebuild of that commit downloads only the missing sources. You can remove them at any time. A `SRCDEST` in `/etc/makepkg.conf` or `/etc/makepkg.conf.d/*.conf` replaces this directory. The builds do not read `~/.config/pacman/makepkg.conf` or `~/.makepkg.conf`.
 
 Limits:
 

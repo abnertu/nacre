@@ -890,8 +890,10 @@ class Switch:
                 missing = result.stdout.split() if result.returncode == 127 else []
                 if missing:
                     self.download(["--sync", "--needed", "--noconfirm", "--", *missing])
+        sources = self.source_cache(base, commit)
         self.native("sudo", "-v")
-        environment = makepkg_environment(work) | {"SRCDEST": str(work / "sources")}
+        # The configuration applies it unless the system files set SRCDEST.
+        environment = makepkg_environment(work) | {"NACRE_SRCDEST": str(sources)}
         with self.progress.external_output():
             built = subprocess.run(
                 [
@@ -908,6 +910,28 @@ class Switch:
             )
         if built.returncode != 0:
             raise Failure(f"the AUR package {base} did not build")
+
+    def source_cache(self, base: str, commit: str) -> Path:
+        """The source cache of `commit` of `base`, without the other commits of
+        `base` and without partial downloads of an earlier run."""
+        sources = aur_sources() / base / commit
+        try:
+            sources.mkdir(parents=True, exist_ok=True)
+            for entry in sources.parent.iterdir():
+                if entry.name == commit:
+                    continue
+                if entry.is_dir() and not entry.is_symlink():
+                    remove_tree(entry)
+                else:
+                    entry.unlink()
+            for partial in sources.glob("*.part"):
+                partial.unlink()
+        except OSError as error:
+            raise Failure(
+                f"cannot prepare the source directory {sources} of the AUR "
+                f"package {base}: {error.strerror}; nacre upgrade system stops"
+            ) from None
+        return sources
 
     def export(self, base: str, commit: str, work: Path) -> Path:
         """Unpack `commit` of `base` into `work/source`; return that directory."""
@@ -970,8 +994,9 @@ class Switch:
         return archive
 
     def makepkg_config(self) -> Path:
-        """The system makepkg configuration with the debug option off and
-        the curl download agents wrapped in `--makepkg-download`.
+        """The system makepkg configuration with the debug option off, the
+        curl download agents wrapped in `--makepkg-download`, and the source
+        cache of `NACRE_SRCDEST` where the system files set no SRCDEST.
 
         A debug package is no declaration, so its withdrawal would never
         remove it, and its build costs time on every update.
@@ -984,7 +1009,10 @@ class Switch:
                 f"for file in {shlex.quote(str(etc / 'makepkg.conf.d'))}/*.conf; do\n"
                 '  [[ -r $file ]] && source "$file"\n'
                 "done\n"
-                "OPTIONS+=('!debug')\n" + download_agents()
+                "OPTIONS+=('!debug')\n"
+                + download_agents()
+                + "[[ -v SRCDEST || ! -v NACRE_SRCDEST ]]"
+                " || SRCDEST=$NACRE_SRCDEST\n"
             )
         return config
 
@@ -1234,6 +1262,11 @@ def aur_cache() -> Path:
 def aur_clones() -> Path:
     """The bare clone of each AUR base, shared with `nacre upgrade aur`."""
     return aur_cache() / "clones"
+
+
+def aur_sources() -> Path:
+    """The source cache of each AUR base, by locked commit."""
+    return aur_cache() / "sources"
 
 
 def srcinfo_version(text: str) -> str:

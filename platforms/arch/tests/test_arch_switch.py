@@ -5,6 +5,7 @@ import fcntl
 import importlib.util
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -768,6 +769,87 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertEqual(len(self.requests()), 1)
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
         self.assertIn(f"cannot remove {partial}", result.stderr)
+
+    def source_directory(self):
+        """The SRCDEST of the last build, as makepkg's load_makepkg_config gives it:
+        the captured configuration in the build environment, then the
+        environment's own SRCDEST over it."""
+        config = self.root / "makepkg-config"
+        config.write_text(self.state["makepkg_config"])
+        environment = self.state["makepkg_env"]
+        configured = subprocess.run(
+            [
+                shutil.which("bash") or "bash",
+                "-c",
+                'source "$1" 2>/dev/null; printf "%s" "$SRCDEST"',
+                "-",
+                config,
+            ],
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        return Path(environment.get("SRCDEST", configured))
+
+    def test_update_keeps_aur_sources_for_a_retry(self):
+        sources = self.root / "home/.cache/nacre/aur/sources/extra" / ("c" * 40)
+        self.state["build_failure"] = True
+        self.queue("extra")
+        self.invoke("--update", code=1)
+        self.assertEqual(self.source_directory(), sources)
+        self.state["build_failure"] = False
+        self.save()
+        self.invoke("--update")
+        self.assertEqual(self.source_directory(), sources)
+        self.assertEqual(self.state["makepkg_sources"], ["source.tar"])
+        self.assertNotIn("SRCDEST", self.state["makepkg_env"])
+        self.assertEqual(
+            list((self.root / "home/.cache/nacre/aur").glob("build-*")), []
+        )
+
+    def test_update_replaces_aur_sources_of_another_commit(self):
+        base = self.root / "home/.cache/nacre/aur/sources/extra"
+        self.queue("extra")
+        self.invoke("--update")
+        (base / ("c" * 40) / "partial.part").touch()
+        self.invoke("--update")
+        self.assertEqual(self.state["makepkg_sources"], ["source.tar"])
+
+        self.config["aurLock"]["extra"] = lock_entry("extra", "d" * 40, "1.1-1")
+        self.write_config()
+        self.state["aur"]["d" * 40] = aur_commit("extra", "1.1-1")
+        self.save()
+        self.invoke("--update")
+        self.assertEqual(self.state["makepkg_sources"], [])
+        self.assertEqual(self.source_directory(), base / ("d" * 40))
+        self.assertEqual([path.name for path in base.iterdir()], ["d" * 40])
+
+    def test_update_keeps_the_operator_source_directory(self):
+        operator = self.root / "operator-sources"
+        operator.mkdir()
+        (operator / "keep.part").touch()
+        (self.root / "etc/makepkg.conf").write_text(f"SRCDEST={operator}\n")
+        self.queue("extra")
+        self.invoke("--update")
+        self.assertEqual(self.source_directory(), operator)
+        self.assertTrue((operator / "keep.part").exists())
+
+    def test_update_stops_when_the_source_directory_fails(self):
+        blocker = self.root / "home/.cache/nacre/aur/sources/extra"
+        blocker.parent.mkdir(parents=True)
+        blocker.touch()
+        self.queue("extra")
+        result = self.invoke("--update", code=1)
+        self.assertIn("extra", result.stderr)
+        self.assertIn(str(blocker), result.stderr)
+        self.assertNotIn("Traceback", result.stdout + result.stderr)
+        self.assertFalse(
+            any(
+                call[0] == "makepkg" and "--syncdeps" in call
+                for call in self.commands()
+            )
+        )
 
     def test_update_builds_aur_packages_without_debug_packages(self):
         etc = self.root / "etc"

@@ -229,6 +229,11 @@ elif command == "makepkg":
     state["makepkg_env"] = dict(os.environ)
     if "--config" in args:
         state["makepkg_config"] = Path(args[args.index("--config") + 1]).read_text()
+    # Records the AUR source cache, then downloads into it.
+    sources = os.environ.get("NACRE_SRCDEST")
+    state["makepkg_sources"] = sorted(os.listdir(sources)) if sources else None
+    if sources:
+        (Path(sources) / "source.tar").touch()
     save()
     fields = dict(
         line.split("=", 1)
