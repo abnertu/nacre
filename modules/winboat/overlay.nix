@@ -11,13 +11,17 @@ let
     patches = (old.patches or [ ]) ++ [
       ./freerdp-unfocused-remoteapp-move.patch
       ./freerdp-remoteapp-x11-ime.patch
+      ./freerdp-remoteapp-style-before-map.patch
     ];
     postPatch = (old.postPatch or "") + ''
       cp ${./tests/remoteapp-move.c} client/X11/TestNacreRemoteAppMove.c
       cp ${./tests/remoteapp-ime.c} client/X11/TestNacreRemoteAppIme.c
+      cp ${./tests/remoteapp-style.c} client/X11/TestNacreRemoteAppStyle.c
       cat >> client/X11/CMakeLists.txt <<'EOF'
       add_executable(TestNacreRemoteAppMove EXCLUDE_FROM_ALL TestNacreRemoteAppMove.c)
       target_link_libraries(TestNacreRemoteAppMove PRIVATE xfreerdp-client)
+      add_executable(TestNacreRemoteAppStyle EXCLUDE_FROM_ALL TestNacreRemoteAppStyle.c)
+      target_link_libraries(TestNacreRemoteAppStyle PRIVATE xfreerdp-client)
       add_executable(TestNacreRemoteAppIme EXCLUDE_FROM_ALL TestNacreRemoteAppIme.c)
       target_link_libraries(TestNacreRemoteAppIme PRIVATE xfreerdp-client)
       # Xlib frees a context when its input method exits, so a stale context
@@ -35,8 +39,9 @@ let
     ];
     checkPhase = ''
       runHook preCheck
-      cmake --build . --target TestNacreRemoteAppMove TestNacreRemoteAppIme
+      cmake --build . --target TestNacreRemoteAppMove TestNacreRemoteAppStyle TestNacreRemoteAppIme
       xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' ./client/X11/TestNacreRemoteAppMove
+      xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' ./client/X11/TestNacreRemoteAppStyle
       for scenario in compose absent restart unwatched; do
         bash ${./tests/remoteapp-ime.sh} ./client/X11/TestNacreRemoteAppIme "$scenario"
       done

@@ -1,0 +1,16 @@
+diff --git a/client/X11/xf_rail.c b/client/X11/xf_rail.c
+--- a/client/X11/xf_rail.c
++++ b/client/X11/xf_rail.c
+@@ -729,1 +729,4 @@
+-	if (fieldFlags & WINDOW_ORDER_FIELD_STYLE)
++	/* Apply the style before the show state maps the window: override-redirect
++	 * only takes effect at the map, so a tool window shown in the same order
++	 * would otherwise go to the window manager. */
++	if (fieldFlags & WINDOW_ORDER_FIELD_STYLE)
+@@ -730,2 +733,1 @@
+-	{
+-	}
++		xf_SetWindowStyle(xfc, appWindow, appWindow->dwStyle, appWindow->dwExStyle);
+@@ -801,1 +803,1 @@
+-	if (fieldFlags & (WINDOW_ORDER_STATE_NEW | WINDOW_ORDER_FIELD_STYLE))
++	if ((fieldFlags & WINDOW_ORDER_STATE_NEW) && !(fieldFlags & WINDOW_ORDER_FIELD_STYLE))
