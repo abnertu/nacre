@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Deploy the container-test configuration into a rootless systemd Arch
 # container: install.sh, update, routine, quiet repeat, uninstall, store integrity.
-# Package caches persist in podman volumes so later runs skip most downloads.
+# Package caches persist in podman volumes so later runs skip most downloads:
+# nacre-container-pacman holds the pacman cache, nacre-container-aur-sources
+# the AUR sources. The sources volume mounts outside the home, because a
+# mount below it would make the home before useradd -m.
 set -euo pipefail
 
 usage() { printf 'usage: container-test.sh [--keep]\n'; }
@@ -117,6 +120,7 @@ podman rm -f "$name" >/dev/null 2>&1 || true
 # Podman bind-mounts /etc/hostname, so the deployment can only confirm it.
 podman run -d --name "$name" --hostname "$hostname" --systemd=always --privileged \
   -v nacre-container-pacman:/var/cache/pacman/pkg \
+  -v nacre-container-aur-sources:/var/cache/nacre-aur-sources \
   "$image" /usr/lib/systemd/systemd >/dev/null
 for _ in $(seq 60); do
   state=$(podman exec "$name" systemctl is-system-running 2>/dev/null || true)
@@ -140,7 +144,11 @@ pacman -Syu --noconfirm --needed sudo >/dev/null
 pacman -S --noconfirm glibc >/dev/null # reinstall to extract the locale sources
 useradd -m -d "$home" -u 1000 -G wheel "$user"
 printf '%%wheel ALL=(ALL:ALL) NOPASSWD: ALL\n' >/etc/sudoers.d/wheel
-install -d -o "$user" -g "$user" "$home/.cache"
+install -d -o "$user" -g "$user" "$home/.cache" "$home/.cache/nacre" "$home/.cache/nacre/aur"
+# The AUR source cache of earlier runs, linked where arch-switch keeps it.
+chown -R "$user:$user" /var/cache/nacre-aur-sources
+ln -s /var/cache/nacre-aur-sources "$home/.cache/nacre/aur/sources"
+chown -h "$user:$user" "$home/.cache/nacre/aur/sources"
 loginctl enable-linger "$user"
 # An active UFW from before Nacre, which the first deployment disables.
 pacman -S --noconfirm --needed ufw >/dev/null
@@ -152,6 +160,10 @@ systemctl enable --now sshd.service
 ln -s /usr/share/zoneinfo/UTC /etc/nacre-container-adopted
 chown -h "$user:wheel" /etc/nacre-container-adopted
 EOF
+owners=$(podman exec "$name" stat -c %U "$home" "$home/.cache/nacre/aur" /var/cache/nacre-aur-sources) ||
+  fail 'query failed: the owners of the home and the AUR source cache'
+[[ $owners == "$user"$'\n'"$user"$'\n'"$user" ]] ||
+  fail "the home, the AUR cache or the AUR source volume is not owned by $user: $owners"
 for _ in $(seq 30); do
   podman exec "$name" test -d /run/user/1000 && break
   sleep 1
