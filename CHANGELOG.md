@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.28.0 (2026-12-09)
+
+### Features
+
+- **arch**: Restart slow downloads in every makepkg run
+- **aur**: Keep verified sources across locked commits
+
+### Fixes
+
+- **arch**: Repeat a failed download from the archive date
+
+### Documentation
+
+- **changelog**: List the gitlab-runnerctl 0.4.6 fix under 0.27.1
+
 ## 0.27.1 (2026-12-09)
 
 ### Fixes
