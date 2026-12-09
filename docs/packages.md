@@ -171,8 +171,9 @@ A reject writes the head commit under the `rejected` key of `aur.lock`, by AUR b
 
 1. Before the repository transaction, it fetches each commit from the AUR, else from the GitHub mirror of the AUR. It stops when the version of that commit differs from the lock.
 2. Before the repository transaction, it runs `makepkg --printsrcinfo` in each commit. It stops when a compared field differs from the committed `.SRCINFO`, or when `makepkg` fails.
-3. After the repository transaction, it builds each package with `makepkg --syncdeps --rmdeps`, with the option `!debug`, in a private directory.
-4. When every build succeeds, it installs the built packages in one `pacman --upgrade` transaction. A failed build installs none.
+3. Before the repository transaction, it stops when the name of a source with a checksum is not one path component, such as `../x` or `a/b`. Sources with `SKIP`, VCS sources and local files are not checked.
+4. After the repository transaction, it builds each package with `makepkg --syncdeps --rmdeps`, with the option `!debug`, in a private directory.
+5. When every build succeeds, it installs the built packages in one `pacman --upgrade` transaction. A failed build installs none.
 
 A source download slower than 500 KB/s for 20 s restarts on a new connection, up to five times. Then it continues without the limit. Each restart shows `Operation too slow` in the makepkg output. It resumes where the host supports ranges. This applies to the `http` and `https` curl agents of `makepkg.conf`; another agent stays unchanged.
 
@@ -192,7 +193,7 @@ Details of the AUR builds:
 - `nacre checkhealth` warns about a package without an entry, and about an unheld package whose installed version differs from the lock.
 - To rebuild a package at the same commit, run `nacre forget aurbuild:NAME`, then `nacre upgrade system`.
 - Clones stay in `$XDG_CACHE_HOME/nacre/aur`, by default `~/.cache/nacre/aur`. Patched package builds use `$XDG_CACHE_HOME/nacre` too.
-- The sources of the last build of each AUR base stay in `aur/sources`. A rebuild of that commit downloads only the missing sources. You can remove them at any time. A `SRCDEST` in `/etc/makepkg.conf` or `/etc/makepkg.conf.d/*.conf` replaces this directory. The builds do not read `~/.config/pacman/makepkg.conf` or `~/.makepkg.conf`.
+- The sources of the last build of each AUR base stay in `aur/sources`. A rebuild of that commit downloads only the missing sources. A source with an unchanged checksum stays across locked commits. A cached file that fails its checksum is downloaded again at the next build. You can remove the sources at any time. A `SRCDEST` in `/etc/makepkg.conf` or `/etc/makepkg.conf.d/*.conf` replaces this directory. The builds do not read `~/.config/pacman/makepkg.conf` or `~/.makepkg.conf`.
 
 Limits:
 

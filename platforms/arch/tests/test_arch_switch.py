@@ -2,6 +2,7 @@
 """Exercise the actual orchestration without host access or privilege."""
 
 import fcntl
+import hashlib
 import importlib.util
 import json
 import os
@@ -98,6 +99,11 @@ def aur_commit(base, version, names=None, depends=()):
     srcinfo += "".join(f"\tmakedepends = {name}\n" for name in depends)
     srcinfo += "".join(f"\npkgname = {name}\n" for name in names)
     return {"srcinfo": srcinfo, "names": names, "version": version}
+
+
+def sha256(content):
+    """The sha256 checksum of `content`, as a .SRCINFO writes it."""
+    return hashlib.sha256(content).hexdigest()
 
 
 def render_agents(root, program):
@@ -950,6 +956,243 @@ class ArchSwitchTests(unittest.TestCase):
                 for call in self.commands()
             )
         )
+
+    def source_dir(self, commit):
+        """The source cache directory of `commit` of the base `extra`."""
+        return self.root / "home/.cache/nacre/aur/sources/extra" / commit
+
+    def cache_files(self, commit, files):
+        """Put `files`, a name-to-content map, into the source cache of `commit`."""
+        directory = self.source_dir(commit)
+        directory.mkdir(parents=True, exist_ok=True)
+        for name, content in files.items():
+            (directory / name).write_bytes(content)
+
+    def write_sources(self, commit, version, fields):
+        """Give the fake `commit` of `extra` a .SRCINFO whose pkgbase section
+        also holds `fields`, a list of (key, value) pairs."""
+        entry = aur_commit("extra", version)
+        head, separator, tail = entry["srcinfo"].partition("\npkgname")
+        entry["srcinfo"] = (
+            head + "".join(f"\t{k} = {v}\n" for k, v in fields) + separator + tail
+        )
+        self.state["aur"][commit] = entry
+        self.save()
+
+    def built(self):
+        """Whether the fake makepkg ran a build."""
+        return any(
+            call[0] == "makepkg" and "--syncdeps" in call for call in self.commands()
+        )
+
+    def test_update_keeps_a_verified_source_for_another_commit(self):
+        font, app = b"font archive", b"app of c"
+        self.write_sources(
+            "c" * 40,
+            "1.0-1",
+            [
+                ("source", "font.zip::https://host.example/font.zip"),
+                ("source", "https://host.example/app.bin"),
+                ("source", "https://host.example/skip.bin"),
+                ("sha256sums", sha256(font)),
+                ("sha256sums", sha256(app)),
+                ("sha256sums", sha256(b"skip")),
+            ],
+        )
+        self.queue("extra")
+        self.invoke("--update")
+        self.cache_files(
+            "c" * 40, {"font.zip": font, "app.bin": app, "skip.bin": b"skip"}
+        )
+        self.config["aurLock"]["extra"] = lock_entry("extra", "d" * 40, "1.1-1")
+        self.write_config()
+        self.write_sources(
+            "d" * 40,
+            "1.1-1",
+            [
+                ("source", "font.zip::https://host.example/font.zip"),
+                ("source", "https://host.example/app.bin"),
+                ("source", "https://host.example/skip.bin"),
+                ("sha256sums", sha256(font)),
+                ("sha256sums", sha256(b"app of d")),
+                ("sha256sums", "SKIP"),
+            ],
+        )
+        with self.subTest("another commit"):
+            self.invoke("--update")
+            self.assertEqual(self.state["makepkg_sources"], ["font.zip"])
+            self.assertEqual(
+                (self.source_dir("d" * 40) / "font.zip").read_bytes(), font
+            )
+        with self.subTest("a bad file in the new directory"):
+            shutil.rmtree(self.source_dir("d" * 40), ignore_errors=True)
+            self.cache_files(
+                "c" * 40, {"font.zip": font, "app.bin": app, "skip.bin": b"skip"}
+            )
+            self.cache_files("d" * 40, {"font.zip": b"broken download"})
+            self.invoke("--update")
+            self.assertEqual(self.state["makepkg_sources"], ["font.zip"])
+            self.assertEqual(
+                (self.source_dir("d" * 40) / "font.zip").read_bytes(), font
+            )
+
+    def test_update_drops_a_cached_source_that_fails_its_checksum(self):
+        # A good and a bad file in each form, each with its own checksum.
+        good = {
+            name: name.encode()
+            for name in ("named.zip", "plain.bin", "arch.bin", "b2.bin")
+        }
+        files = {**good, **{f"bad-{n}": b"other content" for n in good}}
+        self.write_sources(
+            "c" * 40,
+            "1.0-1",
+            [
+                ("source", "named.zip::https://host.example/a"),
+                ("source", "bad-named.zip::https://host.example/b"),
+                ("source", "https://host.example/plain.bin"),
+                ("source", "https://host.example/bad-plain.bin"),
+                ("source", "https://host.example/b2.bin"),
+                ("source", "https://host.example/bad-b2.bin"),
+                ("sha256sums", sha256(b"named.zip")),
+                ("sha256sums", sha256(b"bad-named.zip")),
+                ("sha256sums", sha256(b"plain.bin")),
+                ("sha256sums", sha256(b"bad-plain.bin")),
+                ("sha256sums", "SKIP"),
+                ("sha256sums", "SKIP"),
+                ("b2sums", "SKIP"),
+                ("b2sums", "SKIP"),
+                ("b2sums", "SKIP"),
+                ("b2sums", "SKIP"),
+                ("b2sums", hashlib.blake2b(b"b2.bin").hexdigest()),
+                ("b2sums", hashlib.blake2b(b"bad-b2.bin").hexdigest()),
+                ("source_x86_64", "https://host.example/arch.bin"),
+                ("source_x86_64", "https://host.example/bad-arch.bin"),
+                ("sha256sums_x86_64", sha256(b"arch.bin")),
+                ("sha256sums_x86_64", sha256(b"bad-arch.bin")),
+            ],
+        )
+        self.queue("extra")
+        self.invoke("--update")
+        self.cache_files("c" * 40, files)
+        self.invoke("--update")
+        self.assertEqual(self.state["makepkg_sources"], sorted([*good, "source.tar"]))
+
+    def test_update_keeps_a_cached_source_with_an_uppercase_checksum(self):
+        self.write_sources(
+            "c" * 40,
+            "1.0-1",
+            [
+                ("source", "https://host.example/font.zip"),
+                ("sha256sums", sha256(b"font").upper()),
+            ],
+        )
+        self.cache_files("c" * 40, {"font.zip": b"font"})
+        self.queue("extra")
+        self.invoke("--update")
+        self.assertEqual(self.state["makepkg_sources"], ["font.zip"])
+
+    def test_update_stops_on_a_source_name_outside_the_cache(self):
+        cache = self.source_dir("c" * 40)
+        absolute = self.root / "witness/abs.bin"
+        cases = [
+            ("../x", "../x::https://host.example/x", cache.parent / "x"),
+            ("a/b", "a/b::https://host.example/b", cache / "a/b"),
+            (str(absolute), f"{absolute}::https://host.example/abs", absolute),
+            ("..", "..::https://host.example/up", None),
+            ("", "::https://host.example/empty", None),
+        ]
+        self.queue("extra")
+        for name, source, witness in cases:
+            with self.subTest(name=name):
+                (self.root / "commands.jsonl").unlink(missing_ok=True)
+                self.write_sources(
+                    "c" * 40,
+                    "1.0-1",
+                    [("source", source), ("sha256sums", sha256(b"expected"))],
+                )
+                if witness is not None:
+                    witness.parent.mkdir(parents=True, exist_ok=True)
+                    witness.write_bytes(b"witness")
+                result = self.invoke("--update", code=1)
+                self.srcinfo_stop(result, "extra", f'"{name}"')
+                self.assertNotIn("Traceback", result.stdout + result.stderr)
+                if witness is not None:
+                    self.assertEqual(witness.read_bytes(), b"witness")
+        with self.subTest("a SKIP source without a name"):
+            self.write_sources(
+                "c" * 40,
+                "1.0-1",
+                [("source", "https://host.example/dir/"), ("sha256sums", "SKIP")],
+            )
+            self.invoke("--update")
+        with self.subTest("a VCS source with a checksum"):
+            # makepkg reads the protocol before the first "+": git, not https.
+            self.write_sources(
+                "c" * 40,
+                "1.0-1",
+                [
+                    ("source", "git+https://host.example/repo/"),
+                    ("source", "hg+https://host.example/clone"),
+                    ("sha256sums", sha256(b"expected")),
+                    ("sha256sums", sha256(b"expected")),
+                ],
+            )
+            self.cache_files("c" * 40, {"clone": b"a VCS file"})
+            self.invoke("--update")
+            self.assertIn("clone", self.state["makepkg_sources"])
+
+    def test_update_leaves_sources_with_a_short_checksum_array_to_makepkg(self):
+        sources = [
+            ("source", "https://host.example/a.bin"),
+            ("source", "https://host.example/b.bin"),
+        ]
+        cases = {
+            "a short array": [*sources, ("sha256sums", sha256(b"expected"))],
+            "no array": sources,
+        }
+        self.queue("extra")
+        for case, fields in cases.items():
+            with self.subTest(case):
+                shutil.rmtree(self.source_dir("c" * 40), ignore_errors=True)
+                self.write_sources("c" * 40, "1.0-1", fields)
+                self.cache_files("c" * 40, {"a.bin": b"a", "b.bin": b"b"})
+                result = self.invoke("--update")
+                self.assertEqual(self.state["makepkg_sources"], ["a.bin", "b.bin"])
+                self.assertNotIn("Traceback", result.stdout + result.stderr)
+
+    def test_update_stops_when_a_cached_source_cannot_be_read(self):
+        fields = [
+            ("source", "https://host.example/x.bin"),
+            ("sha256sums", sha256(b"x")),
+        ]
+        self.queue("extra")
+        with self.subTest("an unreadable file"):
+            self.write_sources("c" * 40, "1.0-1", fields)
+            self.cache_files("c" * 40, {"x.bin": b"x"})
+            unreadable = self.source_dir("c" * 40) / "x.bin"
+            unreadable.chmod(0)
+            # The next case may remove the file before the cleanup runs.
+            self.addCleanup(lambda: unreadable.exists() and unreadable.chmod(0o644))
+            result = self.invoke("--update", code=1)
+            self.assertIn(
+                f"{self.source_dir('c' * 40)} of the AUR package extra", result.stderr
+            )
+            self.assertNotIn("Traceback", result.stdout + result.stderr)
+            self.assertFalse(self.built())
+            unreadable.chmod(0o644)
+        with self.subTest("a directory that takes no file"):
+            (self.root / "commands.jsonl").unlink(missing_ok=True)
+            self.config["aurLock"]["extra"] = lock_entry("extra", "d" * 40, "1.1-1")
+            self.write_config()
+            self.write_sources("d" * 40, "1.1-1", fields)
+            self.cache_files("d" * 40, {})
+            closed = self.source_dir("d" * 40)
+            closed.chmod(0o555)
+            self.addCleanup(closed.chmod, 0o755)
+            result = self.invoke("--update", code=1)
+            self.assertIn(f"{closed} of the AUR package extra", result.stderr)
+            self.assertNotIn("Traceback", result.stdout + result.stderr)
+            self.assertFalse(self.built())
 
     def test_update_builds_aur_packages_without_debug_packages(self):
         etc = self.root / "etc"

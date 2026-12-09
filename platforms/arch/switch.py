@@ -10,18 +10,20 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
+import hashlib
 import json
 import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
 import tempfile
 from collections.abc import Callable, Generator
 from pathlib import Path
-from typing import NoReturn, TypedDict, cast
+from typing import NamedTuple, NoReturn, TypedDict, cast
 
 from nix_adapter import Progress
 from nix_adapter.cli import OPTIONAL_NOT_READY
@@ -71,6 +73,28 @@ SRCINFO_FIELDS = re.compile(
     r"|(?:ck|md5|sha1|sha224|sha256|sha384|sha512|b2)sums)(?:_\w+)?"
     r"|pkgver|pkgrel|epoch|install|validpgpkeys"
 )
+# The checksum arrays of makepkg that Nacre verifies, in the order it picks
+# one, with their hashlib names: b2sum prints the 64-byte BLAKE2b digest.
+CHECKSUMS = {
+    "sha512": "sha512",
+    "b2": "blake2b",
+    "sha384": "sha384",
+    "sha256": "sha256",
+    "sha224": "sha224",
+    "sha1": "sha1",
+    "md5": "md5",
+}
+# makepkg's VCS protocols: their sources are clones, never verifiable files.
+VCS_PROTOCOLS = frozenset({"bzr", "fossil", "git", "hg", "svn"})
+
+
+class Source(NamedTuple):
+    """A verifiable source of a `.SRCINFO`: its file name in SRCDEST, the
+    hashlib name of its checksum, and the checksum in lowercase."""
+
+    name: str
+    hasher: str
+    checksum: str
 
 
 class Adapter(TypedDict):
@@ -783,11 +807,19 @@ class Switch:
         return shown.stdout
 
     def check_srcinfo(self, base: str, commit: str, srcinfo: str) -> None:
-        """Stop when the PKGBUILD of the commit does not generate its `.SRCINFO`.
+        """Stop when the PKGBUILD of the commit does not generate its `.SRCINFO`,
+        or when a verifiable source has no file name in the source cache.
 
         The flags of the review, the locked version and the dependency
         download read `.SRCINFO`; the build reads the PKGBUILD.
         """
+        for named in srcinfo_sources(srcinfo):
+            if not file_name(named.name):
+                raise Failure(
+                    f"the AUR package {base} at {commit[:12]} names the source "
+                    f'"{named.name}", which is not one file name in its source '
+                    "directory; nacre upgrade system stops"
+                )
         cache = aur_cache()
         cache.mkdir(parents=True, exist_ok=True)
         work = Path(tempfile.mkdtemp(prefix=f"build-{base}-", dir=cache))
@@ -883,7 +915,7 @@ class Switch:
                 missing = result.stdout.split() if result.returncode == 127 else []
                 if missing:
                     self.download(["--sync", "--needed", "--noconfirm", "--", *missing])
-        sources = self.source_cache(base, commit)
+        sources = self.source_cache(base, commit, srcinfo)
         self.native("sudo", "-v")
         # The configuration applies it unless the system files set SRCDEST.
         environment = makepkg_environment(work) | {"NACRE_SRCDEST": str(sources)}
@@ -904,21 +936,35 @@ class Switch:
         if built.returncode != 0:
             raise Failure(f"the AUR package {base} did not build")
 
-    def source_cache(self, base: str, commit: str) -> Path:
+    def source_cache(self, base: str, commit: str, srcinfo: str) -> Path:
         """The source cache of `commit` of `base`, without the other commits of
-        `base` and without partial downloads of an earlier run."""
+        `base` and without partial downloads of an earlier run.
+
+        A verifiable source of the `.SRCINFO` text `srcinfo` stays only when
+        its content matches its checksum. A matching file in the directory of
+        another commit moves in before that directory goes.
+        """
         sources = aur_sources() / base / commit
+        expected: dict[str, list[Source]] = {}
+        for named in srcinfo_sources(srcinfo):
+            if file_name(named.name):
+                expected.setdefault(named.name, []).append(named)
         try:
             sources.mkdir(parents=True, exist_ok=True)
+            for partial in sources.glob("*.part"):
+                partial.unlink()
+            for name, checks in expected.items():
+                path = sources / name
+                if regular_file(path) and not verified(path, checks):
+                    path.unlink()
             for entry in sources.parent.iterdir():
                 if entry.name == commit:
                     continue
                 if entry.is_dir() and not entry.is_symlink():
+                    move_verified(entry, sources, expected)
                     remove_tree(entry)
                 else:
                     entry.unlink()
-            for partial in sources.glob("*.part"):
-                partial.unlink()
         except OSError as error:
             raise Failure(
                 f"cannot prepare the source directory {sources} of the AUR "
@@ -1105,6 +1151,78 @@ def srcinfo_sections(
             continue
         section.setdefault(key, []).append(value)
     return base, packages
+
+
+def srcinfo_sources(text: str) -> list[Source]:
+    """The verifiable sources of a `.SRCINFO`, in `source`, then `source_<arch>`.
+
+    A source is verifiable when its URL has `://` without a VCS protocol, the
+    part before the first `+` as makepkg's get_protocol reads it, and
+    an array of CHECKSUMS holds an entry other than SKIP at its index. A
+    checksum array shorter than its source array makes no source verifiable:
+    makepkg refuses that build. The name follows makepkg's get_filename.
+    """
+    base, _ = srcinfo_sections(text)
+    found: list[Source] = []
+    for suffix in ("", f"_{ARCH}"):
+        entries = base.get(f"source{suffix}", [])
+        arrays = {
+            algorithm: base.get(f"{algorithm}sums{suffix}", [])
+            for algorithm in (*CHECKSUMS, "ck")
+        }
+        if any(array and len(array) < len(entries) for array in arrays.values()):
+            return []
+        for index, entry in enumerate(entries):
+            name, separator, url = entry.partition("::")
+            if not separator:
+                name, url = entry.rpartition("/")[2], entry
+            protocol, separator, _ = url.partition("://")
+            if not separator or protocol.partition("+")[0] in VCS_PROTOCOLS:
+                continue
+            for algorithm, hasher in CHECKSUMS.items():
+                array = arrays[algorithm]
+                if array and array[index] != "SKIP":
+                    found.append(Source(name, hasher, array[index].lower()))
+                    break
+    return found
+
+
+def file_name(name: str) -> bool:
+    """Whether `name` is one path component, so it stays in its directory."""
+    return name not in ("", ".", "..") and "/" not in name
+
+
+def regular_file(path: Path) -> bool:
+    """Whether `path` is a regular file; a symbolic link is not."""
+    try:
+        return stat.S_ISREG(path.lstat().st_mode)
+    except FileNotFoundError:
+        return False
+
+
+def move_verified(
+    directory: Path, target: Path, expected: dict[str, list[Source]]
+) -> None:
+    """Move each file of `expected` from `directory` into `target` when it
+    matches its checksums and `target` has no entry of its name."""
+    for name, checks in expected.items():
+        cached = directory / name
+        if (
+            regular_file(cached)
+            and not os.path.lexists(target / name)
+            and verified(cached, checks)
+        ):
+            cached.rename(target / name)
+
+
+def verified(path: Path, sources: list[Source]) -> bool:
+    """Whether the content of `path` matches the checksum of each source."""
+    for source in sources:
+        with path.open("rb") as file:
+            digest = hashlib.file_digest(file, source.hasher).hexdigest()
+        if digest != source.checksum:
+            return False
+    return True
 
 
 def srcinfo_differences(committed: str, generated: str) -> list[str]:
