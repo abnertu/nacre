@@ -138,7 +138,8 @@ assert
   inherit enabled disabled runner;
   check = pkgs.runCommand "runner-integration" { nativeBuildInputs = [ adapterPython ]; } ''
     python ${./test_adapter.py} ${pkgs.coreutils}/bin ${../adapter.py}
-    python ${./test_feature.py} \
+    # test_feature.py loads the set-up of the arch-switch tests.
+    MAKEPKG_DOWNLOAD=${../../../platforms/arch/makepkg_download.py} python ${./test_feature.py} \
       ${enabled.packages.${system}.arch-switch} \
       ${disabled.packages.${system}.arch-switch} \
       ${enabled.apps.${system}.runnerctl.program} \

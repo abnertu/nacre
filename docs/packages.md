@@ -174,7 +174,17 @@ A reject writes the head commit under the `rejected` key of `aur.lock`, by AUR b
 3. After the repository transaction, it builds each package with `makepkg --syncdeps --rmdeps`, with the option `!debug`, in a private directory.
 4. When every build succeeds, it installs the built packages in one `pacman --upgrade` transaction. A failed build installs none.
 
-A source download slower than 500 KB/s for 20 s restarts on a new connection, up to five times. Then it continues without the limit. Each restart shows `Operation too slow` in the build output. It resumes where the host supports ranges. This applies to the `http` and `https` curl agents of `makepkg.conf`; another agent stays unchanged.
+A source download slower than 500 KB/s for 20 s restarts on a new connection, up to five times. Then it continues without the limit. Each restart shows `Operation too slow` in the makepkg output. It resumes where the host supports ranges. This applies to the `http` and `https` curl agents of `makepkg.conf`; another agent stays unchanged.
+
+The restart applies to each makepkg run on the host, yay builds and manual runs included. On each Arch machine, Nacre writes makepkg settings that wrap the `http` and `https` agents to `/etc/makepkg.conf.d/60-nix-config.conf`. Nacre's own builds skip that file and use the download program of the generation that builds.
+
+Limits of the restart in other makepkg runs:
+
+- A later file of `makepkg.conf.d`, or the user's makepkg configuration, that sets `DLAGENTS` replaces the wrapped agents.
+- After `nacre upgrade self`, these runs use the program of the deployed generation until the next deployment.
+- After a store collection removes that program, these runs use the stock agents until the next deployment.
+
+Details of the AUR builds:
 
 - The compared fields are the pkgnames, `pkgver`, `pkgrel`, `epoch`, `install`, `validpgpkeys`, and the `source`, `depends`, `makedepends`, `checkdepends` and checksum arrays with their `_<arch>` forms.
 - The comparison reads each section, and each array in order. An empty override in a pkgname section counts. Other fields, such as `pkgdesc` and `optdepends`, are not compared.

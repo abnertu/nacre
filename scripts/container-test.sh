@@ -221,6 +221,12 @@ nix-store --export "${closure[@]}" | podman exec -i "$name" nix-store --import >
 
 # The value before Nacre, which the withdrawal generation must restore.
 forward_before=$(podman exec "$name" sysctl -n net.ipv4.ip_forward)
+# The download agents of the login user's makepkg runs, as makepkg loads them.
+makepkg_agents() {
+  # shellcheck disable=SC2016 # The array expands in the container.
+  as_user bash -c 'source /usr/share/makepkg/util/config.sh; load_makepkg_config; printf "%s\n" "${DLAGENTS[@]}"'
+}
+agents_before=$(makepkg_agents) || fail 'query failed: the makepkg download agents'
 
 step 'Routine deployment refuses missing packages'
 status=0
@@ -366,6 +372,89 @@ nacre_table || fail 'the Nacre firewall table is not loaded'
 loaded=$(podman exec "$name" systemctl show -P ExecMainExitTimestampMonotonic nacre-firewall.service)
 disabled=$(podman exec "$name" systemctl show -P ExecMainStartTimestampMonotonic nacre-ufw-disable.service)
 ((loaded > 0 && loaded <= disabled)) || fail 'UFW was disabled before the Nacre table loaded'
+
+step 'Other makepkg runs wrap the http and https agents'
+podman exec "$name" test -f /etc/makepkg.conf.d/60-nix-config.conf ||
+  fail 'the deployment wrote no /etc/makepkg.conf.d/60-nix-config.conf'
+agents_deployed=$(makepkg_agents) || fail 'query failed: the makepkg download agents'
+mapfile -t stock <<<"$agents_before"
+mapfile -t wrapped <<<"$agents_deployed"
+# Each protocol that the deployment wrapped; both must be in this list.
+wrapped_protocols=()
+((${#stock[@]} == ${#wrapped[@]})) ||
+  fail "the deployment changed the number of makepkg agents: $agents_deployed"
+for index in "${!stock[@]}"; do
+  agent=${stock[index]} deployed=${wrapped[index]}
+  case ${agent%%::*} in
+    http | https)
+      # <protocol>::<interpreter> -I <program> %o <the stock agent>
+      [[ $deployed != "$agent" && $deployed == "${agent%%::*}::"*" %o ${agent#*::}" ]] ||
+        fail "the deployment did not wrap the makepkg agent $agent: $deployed"
+      read -r interpreter _ program _ <<<"${deployed#*::}"
+      probe '0 1' as_user test -x "$interpreter" ||
+        fail "the wrapped makepkg agent names no executable $interpreter"
+      probe '0 1' as_user test -r "$program" ||
+        fail "the wrapped makepkg agent names no program $program"
+      wrapped_protocols+=("${agent%%::*}")
+      ;;
+    *)
+      [[ $deployed == "$agent" ]] ||
+        fail "the deployment changed the makepkg agent $agent: $deployed"
+      ;;
+  esac
+done
+[[ " ${wrapped_protocols[*]} " == *" http "* && " ${wrapped_protocols[*]} " == *" https "* ]] ||
+  fail "the makepkg agents before the deployment lack http or https: $agents_before"
+
+step 'A manual makepkg download restarts on a slow connection'
+# The first connection of the local host runs at 100 KB/s, below the limit
+# of the download entry: the default configuration must restart it.
+slow=$work/slow-source slow_port=18474
+mkdir -p "$slow/serve" "$slow/build"
+cp "$source_root/checks/container/slow_server.py" "$slow/"
+head -c 8388608 /dev/urandom >"$slow/serve/blob.bin"
+slow_sum=$(sha256sum "$slow/serve/blob.bin" | cut -d' ' -f1)
+cat >"$slow/build/PKGBUILD" <<EOF
+pkgname=nacre-slow-source
+pkgver=1
+pkgrel=1
+pkgdesc='A source on a slow local host'
+arch=(any)
+source=("blob.bin::http://127.0.0.1:$slow_port/blob.bin")
+sha256sums=('$slow_sum')
+EOF
+podman cp "$slow" "$name:/tmp/slow-source"
+podman exec "$name" chown -R "$user:" /tmp/slow-source
+as_user_in bash -euo pipefail -s "$adapter_python" "$slow_port" >"$work/slow-source.log" 2>&1 <<'EOF' || {
+cd /tmp/slow-source
+"$1" -I slow_server.py "$2" serve/blob.bin requests.log &
+server=$!
+trap 'kill "$server"' EXIT
+ready=0
+for _ in $(seq 50); do
+  if (exec 3<>"/dev/tcp/127.0.0.1/$2") 2>/dev/null; then
+    ready=1
+    break
+  fi
+  sleep 0.2
+done
+((ready)) || {
+  printf 'the slow host did not listen on port %s within 10 s\n' "$2" >&2
+  exit 1
+}
+cd build
+makepkg --verifysource
+EOF
+  show slow-source.log
+  fail 'makepkg did not download the source of the slow host'
+}
+requests=$(podman exec "$name" cat /tmp/slow-source/requests.log) ||
+  fail 'query failed: the requests of the slow host'
+mapfile -t ranges <<<"$requests"
+((${#ranges[@]} == 2)) && [[ ${ranges[0]} == - && ${ranges[1]} == bytes=*- ]] || {
+  show slow-source.log
+  fail "the slow download did not restart with a Range header; requests: ${requests//$'\n'/ }"
+}
 
 step 'Codex accepts the generated profile'
 # The installed Codex loads the deployed profile under --strict-config and
@@ -537,6 +626,12 @@ if nacre_table || probe '0 1' podman exec "$name" test -e /etc/systemd/system/na
 fi
 ! ufw_active || fail 'UFW came back after uninstall'
 stock_sshd uninstall
+if probe '0 1' podman exec "$name" test -e /etc/makepkg.conf.d/60-nix-config.conf; then
+  fail 'uninstall kept /etc/makepkg.conf.d/60-nix-config.conf'
+fi
+agents_after=$(makepkg_agents) || fail 'query failed: the makepkg download agents'
+[[ $agents_after == "$agents_before" ]] ||
+  fail "uninstall did not restore the makepkg agents: $agents_after"
 # shellcheck disable=SC2016 # The glob expands in the container.
 if probe '0 1' podman exec "$name" sh -c 'set -- /nix/var/nix/profiles/nix-config-system*; test -e "$1"'; then
   fail 'uninstall kept the system generations'

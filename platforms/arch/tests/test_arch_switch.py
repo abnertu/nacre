@@ -17,6 +17,8 @@ from typing import Any
 from unittest import mock
 
 SOURCE = Path(sys.argv.pop()).resolve()
+# The download program, which renders the makepkg agent lines.
+DOWNLOAD = Path(os.environ["MAKEPKG_DOWNLOAD"]).resolve()
 FAKE = Path(__file__).with_name("native.py")
 # The source that the fake download host serves, and the bytes that one
 # slow connection delivers before its speed limit aborts it.
@@ -98,6 +100,20 @@ def aur_commit(base, version, names=None, depends=()):
     return {"srcinfo": srcinfo, "names": names, "version": version}
 
 
+def render_agents(root, program):
+    """Render the makepkg agent lines of `program` into the fake `root`."""
+    lines = root / "makepkg-agents.conf"
+    lines.write_text(
+        subprocess.run(
+            [sys.executable, "-I", str(program), "--render", sys.executable],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+    )
+    return lines
+
+
 class ArchSwitchTests(unittest.TestCase):
     state: dict[str, Any]
 
@@ -105,7 +121,6 @@ class ArchSwitchTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
-        self.source = SOURCE
         for name in ("usr/lib/modules/" + os.uname().release, "run/user/1000", "bin"):
             (self.root / name).mkdir(parents=True)
         (self.root / "etc").mkdir()
@@ -166,6 +181,9 @@ class ArchSwitchTests(unittest.TestCase):
             "userServices": ["openrazer-daemon.service"],
             "snapshot": None,
             "aurLock": {"extra": lock_entry("extra", "c" * 40)},
+            "makepkgAgents": str(render_agents(self.root, DOWNLOAD)),
+            # Another name than the deployed one: the build reads it here.
+            "makepkgDropin": "50-fixture-download.conf",
         }
         self.write_config()
         self.state["aur"] = {"c" * 40: aur_commit("extra", "1.0-1")}
@@ -191,7 +209,7 @@ class ArchSwitchTests(unittest.TestCase):
     def command(self, *args):
         return [
             sys.executable,
-            str(self.source),
+            str(SOURCE),
             "--config",
             str(self.root / "config.json"),
             *args,
@@ -644,15 +662,15 @@ class ArchSwitchTests(unittest.TestCase):
 
     def test_slow_source_download_resumes_on_a_new_connection(self):
         # The entry also runs from a path with characters that bash expands.
-        odd = self.root / 'odd$HOME`x`"q"' / "switch.py"
+        odd = self.root / 'odd$HOME`x`"q"' / "makepkg_download.py"
         # makepkg's `read -a` drops a backslash: such a path stays unwrapped.
-        escaped = self.root / "odd\\x" / "switch.py"
-        for source in (odd, escaped):
-            source.parent.mkdir()
-            source.write_text(SOURCE.read_text())
-        for source in (SOURCE, odd, escaped):
-            with self.subTest(source=source):
-                self.source = source
+        escaped = self.root / "odd\\x" / "makepkg_download.py"
+        for program in (odd, escaped):
+            program.parent.mkdir()
+            program.write_text(DOWNLOAD.read_text())
+        for program in (DOWNLOAD, odd, escaped):
+            with self.subTest(program=program):
+                render_agents(self.root, program)
                 (self.root / "requests.jsonl").unlink(missing_ok=True)
                 (self.root / "download/source.tar.part").unlink(missing_ok=True)
                 self.download_agents(
@@ -663,7 +681,7 @@ class ArchSwitchTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(
                     [request["offset"] for request in self.requests()],
-                    [0] if source == escaped else [0, HOST_CHUNK],
+                    [0] if program == escaped else [0, HOST_CHUNK],
                 )
                 self.assertEqual(partial.read_bytes(), HOST_SOURCE)
 
@@ -743,8 +761,7 @@ class ArchSwitchTests(unittest.TestCase):
             [
                 sys.executable,
                 "-I",
-                str(SOURCE),
-                "--makepkg-download",
+                str(DOWNLOAD),
                 str(self.root / "download.part"),
                 str(missing),
                 "-o",
@@ -769,6 +786,89 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertEqual(len(self.requests()), 1)
         self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
         self.assertIn(f"cannot remove {partial}", result.stderr)
+
+    def test_download_program_refuses_a_wrong_render_call(self):
+        ran = self.root / "ran"
+        for args in (["--render"], ["--render", "/usr/bin/touch", str(ran)]):
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    [sys.executable, "-I", str(DOWNLOAD), *args],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertTrue(result.stderr.startswith("usage:"), result.stderr)
+                self.assertEqual(result.stdout, "")
+                self.assertFalse(ran.exists())
+
+    def test_update_ignores_the_deployed_download_drop_in(self):
+        # The drop-in of an earlier generation names its own program: here a
+        # recording program that runs the agent once, without a restart.
+        earlier = self.root / "earlier/makepkg_download.py"
+        earlier.parent.mkdir()
+        earlier.write_text(DOWNLOAD.read_text())
+        dropin = self.root / "etc/makepkg.conf.d" / self.config["makepkgDropin"]
+        dropin.parent.mkdir()
+        dropin.write_text(render_agents(self.root, earlier).read_text())
+        render_agents(self.root, DOWNLOAD)
+        calls = self.root / "earlier-calls"
+        earlier.write_text(
+            "import subprocess, sys\n"
+            f"open({str(calls)!r}, 'a').write('call\\n')\n"
+            "sys.exit(subprocess.run(sys.argv[2:]).returncode)\n"
+        )
+        self.download_agents(
+            ["https::{root}/usr/bin/curl -fL --retry 3 -o %o %u"], {"slow": [0]}
+        )
+        result, partial = self.download()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([r["offset"] for r in self.requests()], [0, HOST_CHUNK])
+        self.assertEqual(partial.read_bytes(), HOST_SOURCE)
+        self.assertFalse(calls.exists())
+
+    def test_download_drop_in_without_its_program_keeps_the_stock_agents(self):
+        agents = ["https::/usr/bin/curl -fL -o %o %u", "ftp::/usr/bin/curl -o %o %u"]
+        (self.root / "etc/makepkg.conf").write_text(
+            "DLAGENTS=(" + " ".join(f"'{agent}'" for agent in agents) + ")\n"
+        )
+        copy = self.root / "gone/makepkg_download.py"
+        copy.parent.mkdir()
+        copy.write_text(DOWNLOAD.read_text())
+        missing_program = render_agents(self.root, copy).read_text()
+        copy.unlink()
+        # The interpreter of the lines does not exist.
+        missing_interpreter = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                str(DOWNLOAD),
+                "--render",
+                str(self.root / "no-python"),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        for lines in (missing_program, missing_interpreter):
+            with self.subTest(lines=lines):
+                dropin = self.root / "dropin.conf"
+                dropin.write_text(lines)
+                # makepkg's source_safe stops when the source fails.
+                result = subprocess.run(
+                    [
+                        "bash",
+                        "-c",
+                        'source "$1"; if ! source "$2"; then exit 1; fi; '
+                        'printf "%s\\n" "${DLAGENTS[@]}"',
+                        "-",
+                        self.root / "etc/makepkg.conf",
+                        dropin,
+                    ],
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.splitlines(), agents)
 
     def source_directory(self):
         """The SRCDEST of the last build, as makepkg's load_makepkg_config gives it:

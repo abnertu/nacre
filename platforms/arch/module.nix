@@ -1,9 +1,26 @@
 # Arch realization: the native contribution options that features write and
 # the merged results that deployment reads, including the files that realize
 # the neutral kernel module and sysctl options.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  inputs,
+  ...
+}:
 let
   inherit (lib) mkOption types optionals;
+  # The download program of makepkg and the agent lines that it renders for
+  # the interpreter of the adapters, as platforms/common.nix gives it to
+  # package.nix. It has its own derivation: the drop-in names it, the core
+  # manifest holds the drop-in, and arch-switch holds that manifest.
+  adapterPython = inputs.nix-adapter.packages.${pkgs.stdenv.hostPlatform.system}.adapterPython;
+  makepkgDownload = pkgs.runCommand "makepkg-download" { } ''
+    mkdir "$out"
+    cp ${./makepkg_download.py} "$out/makepkg_download.py"
+    ${adapterPython}/bin/python3 -I "$out/makepkg_download.py" \
+      --render ${adapterPython}/bin/python3 >"$out/download-agents.conf"
+  '';
   baseline = (import ../../lib/baseline.nix lib).value;
   # The files that the AI adapter writes, relative to /etc.
   etcName = lib.removePrefix "/etc/";
@@ -237,6 +254,20 @@ in
       readOnly = true;
       description = "Paths relative to /etc that another owner writes. A trailing slash reserves a directory.";
     };
+    makepkgDownload = mkOption {
+      type = types.submodule {
+        options = {
+          program = mkOption { type = types.str; };
+          agents = mkOption { type = types.str; };
+          dropin = mkOption { type = types.str; };
+        };
+      };
+      internal = true;
+      readOnly = true;
+      # Store path strings, not the derivation: lib/eval-configuration.nix
+      # forces all of `arch` with deepSeq, and a derivation overflows it.
+      description = "The makepkg download program, the agent lines that wrap the download agents with it, and the name of their makepkg.conf.d drop-in.";
+    };
     extensions = mkOption {
       default = { };
       description = ''
@@ -313,6 +344,8 @@ in
         text = lib.concatMapStrings (module: "${module}\n") config.boot.kernelModules;
         adopt = baseline true;
       };
+      # Each makepkg run on the host, yay's included, restarts a slow download.
+      "makepkg.conf.d/${config.arch.makepkgDownload.dropin}".source = config.arch.makepkgDownload.agents;
       "sysctl.d/99-nix-config.conf" = {
         text = lib.concatStrings (
           lib.mapAttrsToList (key: value: "${key} = ${toString value}\n") config.boot.kernel.sysctl
@@ -322,6 +355,12 @@ in
     };
 
     arch = {
+      makepkgDownload = {
+        program = "${makepkgDownload}/makepkg_download.py";
+        agents = "${makepkgDownload}/download-agents.conf";
+        # Nacre's own builds skip it by this name.
+        dropin = "60-nix-config.conf";
+      };
       etc = etcFiles ++ unitFiles;
       units = managedUnits;
       systemUnits = map (unit: unit.name) (lib.filter (unit: unit.start) managedUnits);

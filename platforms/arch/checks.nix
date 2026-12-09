@@ -184,6 +184,8 @@ in
   arch-switch-tests =
     pkgs.runCommand "arch-switch-tests" { nativeBuildInputs = [ adapterPython ]; }
       ''
+        # The lifecycle tests load the set-up of test_arch_switch.py too.
+        export MAKEPKG_DOWNLOAD=${./makepkg_download.py}
         CORE_SOURCE=${./core} python ${./tests}/test_arch_switch.py ${./switch.py}
         python ${./tests}/test_optional_lifecycle.py ${arch-switch} ${extensionPurgeSwitch} ${./switch.py}
         touch "$out"

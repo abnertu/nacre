@@ -108,6 +108,8 @@ in
       userServices = config.systemd.user.enabledUnits;
       inherit (arch) snapshot;
       aurLock = arch.aurLocked;
+      makepkgAgents = arch.makepkgDownload.agents;
+      makepkgDropin = arch.makepkgDownload.dropin;
     };
     passAsFile = [ "config" ];
   }

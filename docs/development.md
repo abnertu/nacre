@@ -23,6 +23,7 @@ Run `just docs` after a change to an option declaration, `nacre --help`, the pac
 - Missing-package rejection and update.
 - A patched package build from a fixture PKGBUILD, and no rebuild on a second update.
 - An AUR build of a fixture split base at its locked commit, and the removal of its package after withdrawal.
+- A manual `makepkg` download that restarts on a slow local host, and the makepkg agents before deployment, after it and after uninstall.
 - A run of the installed Codex under `--strict-config` against the deployed llama.cpp profile and a fake endpoint.
 - Quiet repeat convergence and an unchanged plan.
 - A withdrawal generation that removes declared files, a unit, a drop-in and a sysctl value.
