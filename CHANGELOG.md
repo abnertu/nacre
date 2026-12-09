@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0 (2026-12-09)
+
+### Features
+
+- **winboat**: Provision declared guest apps and registry values
+
 ## 0.26.1 (2026-12-09)
 
 ### Fixes
