@@ -60,13 +60,23 @@ WinBoat comes from Nix, as an exception to the native rule for GUI packages. Nac
 Use Hyprland's window controls to move floating RemoteApp windows.
 Drag floating RemoteApp windows between workspaces in Overview.
 Use the host input method in standalone RemoteApp windows.
+Input continues after the host input method restarts.
 Include `unicode:on` in custom `/kbd` arguments to use the host input method.
 Each RemoteApp window has the class `winboat.remoteapp.<App>`.
 The taskbar can give a RemoteApp the name and icon of an installed application with the same name, such as `microsoft-edge` for `Microsoft Edge`.
-Without such an application, the taskbar shows the class as the name.
+Without such an application, the taskbar shows the class as the name and a generic icon.
 A desktop entry with that exact `StartupWMClass` sets the name and icon of the RemoteApp.
+The entry must be visible, without `NoDisplay`.
 If apps fail to open after initial setup, restart Windows from its desktop.
 WinBoat manages its Windows data and setup outside Nacre.
+
+To reinstall the Windows guest:
+
+1. Reinstall Windows through WinBoat.
+2. Install each Windows app inside the virtual machine again.
+3. Sign in to each app.
+4. At the first Windows desktop, compare the Windows clock with the host clock.
+5. If the clocks differ, stop and start WinBoat once.
 
 ## Noctalia preferences
 
