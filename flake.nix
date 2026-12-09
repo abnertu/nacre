@@ -74,6 +74,15 @@
       runnerFixture = import ./modules/gitlab-runner/tests/integration.nix {
         inherit inputs pkgs adapterPython;
       };
+      # Synthetic guest apps and registry values for the provisioner test.
+      guestFixture =
+        (import ./lib/eval-configuration.nix {
+          inherit lib inputs;
+          modules = [
+            fixture
+            ./checks/fixtures/winboat-guest.nix
+          ];
+        }).checked;
       # Disables hardware and kernel features a rootless container cannot provide.
       container = mkFlake {
         modules = [
@@ -154,8 +163,13 @@
         nixos-desktop = import ./platforms/nixos/tests/desktop.nix { inherit inputs pkgs; };
       };
       packageChecks = {
-        # Its build runs the FreeRDP, answer-file and podman-compose tests.
-        winboat-package = (import ./modules/winboat/overlay.nix { inherit inputs; } pkgs pkgs).winboat;
+        # Its build runs the FreeRDP, answer-file and podman-compose tests, and
+        # checks where the fixture's guest provisioning payload lands.
+        winboat-package =
+          (import ./modules/winboat/overlay.nix {
+            inherit inputs;
+            guestManifest = guestFixture.programs.winboat.guest.manifest;
+          } pkgs pkgs).winboat;
       };
       otherChecks = {
         configuration = import ./checks/configuration.nix { inherit lib pkgs inputs; };
@@ -230,6 +244,11 @@
           vm = vmChecks;
           package = packageChecks;
           other = otherChecks;
+        };
+        # The guest provisioning payload of the fixture; the Windows workflow runs it.
+        guestProvisionFixture = import ./modules/winboat/guest-provision.nix {
+          inherit pkgs;
+          inherit (guestFixture.programs.winboat.guest) manifest;
         };
         # What scripts/container-test.sh deploys, built by one Nix process:
         # both generations, the account attributes and the SSH test key.

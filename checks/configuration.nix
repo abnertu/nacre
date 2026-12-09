@@ -174,6 +174,79 @@ let
     }
   ];
   valid = module: (builtins.tryEval (evaluate [ module ]).checked).success;
+  # WinBoat guest declarations: the fixture, and changes that evaluation rejects.
+  guestFixture = ./fixtures/winboat-guest.nix;
+  guestApp = {
+    url = "https://localhost:47613/extra.exe";
+    installed = "C:\\Extra\\extra.exe";
+  };
+  guestKey = "HKCU\\Software\\NacreFixture\\Provision";
+  guestRejected = lib.mapAttrs (_: change: { imports = [ guestFixture ] ++ [ change ]; }) {
+    http-url.programs.winboat.guest.apps.extra = guestApp // {
+      url = "http://localhost:47613/extra.exe";
+      verify.signer = "Extra";
+    };
+    no-verify.programs.winboat.guest.apps.extra = guestApp;
+    both-verify.programs.winboat.guest.apps.extra = guestApp // {
+      verify = {
+        signer = "Extra";
+        sha256 = lib.fixedWidthString 64 "a" "";
+      };
+    };
+    short-sha256.programs.winboat.guest.apps.extra = guestApp // {
+      verify.sha256 = lib.fixedWidthString 63 "a" "";
+    };
+    non-hex-sha256.programs.winboat.guest.apps.extra = guestApp // {
+      verify.sha256 = lib.fixedWidthString 63 "a" "" + "g";
+    };
+    other-hive.programs.winboat.guest.registry."HKCR\\NacreFixture".Value = {
+      type = "string";
+      value = "x";
+    };
+    negative-dword.programs.winboat.guest.registry.${guestKey}.Extra = {
+      type = "dword";
+      value = -1;
+    };
+    wide-dword.programs.winboat.guest.registry.${guestKey}.Extra = {
+      type = "dword";
+      value = 4294967296;
+    };
+    negative-qword.programs.winboat.guest.registry.${guestKey}.Extra = {
+      type = "qword";
+      value = -1;
+    };
+    string-dword.programs.winboat.guest.registry.${guestKey}.Extra = {
+      type = "dword";
+      value = "1";
+    };
+    integer-string.programs.winboat.guest.registry.${guestKey}.Extra = {
+      type = "string";
+      value = 1;
+    };
+    string-multi.programs.winboat.guest.registry.${guestKey}.Extra = {
+      type = "multiString";
+      value = "line";
+    };
+    app-case.programs.winboat.guest.apps.Nacre-Fixture-Signed = guestApp // {
+      verify.signer = "Extra";
+    };
+    key-case.programs.winboat.guest.registry."HKCU\\Software\\nacrefixture\\provision".Extra = {
+      type = "string";
+      value = "x";
+    };
+    empty-multi-line.programs.winboat.guest.registry.${guestKey}.Extra = {
+      type = "multiString";
+      value = [
+        "line"
+        ""
+      ];
+    };
+    disabled.programs.winboat.enable = lib.mkForce false;
+    value-case.programs.winboat.guest.registry.${guestKey}.TEXT = {
+      type = "string";
+      value = "x";
+    };
+  };
   # The system settings that platforms realize.
   settingsOf = evaluated: evaluated.checked.system.settings;
   hotspotOff = evaluate [ { networking.hotspot.enable = false; } ];
@@ -329,6 +402,11 @@ assert
   && lib.all once (builtins.attrValues nixos.homeConfigurations)
   && builtins.length (builtins.attrNames nixos.homeConfigurations) == 2
   && lib.all (name: !builtins.elem name (pacman ++ aur ++ lizardbyte ++ systemNames)) names;
+assert valid guestFixture;
+assert lib.assertMsg (lib.filterAttrs (_: valid) guestRejected == { })
+  "accepted invalid WinBoat guest declarations: ${
+    toString (builtins.attrNames (lib.filterAttrs (_: valid) guestRejected))
+  }";
 assert
   !(valid {
     programs.winboat.enable = true;

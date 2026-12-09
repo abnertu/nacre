@@ -187,6 +187,64 @@ let
         }
       ]) systemUsers
     );
+  guest = config.programs.winboat.guest;
+  # Windows compares app, key and value names without case.
+  caseUnique =
+    names:
+    let
+      lower = map lib.toLower names;
+    in
+    builtins.length lower == builtins.length (lib.unique lower);
+  registryValueMatches =
+    entry:
+    let
+      inherit (entry) value;
+    in
+    {
+      dword = builtins.isInt value && value >= 0 && value <= 4294967295;
+      qword = builtins.isInt value && value >= 0;
+      string = builtins.isString value;
+      expandString = builtins.isString value;
+      # Windows ends a multi-string value at its first empty string.
+      multiString = builtins.isList value && !builtins.elem "" value;
+    }
+    .${entry.type};
+  winboatAssertions = [
+    {
+      assertion = config.programs.winboat.enable || (guest.apps == { } && guest.registry == { });
+      message = "programs.winboat.guest requires programs.winboat.enable = true";
+    }
+    {
+      assertion = caseUnique (builtins.attrNames guest.apps);
+      message = "programs.winboat.guest.apps names must differ in more than case";
+    }
+    {
+      # The v2 merge of attrsOf ignores a check on its names, so no type holds this rule.
+      assertion = lib.all (key: builtins.match "(HKCU|HKLM)\\\\[^\\\\].*" key != null) (
+        builtins.attrNames guest.registry
+      );
+      message = "programs.winboat.guest.registry keys must start with HKCU\\ or HKLM\\";
+    }
+    {
+      assertion = caseUnique (builtins.attrNames guest.registry);
+      message = "programs.winboat.guest.registry keys must differ in more than case";
+    }
+  ]
+  ++ lib.concatLists (
+    lib.mapAttrsToList (
+      key: values:
+      [
+        {
+          assertion = caseUnique (builtins.attrNames values);
+          message = "programs.winboat.guest.registry.\"${key}\" value names must differ in more than case";
+        }
+      ]
+      ++ lib.mapAttrsToList (name: entry: {
+        assertion = registryValueMatches entry;
+        message = "programs.winboat.guest.registry.\"${key}\".\"${name}\".value does not match type ${entry.type}";
+      }) values
+    ) guest.registry
+  );
 in
 {
   assertions =
@@ -261,5 +319,6 @@ in
       }
     ]
     ++ accountAssertions
-    ++ packageAssertions;
+    ++ packageAssertions
+    ++ winboatAssertions;
 }

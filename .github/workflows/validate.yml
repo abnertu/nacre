@@ -211,3 +211,9 @@ jobs:
         env:
           CHECK: ${{ matrix.check }}
         run: nix build --no-update-lock-file --no-link --print-build-logs ".#checks.x86_64-linux.$CHECK"
+
+  # Each Validate run tests the provisioner, so no path filter can leave a
+  # pull request head or a main commit without a run.
+  test_guest_provisioner:
+    name: Test Guest Provisioner
+    uses: ./.github/workflows/test-guest-provisioner.yml

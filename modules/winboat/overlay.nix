@@ -1,4 +1,12 @@
-{ inputs }:
+{
+  inputs,
+  # programs.winboat.guest.manifest; the default is an empty declaration.
+  guestManifest ? {
+    schemaVersion = 1;
+    apps = [ ];
+    registry = [ ];
+  },
+}:
 final: _prev:
 let
   pkgs = inputs.nixpkgs-unstable.legacyPackages.${final.stdenv.hostPlatform.system};
@@ -93,6 +101,10 @@ let
         python3 ${./tests/guest-utc-clock.py} answer.sh answer-reference.sh ${dockurSource}/assets
         install -m 0555 answer.sh "$out"
       '';
+  guestProvision = import ./guest-provision.nix {
+    inherit pkgs;
+    manifest = guestManifest;
+  };
 in
 {
   winboat = (pkgs.winboat.override { inherit freerdp; }).overrideAttrs (old: {
@@ -120,6 +132,8 @@ in
       ./guest-time-zone.patch
     ];
     postPatch = (old.postPatch or "") + ''
+      # Without fuzz, a changed install.bat fails the hook patch instead of moving it.
+      patch -p1 -F0 < ${./guest-provision.patch}
       substituteInPlace package.json \
         --replace-fail '"version": "${upstreamVersion}"' '"version": "${version}"'
       substituteInPlace src/renderer/utils/getFreeRDP.ts \
@@ -129,6 +143,27 @@ in
       substituteInPlace src/renderer/data/podman.ts \
         --replace-fail '@nacreDockurAnswer@' '${dockurAnswer}' \
         --replace-fail '@nacreWindowsTimeZones@' '${windowsTimeZones}'
+    '';
+    # WinBoat copies guest_server to the guest's C:\OEM at each installation.
+    # installPhase has made the update archive, so no existing guest gets
+    # the payload.
+    postInstall = (old.postInstall or "") + ''
+      cp -r ${guestProvision} $out/share/winboat/resources/guest_server/nix-config
+    '';
+    doInstallCheck = true;
+    nativeInstallCheckInputs = (old.nativeInstallCheckInputs or [ ]) ++ [ pkgs.unzip ];
+    installCheckPhase = ''
+      runHook preInstallCheck
+      server=$out/share/winboat/resources/guest_server
+      cmp ${guestProvision}/provision.ps1 "$server/nix-config/provision.ps1"
+      cmp ${guestProvision}/manifest.json "$server/nix-config/manifest.json"
+      # A missing or unreadable archive fails here, not in a pipeline.
+      entries=$(unzip -Z1 "$server/winboat_guest_server.zip")
+      if grep '^nix-config' <<<"$entries"; then
+        echo "winboat_guest_server.zip holds the guest provisioning payload" >&2
+        exit 1
+      fi
+      runHook postInstallCheck
     '';
   });
 }

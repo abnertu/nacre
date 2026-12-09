@@ -1,0 +1,63 @@
+name: Test Guest Provisioner
+
+# Runs the WinBoat guest provisioner scenarios on a hosted Windows runner.
+# Validate calls it for each main commit, pull request and release. Start it
+# by hand to test a branch.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build_guest_provision_fixture:
+    name: Build Guest Provision Fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check Out Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      # The payload that Nix generates from checks/fixtures/winboat-guest.nix.
+      - name: Build the Fixture Payload
+        run: |
+          payload=$(nix build --no-update-lock-file --no-link --print-out-paths .#lib.guestProvisionFixture)
+          mkdir "$RUNNER_TEMP/payload"
+          cp "$payload/provision.ps1" "$payload/manifest.json" "$RUNNER_TEMP/payload/"
+
+      - name: Upload the Fixture Payload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guest-provision-fixture
+          path: ${{ runner.temp }}/payload
+          if-no-files-found: error
+
+  run_provisioner_scenarios:
+    name: Run Provisioner Scenarios
+    needs: build_guest_provision_fixture
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Check Out Source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the Fixture Payload
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: guest-provision-fixture
+          path: ${{ runner.temp }}/payload
+
+      # A missing payload file, a test error or a scenario that did not run fails the test.
+      - name: Run the Provisioner Scenarios
+        shell: powershell
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File modules/winboat/tests/guest-provision.ps1 -PayloadDirectory "$env:RUNNER_TEMP\payload"
+          exit $LASTEXITCODE

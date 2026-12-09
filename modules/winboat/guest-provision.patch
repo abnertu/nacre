@@ -1,0 +1,14 @@
+diff --git a/guest_server/install.bat b/guest_server/install.bat
+--- a/guest_server/install.bat
++++ b/guest_server/install.bat
+@@ -14,5 +14,9 @@
+ :: Copy files from OEM to install directory
+ xcopy "%OEM_DIR%\*" "%INSTALL_DIR%\" /Y /E
+-
++
++:: Apply the guest apps and registry values that Nacre declares.
++:: A failed provisioner never stops the guest server installation.
++if exist "%OEM_DIR%\nix-config\provision.ps1" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%OEM_DIR%\nix-config\provision.ps1" -ManifestPath "%OEM_DIR%\nix-config\manifest.json" -ResultDirectory "%OEM_DIR%\nix-config"
++
+ :: Install the service with NSSM
+ "%NSSM_PATH%" install WinBoatGuestServer "%EXE_PATH%"

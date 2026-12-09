@@ -54,6 +54,7 @@ let
     ai = cfg.ai.resolved;
     inherit (cfg.system) settings;
     powerpanel = cfg.services.powerpanel;
+    winboatGuest = cfg.programs.winboat.guest.manifest;
     users = lib.mapAttrs (_: user: builtins.removeAttrs user [ "home" ]) cfg.users.users;
   };
 in

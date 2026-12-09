@@ -18,7 +18,10 @@ let
     system = config.nixpkgs.hostPlatform;
     config.allowUnfree = true;
     overlays = lib.optional config.programs.winboat.enable (
-      import ../modules/winboat/overlay.nix { inherit inputs; }
+      import ../modules/winboat/overlay.nix {
+        inherit inputs;
+        guestManifest = config.programs.winboat.guest.manifest;
+      }
     );
   };
   profileRegistry = import ../profiles;

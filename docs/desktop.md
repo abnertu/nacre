@@ -53,7 +53,7 @@ It also gives each RemoteApp session the host time zone.
 The setting takes effect at the next Windows start.
 After that update, stop and start WinBoat once to correct an existing guest's clock.
 After a new installation, stop and start WinBoat once as well.
-Install each Windows app inside the virtual machine.
+Install each undeclared Windows app inside the virtual machine.
 Start installed apps from WinBoat.
 WinBoat uses its bundled FreeRDP client to show Windows apps in Hyprland.
 WinBoat comes from Nix, as an exception to the native rule for GUI packages. Nacre patches WinBoat and its FreeRDP client through a Nix overlay.
@@ -68,15 +68,100 @@ Without such an application, the taskbar shows the class as the name and a gener
 A desktop entry with that exact `StartupWMClass` sets the name and icon of the RemoteApp.
 The entry must be visible, without `NoDisplay`.
 If apps fail to open after initial setup, restart Windows from its desktop.
-WinBoat manages its Windows data and setup outside Nacre.
+WinBoat manages its Windows data outside Nacre.
+Nacre declares only the [guest apps and registry values](#winboat-guest-apps) of a new installation.
 
 To reinstall the Windows guest:
 
 1. Reinstall Windows through WinBoat.
-2. Install each Windows app inside the virtual machine again.
-3. Sign in to each app.
-4. At the first Windows desktop, compare the Windows clock with the host clock.
-5. If the clocks differ, stop and start WinBoat once.
+2. Declared apps install themselves. Examine `C:\OEM\nix-config\result.json`.
+3. Install each undeclared app inside the virtual machine again.
+4. Sign in to each app.
+5. At the first Windows desktop, compare the Windows clock with the host clock.
+6. If the clocks differ, stop and start WinBoat once.
+
+#### WinBoat guest apps
+
+Set `programs.winboat.enable = true;`.
+Declare apps and registry values in `programs.winboat.guest`.
+A new Windows installation applies them at its first desktop, before WinBoat reports the installation as complete:
+
+```nix
+programs.winboat.guest = {
+  apps.example-app = {
+    url = "https://example.org/ExampleSetup.exe";
+    verify.signer = "Example Corporation";
+    arguments = [ "/S" ];
+    installed = "%LOCALAPPDATA%\\Example\\example.exe";
+  };
+  registry."HKCU\\Software\\Example".StartMinimized = {
+    type = "dword";
+    value = 1;
+  };
+};
+```
+
+The provisioner installs the apps in name order, then sets the registry values.
+It skips an app whose `installed` path exists.
+It downloads each installer over HTTPS. A redirect to a plain HTTP URL fails the app.
+It runs the installer only after the file passes `verify`.
+Use `sha256` for a URL that holds a version.
+Use `signer` for a URL without a version: the file must have a valid Authenticode signature with this signer name.
+Each app has time limits: 600 seconds for the download, 1200 seconds for the installer and 120 seconds for the `installed` path.
+Each installer runs in its own Windows job.
+When an installer fails, the provisioner ends each process of its job before the next app starts.
+This applies to a time limit, a failed exit status, a started restart and a missing `installed` path.
+The processes of a successful installer keep running, such as the app that it starts.
+If a process of a failed job does not end, the later apps do not start.
+An app whose `installed` path exists is `present`, also after such a failure.
+The registry values apply also when apps fail.
+Sign-in to each app stays manual.
+
+Pass the no-restart switch of each installer in `arguments`.
+A restart that an installer starts ends the installation before the guest server installs.
+Exit status 1641 is a failure for this reason.
+Exit status 3010 is a success that needs a restart. Restart Windows from its desktop after the installation.
+
+A `multiString` value cannot hold an empty string, because Windows ends the value there.
+Arguments and registry values are public in the Nix store and in the guest.
+Keep credentials out of them.
+
+Provisioning runs only during an installation that you start in WinBoat.
+An existing guest never changes.
+A new entry waits for the next installation.
+A removed entry stays installed until you remove it in Windows or reinstall Windows.
+
+The result is in `C:\OEM\nix-config\result.json`, with one status for each entry: `installed`, `present`, `applied` or `failed`.
+A failed entry has one of these reasons:
+
+| Reason | Cause |
+| --- | --- |
+| `download-failed` | The download failed. |
+| `download-timeout` | The download exceeded its time limit. |
+| `insecure-redirect` | A redirect went to a plain HTTP URL. |
+| `hash-mismatch` | The file does not match `sha256`. |
+| `signature-invalid` | The file has no valid Authenticode signature. |
+| `signer-mismatch` | The signer name is not `signer`. |
+| `installer-start-failed` | Windows did not start the installer. |
+| `installer-timeout` | The installer exceeded its time limit. |
+| `installer-exit` | The installer exited with a failed status, in `exitCode`. |
+| `restart-started` | The installer exited with 1641. |
+| `installed-missing` | The `installed` path did not appear. |
+| `not-started` | An earlier failure stopped the app before it started. |
+| `unexpected-error` | An unexpected error occurred. The log holds the message. |
+| `registry-failed` | Windows did not set the registry value. |
+
+`processesRemain: true` marks an app whose job processes did not end.
+`cleanup: "left"` marks an app whose download stayed, because a running process holds it.
+The log names its path. Delete it after that process ends.
+`restartNeeded: true` marks exit status 3010.
+`C:\OEM\nix-config\provision.log` holds the log.
+The exit status is not 0 when an entry failed or when `result.json` could not be saved.
+To repeat the entries that are not present, run this in an administrator PowerShell in Windows:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\OEM\nix-config\provision.ps1 -ManifestPath C:\OEM\nix-config\manifest.json -ResultDirectory C:\OEM\nix-config
+```
 
 ## Noctalia preferences
 

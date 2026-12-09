@@ -1429,6 +1429,108 @@ Whether to enable WinBoat Windows applications through Podman.
 - Default: `false`
 - Example: `true`
 
+### `programs.winboat.guest.apps`
+
+Apps that a new Windows installation in WinBoat installs at its first desktop, in name order. An existing guest does not change. Requires `programs.winboat.enable`.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+- Example:
+
+  ```nix
+  {
+    example-app = {
+      url = "https://example.org/ExampleSetup.exe";
+      verify.signer = "Example Corporation";
+      arguments = [ "/S" ];
+      installed = "%LOCALAPPDATA%\\Example\\example.exe";
+    };
+  }
+
+  ```
+
+### `programs.winboat.guest.apps.<name>.arguments`
+
+Arguments of the installer, each passed as one argument. Include the no-restart switch of the installer.
+
+- Type: `list of string`
+- Default: `[ ]`
+- Example:
+
+  ```nix
+  [
+    "/S"
+  ]
+  ```
+
+### `programs.winboat.guest.apps.<name>.installed`
+
+Windows path that exists when the app is installed. It can hold `%VAR%` environment variable names.
+
+- Type: `non-empty string`
+- Default: none
+- Example: `"%LOCALAPPDATA%\\Example\\example.exe"`
+
+### `programs.winboat.guest.apps.<name>.url`
+
+HTTPS URL of the installer file.
+
+- Type: `string matching the pattern https://[^[:space:]]+`
+- Default: none
+
+### `programs.winboat.guest.apps.<name>.verify`
+
+Check of the downloaded file before it runs: exactly one of `sha256` and `signer`.
+
+- Type: `attribute-tagged union with choices: sha256, signer`
+- Default: none
+
+### `programs.winboat.guest.apps.<name>.verify.sha256`
+
+SHA-256 of the installer file, in hexadecimal.
+
+- Type: `string matching the pattern [0-9A-Fa-f]{64}`
+- Default: none
+
+### `programs.winboat.guest.apps.<name>.verify.signer`
+
+Simple name of the certificate that must sign the installer file with a valid Authenticode signature.
+
+- Type: `non-empty string`
+- Default: none
+
+### `programs.winboat.guest.registry`
+
+Registry values that a new Windows installation in WinBoat sets after the apps, by key and value name. Each key starts with `HKCU\` or `HKLM\`. The empty value name is the default value of the key.
+
+- Type: `attribute set of attribute set of (submodule)`
+- Default: `{ }`
+- Example:
+
+  ```nix
+  {
+    "HKCU\\Software\\Example".StartMinimized = {
+      type = "dword";
+      value = 1;
+    };
+  }
+
+  ```
+
+### `programs.winboat.guest.registry.<name>.<name>.type`
+
+Registry type of the value.
+
+- Type: `one of "dword", "qword", "string", "expandString", "multiString"`
+- Default: none
+
+### `programs.winboat.guest.registry.<name>.<name>.value`
+
+Data of the value: an integer for `dword` and `qword`, a string for `string` and `expandString`, a list of strings for `multiString`.
+
+- Type: `signed integer or string or list of string`
+- Default: none
+
 ### `programs.wine.enable`
 
 Whether to enable Wine and Winetricks.
