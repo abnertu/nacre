@@ -8,7 +8,7 @@ pkgs.runCommand "overview-refresh-tests"
     ];
   }
   ''
-    node ${./tests/test_refresh.js} ${../../files/home/.config/quickshell/overview/services/Refresh.js}
-    python ${./tests}/test_query.py ${../../files/home/.config/quickshell/overview/services} ${pkgs.qt6.qtdeclarative}/bin/qmltestrunner
+    node ${./tests/test_refresh.js} ${./config/services/Refresh.js}
+    python ${./tests}/test_query.py ${./config/services} ${pkgs.qt6.qtdeclarative}/bin/qmltestrunner
     touch "$out"
   ''

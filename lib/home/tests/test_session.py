@@ -75,6 +75,11 @@ class SessionTests(unittest.TestCase):
             ).exists()
         )
 
+    def test_overview_unit_comes_with_its_configuration(self):
+        # The unit follows the graphical-session switch; so must its files.
+        self.assertTrue((UNITS / "quickshell-overview.service").exists())
+        self.assertTrue((UNITS / "../../quickshell/overview/shell.qml").exists())
+
     def test_tray_consumers_and_degraded_launcher(self):
         names = ["tailscale-systray", "vesktop", "vicinae"]
         if EXPECTED["openrazer"]:

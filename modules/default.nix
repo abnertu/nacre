@@ -60,6 +60,12 @@
     ];
   };
   openrazer.module = ./openrazer/module.nix;
+  overview.home = [
+    {
+      switch = "graphical-session";
+      module = ./overview/home.nix;
+    }
+  ];
   packages.module = ./packages/module.nix;
   power-profiles.module = ./power-profiles/module.nix;
   powerpanel.module = ./powerpanel/module.nix;

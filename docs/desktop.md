@@ -2,7 +2,7 @@
 
 Autologin on tty1 runs the zsh login profile, which starts Hyprland through UWSM. The platform provides native graphical binaries: Arch packages or the NixOS system. See [NixOS](nixos.md) for the NixOS differences. Home Manager supplies configuration and user services. Each application has one startup owner. Activation starts new units, restarts changed units and stops removed units. Unchanged services continue to run.
 
-Noctalia owns the StatusNotifier watcher. Tray applications wait for it. Vicinae accepts a late watcher. Vesktop keeps compatibility flags in its own service. Sunshine captures through Wayland `wlr`. The development profile uses GPG-backed `pass` for password storage and Git credentials.
+Noctalia owns the StatusNotifier watcher. Tray applications wait for it. Vicinae accepts a late watcher. Vesktop keeps compatibility flags in its own service. Sunshine captures through Wayland `wlr`. The overview configuration deploys with the `graphical-session` switch while `desktop.overview.enable` is true. The development profile uses GPG-backed `pass` for password storage and Git credentials.
 
 ## Themes
 

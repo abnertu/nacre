@@ -6,7 +6,7 @@ Hyprland workspace grid with live previews, keyboard navigation and window drag 
 
 ## Usage
 
-Enable `desktop.overview.enable` and activate the home generation. The graphical-session module owns `quickshell-overview.service`; Home Manager projects this directory.
+Enable `desktop.overview.enable` and activate the home generation. The graphical-session module owns `quickshell-overview.service`. `modules/overview` projects this directory with the `graphical-session` switch.
 
 ```bash
 qs ipc -c overview call overview toggle
