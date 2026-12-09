@@ -219,11 +219,65 @@ mkdir -p .config/vesktop
 printf '%s\n' "$1" >.config/vesktop/settings.json
 EOF
 
+step 'Seed the AUR clone of the fixture base'
+# The fixture base exists on no AUR server: the update builds it from the
+# clone that it keeps below ~/.cache/nacre/aur/clones. Fixed identities make
+# the commit ids depend only on the files. The head is one commit ahead of
+# the lock, so a build of the head instead of the locked commit fails.
+fixture_git() {
+  env GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    GIT_AUTHOR_NAME=Nacre GIT_AUTHOR_EMAIL=nacre@example.invalid \
+    GIT_AUTHOR_DATE='2026-01-01T00:00:00Z' \
+    GIT_COMMITTER_NAME=Nacre GIT_COMMITTER_EMAIL=nacre@example.invalid \
+    GIT_COMMITTER_DATE='2026-01-01T00:00:00Z' git "$@"
+}
+fixture_tree=$work/aur-fixture fixture_bare=$work/aur-fixture.git
+seed=$home/.cache/nacre/aur/clones/nacre-aur-fixture
+mkdir -p "$fixture_tree"
+cp "$source_root/checks/container/aur-fixture/PKGBUILD" \
+  "$source_root/checks/container/aur-fixture/.SRCINFO" "$fixture_tree/"
+fixture_git init -q --object-format=sha1 --initial-branch=master "$fixture_tree"
+fixture_git -C "$fixture_tree" add PKGBUILD .SRCINFO
+fixture_git -C "$fixture_tree" commit -q -m 'Lock 0.0.1-1'
+fixture_commit=$(fixture_git -C "$fixture_tree" rev-parse HEAD)
+# Before the head commit: a fixture edit can leave it with nothing to commit.
+locked_commit=$(python3 -c 'import json, sys
+print(json.load(open(sys.argv[1]))["aurLock"]["nacre-aur-fixture-a"]["commit"])' \
+  "${switch%/bin/arch-switch}/share/arch-switch/config.json")
+[[ $fixture_commit == "$locked_commit" ]] ||
+  fail "the fixture AUR commit is $fixture_commit; set it in checks/container/package.nix"
+sed -i 's/^pkgrel=1$/pkgrel=2/' "$fixture_tree/PKGBUILD"
+sed -i 's/^\tpkgrel = 1$/\tpkgrel = 2/' "$fixture_tree/.SRCINFO"
+fixture_git -C "$fixture_tree" commit -q -a -m 'Head 0.0.1-2'
+fixture_git init -q --bare --object-format=sha1 --initial-branch=master "$fixture_bare"
+fixture_git -C "$fixture_tree" push -q "$fixture_bare" master
+# Unpack as the deployment user, who must own each file of the seed. Git
+# checks only the owner of the repository directory, so check the files too.
+as_user mkdir -p "$seed"
+tar -C "$fixture_bare" -c . | as_user_in tar -C "$seed" -x
+probe '0 1 128' as_user git -C "$seed" cat-file -e "$fixture_commit^{commit}" ||
+  fail "the deployment user cannot read the seeded AUR clone $seed"
+foreign=$(as_user find "$seed" ! -user "$user" -print -quit) ||
+  fail "query failed: find the files of the seeded AUR clone $seed"
+[[ -z $foreign ]] ||
+  fail "the seeded AUR clone holds $foreign, which $user does not own"
+
 step 'Update installs packages and converges'
 deploy update.log --update || {
   show update.log
+  # A clone in another directory means that arch-switch did not read the seed.
+  clones=$(as_user find "$home/.cache/nacre" -type d -name nacre-aur-fixture \
+    -exec test -e '{}/HEAD' ';' -exec test -d '{}/objects' ';' -print) ||
+    fail 'query failed: find the AUR clones of nacre-aur-fixture'
+  while IFS= read -r clone; do
+    [[ -z $clone || $clone == "$seed" ]] ||
+      fail "arch-switch keeps the AUR clone in $clone, not in the seed $seed"
+  done <<<"$clones"
   fail 'update failed'
 }
+if probe '0 1' podman exec "$name" pacman -Q noto-fonts-tc-vf; then
+  fail 'the update installed noto-fonts-tc-vf, which the container configuration withdraws'
+fi
 for package in "${locked[@]}"; do
   [[ $(podman exec "$name" pacman -Q "${package% *}") == "$package" ]] ||
     fail "AUR package ${package% *} is not installed at its locked version ${package#* }"
@@ -424,6 +478,10 @@ deploy_from "$withdrawn" withdrawn-update.log --update || {
 if probe '0 1' podman exec "$name" pacman -Q tree; then
   last_log="withdrawn-update.log"
   fail 'the withdrawn package tree stayed'
+fi
+if probe '0 1' podman exec "$name" pacman -Q nacre-aur-fixture-a; then
+  last_log="withdrawn-update.log"
+  fail 'the withdrawn AUR package nacre-aur-fixture-a stayed'
 fi
 
 step 'Redeploy the firewall for uninstall'

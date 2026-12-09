@@ -1,0 +1,10 @@
+pkgbase = nacre-aur-fixture
+	pkgdesc = Nacre container fixture: an AUR split base
+	pkgver = 0.0.1
+	pkgrel = 1
+	arch = any
+	license = MIT
+
+pkgname = nacre-aur-fixture-a
+
+pkgname = nacre-aur-fixture-b

@@ -5,6 +5,9 @@
   # The lifecycle test exercises the patched-package mechanism with a patched
   # tree (package.nix); Build Patched Noctalia builds the real package.
   desktop.noctalia.patch = false;
+  # The CJK font builds from a large upstream download on each run, which
+  # took over 30 minutes; the synthetic AUR base of package.nix stands in.
+  packages.noto-fonts-tc-vf.enable = false;
   # The image is newer than any locked date; follow the mirrors instead.
   arch.snapshot = lib.mkForce null;
   hardware.bluetooth.enable = false;

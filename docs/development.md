@@ -22,13 +22,14 @@ Run `just docs` after a change to an option declaration, `nacre --help`, the pac
 
 - Missing-package rejection and update.
 - A patched package build from a fixture PKGBUILD, and no rebuild on a second update.
+- An AUR build of a fixture split base at its locked commit, and the removal of its package after withdrawal.
 - Quiet repeat convergence and an unchanged plan.
 - A withdrawal generation that removes declared files, a unit, a drop-in and a sysctl value.
 - Uninstall, and a second uninstall that changes nothing.
 - Installation of a new minimal machine.
 - Nix store integrity.
 
-The test disables hardware and kernel features that the container cannot use.
+The test disables hardware and kernel features that the container cannot use. The container configuration withdraws `noto-fonts-tc-vf`, because its AUR build downloads a large source on each run. The script seeds the AUR clone of the fixture base in `~/.cache/nacre/aur/clones`, because no AUR server has that base.
 
 Each step prints its duration. The installation of a new machine prints three durations: the source copy and prerequisites, `nacre install`, and `nacre status` with `nacre changes`. The pacman cache persists in the `nacre-container-pacman` volume, pruned to one version of each package. The new machine gets a copy of `checks/fixtures/aur.lock`, so the AUR builds use fixed commits. `--keep` keeps the test container and the logs. A failed test keeps its logs and prints their directory. In Actions, Test Deployment Lifecycle uploads them as the `container-test-logs` artifact.
 

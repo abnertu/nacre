@@ -1,0 +1,20 @@
+# A stand-in AUR split base for the container test: it builds in seconds and
+# downloads nothing. Its base name differs from each package name.
+pkgbase=nacre-aur-fixture
+pkgname=(nacre-aur-fixture-a nacre-aur-fixture-b)
+pkgver=0.0.1
+pkgrel=1
+pkgdesc='Nacre container fixture: an AUR split base'
+arch=('any')
+license=('MIT')
+source=()
+
+package_nacre-aur-fixture-a() {
+  install -d "$pkgdir/usr/share/nacre-aur-fixture"
+  printf '%s\n' a >"$pkgdir/usr/share/nacre-aur-fixture/a"
+}
+
+package_nacre-aur-fixture-b() {
+  install -d "$pkgdir/usr/share/nacre-aur-fixture"
+  printf '%s\n' b >"$pkgdir/usr/share/nacre-aur-fixture/b"
+}
