@@ -189,19 +189,25 @@ deploy() {
   deploy_from "$deployment" "$@"
 }
 # Deploy the generation at $1 with log $2 and the remaining arguments.
+# Run COMMAND with its output in LOG. Actions folds the output into a group
+# of the live log, so a job that times out still shows where it stopped.
+logged() {
+  local log=$1
+  shift
+  local status=0
+  if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    printf '::group::%s\n' "$log"
+    "$@" 2>&1 | tee "$work/$log" || status=${PIPESTATUS[0]}
+    printf '::endgroup::\n'
+  else
+    "$@" >"$work/$log" 2>&1 || status=$?
+  fi
+  return "$status"
+}
 deploy_from() {
   local generation=$1 log=$2
   shift 2
-  local status=0
-  if [[ ${GITHUB_ACTIONS:-} == true ]]; then
-    # Actions folds each deployment into a group of the live log.
-    printf '::group::%s\n' "$log"
-    as_user "$generation/bin/$binary" "$@" 2>&1 | tee "$work/$log" || status=${PIPESTATUS[0]}
-    printf '::endgroup::\n'
-  else
-    as_user "$generation/bin/$binary" "$@" >"$work/$log" 2>&1 || status=$?
-  fi
-  return "$status"
+  logged "$log" as_user "$generation/bin/$binary" "$@"
 }
 show() {
   last_log=$1
@@ -687,8 +693,7 @@ nacre() {
 }
 step 'nacre install deploys a new minimal machine from the template'
 # A locale without a suffix and with a modifier.
-nacre install --yes --role minimal --timezone UTC --locale sr_RS@latin \
-  >"$work/install.log" 2>&1 || {
+logged install.log nacre install --yes --role minimal --timezone UTC --locale sr_RS@latin || {
   show install.log
   fail 'nacre install failed'
 }
