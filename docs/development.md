@@ -32,12 +32,15 @@ Run `just docs` after a change to an option declaration, `nacre --help`, the pac
 - Nix store integrity.
 
 The test disables hardware and kernel features that the container cannot use. The script seeds the AUR clone of the fixture base in `~/.cache/nacre/aur/clones`, because no AUR server has that base.
+The container uses the pasta network on every host. It gets the flake inputs from the host store, so `nacre install` fetches no flake input. Each deployment stops after 10 minutes and fails with its log.
 
-Each step prints its duration. The installation of a new machine prints three durations: the source copy and prerequisites, `nacre install`, and `nacre status` with `nacre changes`. The pacman cache persists in the `nacre-container-pacman` volume, pruned to one version of each package. The AUR sources persist in the `nacre-container-aur-sources` volume, with the sources of the last built commit of each AUR base. The new machine gets a copy of `checks/fixtures/aur.lock`, so the AUR builds use fixed commits. `--keep` keeps the test container and the logs. A failed test keeps its logs and prints their directory. In Actions, Test Deployment Lifecycle uploads them as the `container-test-logs` artifact.
+Each step prints its duration. The installation of a new machine prints three durations: the source copy and prerequisites, `nacre install`, and `nacre status` with `nacre changes`. The pacman cache persists in the `nacre-container-pacman` volume, pruned to one version of each package. The AUR sources persist in the `nacre-container-aur-sources` volume, with the sources of the last built commit of each AUR base. The new machine gets a copy of `checks/fixtures/aur.lock`, so the AUR builds use fixed commits. `--keep` keeps the test container and the logs. A failed test keeps its logs and prints their directory. In Actions, Test Deployment Lifecycle uploads them as the `container-test-logs` artifact, also after a cancellation.
 
 `just aur-lock` moves `checks/fixtures/aur.lock` to the AUR head with `--yes`, without a review. It sets `NACRE_AUR_LOCK`, which replaces the lock path of `nacre upgrade aur`. Run it when the fixture declares a new AUR package.
 
 `just check-noctalia` builds, tests and installs the patched Noctalia package with makepkg in an Arch container. It keeps a ccache in `~/.cache/nacre/ccache` unless you give another directory.
+
+[`checks/arch.json`](../checks/arch.json) locks the Arch base of the Arch containers: an Arch Linux Archive date and an `archlinux` image from the day before. The container test, `just check-noctalia` and the Hyprland job of Validate install the packages of that date. A test result then changes only with the code or with this lock. Update Flake Lock moves the lock to yesterday each week. To move it by hand, run `python3 scripts/arch_pin.py update`.
 
 ## Workflows
 
@@ -48,7 +51,7 @@ Each step prints its duration. The installation of a new machine prints three du
 | Test ISO Installation | installer changes in pushes to `main` and pull requests, request | fresh and restore ISO installations; with the `patched_noctalia` input, as in Publish Release, the fresh one builds the patched Noctalia |
 | Build Patched Noctalia | Noctalia and lock changes in pushes to `main` and pull requests, weekly, request | `just check-noctalia` |
 | Publish Release | a `v*` tag; a request runs the gates only | all four workflows above, then the release |
-| Update Flake Lock | weekly, request | a lock update pull request, with each workflow above |
+| Update Flake Lock | weekly, request | a pull request that updates the flake inputs and `checks/arch.json`, with each workflow above |
 
 ## Native Runner test
 

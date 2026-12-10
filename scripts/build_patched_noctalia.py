@@ -13,7 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-IMAGE = "docker.io/archlinux/archlinux:latest"
+import arch_pin
+
 NAME = "nacre-patched-noctalia"
 BUILDER = "builder"
 # The fixture machine enables the desktop and the patch.
@@ -36,6 +37,7 @@ BUILDENV=("${BUILDENV[@]/#!ccache/ccache}")
 """
 PREPARE = f"""\
 set -euo pipefail
+printf '%s' "$MIRRORLIST" > /etc/pacman.d/mirrorlist
 # shellcheck disable=SC2086 # word splitting is the point
 pacman -Syu --noconfirm --needed ccache sudo $PACKAGES
 useradd --create-home {BUILDER}
@@ -91,6 +93,8 @@ def inventory(repo: Path) -> str:
 def build(repo: Path, ccache: Path) -> None:
     directory = pkgbuild(repo)
     packages = inventory(repo)
+    # checks/arch.json locks the image and the archive date of its packages.
+    lock = arch_pin.load()
     ccache.mkdir(parents=True, exist_ok=True)
     work = ccache.parent / "nacre-patched-noctalia-conf"
     work.mkdir(exist_ok=True)
@@ -102,13 +106,15 @@ def build(repo: Path, ccache: Path) -> None:
         "--volume", f"{directory}:/pkgbuild:ro",
         "--volume", f"{ccache}:/ccache:U",
         "--volume", f"{work}/makepkg-ccache.conf:/makepkg-ccache.conf:ro",
-        IMAGE, "sleep", "infinity",
+        lock["image"], "sleep", "infinity",
     )  # fmt: skip
     try:
         podman(
             "exec",
             "--env",
             f"PACKAGES={packages}",
+            "--env",
+            f"MIRRORLIST={arch_pin.mirrorlist(lock)}",
             NAME,
             "bash",
             "-c",

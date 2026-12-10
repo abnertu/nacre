@@ -25,7 +25,10 @@ done
 
 source_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly name=nacre-container-test
-readonly image=docker.io/archlinux/archlinux:latest
+# checks/arch.json locks the image and the archive date of its packages.
+image=$(python3 "$source_root/scripts/arch_pin.py" image)
+snapshot=$(python3 "$source_root/scripts/arch_pin.py" snapshot)
+readonly image snapshot
 # The longest deployment takes about 5 minutes. A stalled command fails with
 # its log at this limit, before the job timeout cancels the run without one.
 readonly command_limit=600
@@ -140,9 +143,8 @@ done
 [[ $state == running || $state == degraded ]] || fail "systemd did not start: $state"
 
 step 'Prepare the image and the deployment user'
-if [[ -r /etc/pacman.d/mirrorlist ]]; then
-  podman cp /etc/pacman.d/mirrorlist "$name:/etc/pacman.d/mirrorlist"
-fi
+python3 "$source_root/scripts/arch_pin.py" mirrorlist |
+  podman exec -i "$name" tee /etc/pacman.d/mirrorlist >/dev/null
 # The image strips locale sources and documentation through NoExtract.
 podman exec -i "$name" bash -euo pipefail -s "$user" "$home" "$(uname -r)" <<'EOF'
 user=$1 home=$2
@@ -644,6 +646,11 @@ if probe '0 1' podman exec "$name" sh -c 'set -- /nix/var/nix/profiles/nix-confi
   fail 'uninstall kept the system generations'
 fi
 podman exec "$name" pacman -Q >/dev/null || fail 'pacman is unusable after uninstall'
+# The mirrorlist from before Nacre equals its declaration. Uninstall must
+# restore it, not remove it as a file that Nacre created.
+podman exec "$name" cat /etc/pacman.d/mirrorlist 2>&1 |
+  cmp -s - <(python3 "$source_root/scripts/arch_pin.py" mirrorlist) ||
+  fail 'uninstall did not restore the mirrorlist from before Nacre'
 if probe '0 1' podman exec "$name" pacman -Q tree; then
   fail 'uninstall kept the package tree that Nacre installed'
 fi
@@ -708,7 +715,8 @@ nacre() {
 }
 step 'nacre install deploys a new minimal machine from the template'
 # A locale without a suffix and with a modifier.
-logged install.log nacre install --yes --role minimal --timezone UTC --locale sr_RS@latin || {
+logged install.log nacre install --yes --role minimal --timezone UTC --locale sr_RS@latin \
+  --snapshot "$snapshot" || {
   show install.log
   fail 'nacre install failed'
 }
@@ -744,8 +752,10 @@ podman exec "$name" nix-store --verify --check-contents >"$work/verify.log" 2>&1
 
 # The test container mounts the package cache volume; one version per package keeps it small.
 step 'Prune the package cache'
+# The update installed pacman-contrib and uninstall removed it, so the cache
+# and the synced databases still have it: no download.
 podman exec "$name" bash -euo pipefail -c '
-  pacman -Sy --noconfirm --needed pacman-contrib >/dev/null
+  pacman -S --noconfirm --needed pacman-contrib >/dev/null
   paccache -rk1 -c /var/cache/pacman/pkg'
 
 step_done

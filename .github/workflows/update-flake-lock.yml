@@ -1,9 +1,10 @@
 name: Update Flake Lock
 
-# Proposes a reviewed lock update; merging the pull request is the intentional
-# adoption step. Pull requests opened with GITHUB_TOKEN start no workflows, but
-# workflow_dispatch does, so this job dispatches each workflow that reads
-# flake.lock on the pull request branch, where their results show on it.
+# Proposes a reviewed lock update of the flake inputs and of the Arch base of
+# the test containers (checks/arch.json); merging the pull request is the
+# intentional adoption step. Pull requests opened with GITHUB_TOKEN start no
+# workflows, but workflow_dispatch does, so this job dispatches each workflow
+# that reads these locks on the pull request branch, where their results show.
 on:
   schedule:
     - cron: "41 2 * * 1"
@@ -37,7 +38,9 @@ jobs:
         run: |
           nix flake update 2> update.log
           cat update.log
-          if git diff --quiet flake.lock; then
+          python3 scripts/arch_pin.py update
+          git diff checks/arch.json
+          if git diff --quiet flake.lock checks/arch.json; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -61,9 +64,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -C "$branch"
-          git commit -m "chore(flake): update inputs" -m "$(sed -n '/Updated input/,$p' update.log)" flake.lock
+          git commit -m "chore(flake): update inputs" -m "$(sed -n '/Updated input/,$p' update.log)" \
+            -m "Arch base: $(python3 scripts/arch_pin.py snapshot)" flake.lock checks/arch.json
           git push --force origin "$branch"
-          body="Weekly \`nix flake update\`. Validate, Test Deployment Lifecycle, Test ISO Installation and Build Patched Noctalia run on this branch; review the input changes and their results, then merge to adopt them."
+          body="Weekly \`nix flake update\` and Arch base move. Validate, Test Deployment Lifecycle, Test ISO Installation and Build Patched Noctalia run on this branch; review the input changes and their results, then merge to adopt them."
           if gh pr view "$branch" --json state --jq .state 2>/dev/null | grep -q OPEN; then
             gh pr edit "$branch" --body "$body"
           else

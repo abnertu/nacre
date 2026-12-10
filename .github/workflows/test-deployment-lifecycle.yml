@@ -20,6 +20,7 @@ on:
       - roles/**
       - scripts/**
       - templates/**
+      - checks/arch.json
       - checks/container/**
       - checks/fixtures/**
       - checks/parity/**

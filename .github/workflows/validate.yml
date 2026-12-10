@@ -171,21 +171,23 @@ jobs:
     name: Validate Hyprland Configuration
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    container: archlinux:latest
     steps:
-      - name: Install Hyprland and Lua Validation Tools
-        run: pacman -Syu --noconfirm --needed diffutils git just lua stylua luacheck lua-language-server hyprland python
-
       - name: Check Out Source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Validate Hyprland as an Unprivileged User
+      # checks/arch.json locks the image and the archive date of its packages.
+      - name: Validate Hyprland as an Unprivileged User in Arch
         run: |
-          useradd --create-home ci
-          chown -R ci "$GITHUB_WORKSPACE"
-          runuser -u ci -- just check-hyprland
+          docker run --rm --volume "$PWD:/src" --workdir /src \
+            --env MIRRORLIST="$(python3 scripts/arch_pin.py mirrorlist)" \
+            "$(python3 scripts/arch_pin.py image)" bash -euo pipefail -c '
+              printf "%s" "$MIRRORLIST" > /etc/pacman.d/mirrorlist
+              pacman -Syu --noconfirm --needed diffutils git just lua stylua luacheck lua-language-server hyprland python
+              useradd --create-home ci
+              chown -R ci /src
+              runuser -u ci -- just check-hyprland'
 
   build_package_check:
     name: Build ${{ matrix.check }}

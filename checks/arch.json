@@ -1,0 +1,5 @@
+{
+  "snapshot": "2026-12-09",
+  "image": "docker.io/archlinux/archlinux@sha256:673b45ad77bdadd4e6a628fcfb023f079a4c54ea03b9fbcad59f461f7a3771a2",
+  "mirror": "https://geo.mirror.pkgbuild.com/$repo/os/$arch"
+}
