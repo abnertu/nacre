@@ -26,6 +26,9 @@ done
 source_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 readonly name=nacre-container-test
 readonly image=docker.io/archlinux/archlinux:latest
+# The longest deployment takes about 5 minutes. A stalled command fails with
+# its log at this limit, before the job timeout cancels the run without one.
+readonly command_limit=600
 work=$(mktemp -d)
 cleanup() {
   local status=$?
@@ -124,7 +127,8 @@ print(json.load(open(sys.argv[1]))["adapterPython"])' "${switch%/bin/arch-switch
 step 'Start the systemd container'
 podman rm -f "$name" >/dev/null 2>&1 || true
 # Podman bind-mounts /etc/hostname, so the deployment can only confirm it.
-podman run -d --name "$name" --hostname "$hostname" --systemd=always --privileged \
+# Each Podman version has its own default network; pasta is the same everywhere.
+podman run -d --name "$name" --hostname "$hostname" --systemd=always --privileged --network pasta \
   -v nacre-container-pacman:/var/cache/pacman/pkg \
   -v nacre-container-aur-sources:/var/cache/nacre-aur-sources \
   "$image" /usr/lib/systemd/systemd >/dev/null
@@ -207,7 +211,7 @@ logged() {
 deploy_from() {
   local generation=$1 log=$2
   shift 2
-  logged "$log" as_user "$generation/bin/$binary" "$@"
+  logged "$log" as_user timeout --kill-after=30 "$command_limit" "$generation/bin/$binary" "$@"
 }
 show() {
   last_log=$1
@@ -666,6 +670,17 @@ podman exec "$name" mkdir -p /tmp/nacre-src
 git -C "$source_root" ls-files -z --cached |
   tar -C "$source_root" --null -T - -c |
   podman exec -i "$name" tar -C /tmp/nacre-src -x
+# The flake inputs that this host has fetched. Nix in the container then
+# fetches no input source.
+mapfile -t inputs < <(nix flake archive --json "$source_root" | python3 -c 'import json, sys
+def paths(node):
+    yield node["path"]
+    for child in node.get("inputs", {}).values():
+        yield from paths(child)
+print(*paths(json.load(sys.stdin)), sep="\n")')
+((${#inputs[@]})) || fail 'nix flake archive listed no input'
+mapfile -t inputs < <(nix-store --query --requisites "${inputs[@]}")
+nix-store --export "${inputs[@]}" | podman exec -i "$name" nix-store --import >/dev/null
 machine=$home/.config/nacre
 # A user flake from the template, pointed at that source, plus the overrides
 # a rootless container needs; install then renders configuration.nix itself.
@@ -688,7 +703,7 @@ bsdtar --format=newc -C "$image" -cf "$image/archive.img" init
 install -Dm 600 "$image/archive.img" /boot/initramfs-linux.img
 EOF
 nacre() {
-  as_user nix --extra-experimental-features 'nix-command flakes' \
+  as_user timeout --kill-after=30 "$command_limit" nix --extra-experimental-features 'nix-command flakes' \
     run path:/tmp/nacre-src#nacre -- "$@"
 }
 step 'nacre install deploys a new minimal machine from the template'
