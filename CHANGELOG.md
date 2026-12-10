@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.28.2 (2026-12-10)
+
+### Fixes
+
+- **winboat**: Start guest installers with the shell's command line
+
 ## 0.28.1 (2026-12-10)
 
 ### Fixes
