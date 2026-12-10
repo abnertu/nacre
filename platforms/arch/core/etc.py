@@ -12,6 +12,7 @@ from typing import cast
 import grub
 from nix_adapter import Change, Conflict, Files
 from receipts import (
+    INSTALL_LINE,
     INTENT,
     NIX_CONF,
     RECEIPT_LINE,
@@ -184,7 +185,11 @@ class Etc(Store):
         if load_receipt(self.files) is not None:
             return
         lines = self.files.read(NIX_CONF).splitlines()
-        if "# BEGIN nix-config settings" in lines and RECEIPT_LINE not in lines:
+        if (
+            "# BEGIN nix-config settings" in lines
+            and RECEIPT_LINE not in lines
+            and INSTALL_LINE not in lines
+        ):
             raise Conflict(
                 "this host was deployed by an older Nacre without receipts; "
                 "run `nacre uninstall` with that version, then deploy this one"

@@ -983,6 +983,11 @@ STATE = "var/lib/nix-config/arch"
 OLD_BLOCK = (
     "# BEGIN nix-config settings\ntrusted-users = root\n# END nix-config settings\n"
 )
+# The block that scripts/install.sh writes before the first deployment.
+INSTALL_BLOCK = (
+    "# BEGIN nix-config settings\n# nix-config install 1\n"
+    "trusted-users = root @wheel tester\n# END nix-config settings\n"
+)
 
 
 class EtcHarness(Harness):
@@ -1218,6 +1223,15 @@ class EtcTests(EtcHarness):
         (self.root / "etc/nix/nix.conf").write_text(OLD_BLOCK)
         with self.assertRaisesRegex(Conflict, "older Nacre.*nacre uninstall"):
             self.core().preflight()
+
+    def test_installed_host_keeps_an_identical_file_from_before_nacre(self):
+        (self.root / "etc/nix/nix.conf").write_text(INSTALL_BLOCK)
+        self.existing("hosts", "nacre\n")
+        self.manifest["etc"] = [entry("hosts", "nacre\n")]
+        self.deploy()
+        self.manifest["etc"] = []
+        self.deploy()
+        self.assertEqual(self.path("hosts").read_text(), "nacre\n")
 
     def test_block_with_the_receipt_line_is_a_lost_receipt_not_an_old_host(self):
         self.deploy()
