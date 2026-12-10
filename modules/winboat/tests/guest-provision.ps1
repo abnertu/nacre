@@ -23,7 +23,7 @@ $OtherSigner = 'Nacre Other Publisher'
 $RegistryRoot = 'Software\NacreFixture'
 $Scenarios = @('fixture', 'sha256', 'rerun', 'reject', 'isolate', 'restart-needed',
     'restart-started', 'timeout', 'late-child', 'stall', 'manifest', 'exception', 'redirect', 'held',
-    'survive', 'cleanup-left', 'work-root', 'unsaved', 'empty')
+    'survive', 'cleanup-left', 'work-root', 'unsaved', 'empty', 'command-line')
 
 $Provisioner = Join-Path $PayloadDirectory 'provision.ps1'
 $FixtureManifest = Join-Path $PayloadDirectory 'manifest.json'
@@ -134,6 +134,8 @@ public class NacreFixtureServer {
 '@
 
 # The synthetic installer. It expands %VAR% names in its own arguments.
+# Without --marker or --create, it reads NACRE_FIXTURE_MARKER or
+# NACRE_FIXTURE_CREATE.
 $InstallerSource = @'
 using System;
 using System.Collections.Generic;
@@ -178,6 +180,10 @@ public static class NacreFixtureInstaller {
             options[argument.Substring(2, equals - 2)] = Environment.ExpandEnvironmentVariables(argument.Substring(equals + 1));
         }
         string value;
+        foreach (string name in new string[] { "marker", "create" }) {
+            string fallback = Environment.GetEnvironmentVariable("NACRE_FIXTURE_" + name.ToUpperInvariant());
+            if (!options.ContainsKey(name) && !String.IsNullOrEmpty(fallback)) { options[name] = fallback; }
+        }
         int id = Process.GetCurrentProcess().Id;
         string pidlog = options.TryGetValue("pidlog", out value) ? value : null;
         string inherit = pidlog == null ? "" : " --pidlog=" + Quote(pidlog);
@@ -188,6 +194,8 @@ public static class NacreFixtureInstaller {
             Dictionary<string, object> marker = new Dictionary<string, object>();
             marker["pid"] = id;
             marker["arguments"] = args;
+            marker["commandLine"] = Environment.CommandLine;
+            marker["path"] = Process.GetCurrentProcess().MainModule.FileName;
             File.WriteAllText(Path.Combine(value, id + ".json"), json.Serialize(marker));
         }
         if (options.TryGetValue("check-pids", out value)) {
@@ -229,6 +237,25 @@ public static class NacreFixtureInstaller {
         }
         if (options.TryGetValue("sleep", out value)) { Thread.Sleep(int.Parse(value) * 1000); }
         return options.TryGetValue("exit", out value) ? int.Parse(value) : 0;
+    }
+}
+'@
+
+# Resolves a path to its long form, without 8.3 short names.
+$LongPathSource = @'
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class NacreFixturePath {
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    private static extern uint GetLongPathName(string shortPath, StringBuilder longPath, uint length);
+
+    public static string Long(string path) {
+        StringBuilder buffer = new StringBuilder(32768);
+        uint length = GetLongPathName(path, buffer, (uint)buffer.Capacity);
+        if (length == 0 || length >= buffer.Capacity) { throw new Win32Exception(); }
+        return buffer.ToString();
     }
 }
 '@
@@ -353,7 +380,8 @@ function Assert-PortFree([int]$Port) {
 function New-Root {
     $path = Join-Path ([System.IO.Path]::GetTempPath()) ('nacre-provision-' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $path | Out-Null
-    $path
+    # The command-line scenario compares paths that hold no short names.
+    [NacreFixturePath]::Long($path)
 }
 
 # A scenario directory: served files, markers, results and the temporary
@@ -402,8 +430,9 @@ function New-Manifest($Apps, $Registry) {
 # Runs the provisioner with its public parameters. Returns the exit status,
 # the result and the elapsed time.
 # A -Temp path replaces the case's temporary directory. -BlockResult puts a
-# directory where result.json goes.
-function Invoke-Provisioner([string]$Case, $Manifest, [hashtable]$Limits = @{}, [string]$Temp, [switch]$BlockResult) {
+# directory where result.json goes. -Environment sets variables for this run.
+function Invoke-Provisioner([string]$Case, $Manifest, [hashtable]$Limits = @{}, [string]$Temp, [switch]$BlockResult,
+    [hashtable]$Environment = @{}) {
     $manifestPath = Join-Path $Case 'manifest.json'
     if ($Manifest -is [string]) { Copy-Item -LiteralPath $Manifest -Destination $manifestPath -Force }
     else { Write-Json $manifestPath $Manifest }
@@ -414,6 +443,8 @@ function Invoke-Provisioner([string]$Case, $Manifest, [hashtable]$Limits = @{}, 
         '-ManifestPath', $manifestPath, '-ResultDirectory', $resultDirectory)
     foreach ($key in $Limits.Keys) { $arguments += @("-$key", [string]$Limits[$key]) }
     $saved = @{ TEMP = $env:TEMP; TMP = $env:TMP; NACRE_PROVISION_TEST_ROOT = $env:NACRE_PROVISION_TEST_ROOT }
+    foreach ($key in $Environment.Keys) { $saved[$key] = [System.Environment]::GetEnvironmentVariable($key) }
+    foreach ($key in $Environment.Keys) { Set-Item -Path "env:$key" -Value $Environment[$key] }
     $env:TEMP = if ($Temp) { $Temp } else { Join-Path $Case 'temp' }
     $env:TMP = $env:TEMP
     $env:NACRE_PROVISION_TEST_ROOT = $script:Root
@@ -429,7 +460,10 @@ function Invoke-Provisioner([string]$Case, $Manifest, [hashtable]$Limits = @{}, 
         $exit = $process.ExitCode
     } finally {
         $watch.Stop()
-        foreach ($key in $saved.Keys) { Set-Item -Path "env:$key" -Value $saved[$key] }
+        foreach ($key in $saved.Keys) {
+            if ($null -eq $saved[$key]) { Remove-Item -Path "env:$key" -ErrorAction SilentlyContinue }
+            else { Set-Item -Path "env:$key" -Value $saved[$key] }
+        }
     }
     $resultFile = Join-Path $resultDirectory 'result.json'
     $result = $null
@@ -957,6 +991,49 @@ $Tests['empty'] = {
     Assert-Equal $entries.Count 0 'number of entries'
 }
 
+# Each installer gets the command line of an interactive start: its path in
+# double quotes, the arguments and one trailing space.
+$Tests['command-line'] = {
+    $case = New-Case 'command-line'
+    $runs = [ordered]@{ 'with-arguments' = @('/S', '/quiet'); 'no-arguments' = @() }
+    $expected = @{ 'with-arguments' = ' /S /quiet '; 'no-arguments' = ' ' }
+    $failures = @()
+    foreach ($name in $runs.Keys) {
+        Add-Served $case "$name.exe" 'signed' | Out-Null
+        $run = Join-Path $case $name
+        foreach ($sub in @('markers', 'result', 'temp')) { New-Item -ItemType Directory -Path (Join-Path $run $sub) -Force | Out-Null }
+        $installed = Join-Path $run 'apps\app.exe'
+        $app = [ordered]@{ name = $name; url = "$Prefix$name.exe"; verify = @{ signer = $Signer }; arguments = @($runs[$name]); installed = $installed }
+        $result = Invoke-Provisioner $run (New-Manifest @($app) @()) -Environment @{
+            NACRE_FIXTURE_MARKER = Join-Path $run 'markers'
+            NACRE_FIXTURE_CREATE = $installed
+        }
+        $markers = @(Get-Markers $run)
+        if ($markers.Count -ne 1) {
+            $status = if ($result.Result) { @($result.Result.entries | ForEach-Object { "$($_.status) $($_.reason)" }) -join ', ' } else { 'no result' }
+            $failures += "${name}: $($markers.Count) installer runs ($status)"
+            continue
+        }
+        $raw = [string]$markers[0].commandLine
+        $path = [string]$markers[0].path
+        if (-not $raw.StartsWith('"' + $path + '"', [System.StringComparison]::OrdinalIgnoreCase)) {
+            $failures += "${name}: the command line does not start with the quoted path [$path]"
+        }
+        # The rest follows the path and one closing quote after it.
+        $at = $raw.IndexOf($path, [System.StringComparison]::OrdinalIgnoreCase)
+        $rest = $raw
+        if ($at -ge 0) {
+            $rest = $raw.Substring($at + $path.Length)
+            if ($rest.StartsWith('"')) { $rest = $rest.Substring(1) }
+        }
+        if (-not [string]::Equals($rest, $expected[$name], [System.StringComparison]::Ordinal)) {
+            $failures += "${name}: the rest is [$rest], expected [$($expected[$name])]"
+        }
+        if ($failures.Count -gt 0 -and $failures[-1].StartsWith("${name}:")) { $failures += "${name}: raw [$raw]" }
+    }
+    if ($failures.Count -gt 0) { Fail ($failures -join '; ') }
+}
+
 # Setup, run, cleanup.
 
 $results = [ordered]@{}
@@ -968,6 +1045,7 @@ $PlainServer = $null
 try {
     Assert-PortFree $Port
     Assert-PortFree $PlainPort
+    Add-Type -TypeDefinition $LongPathSource
     $Root = New-Root
     $tools = Join-Path $Root 'tools'
     New-Item -ItemType Directory -Path $tools | Out-Null

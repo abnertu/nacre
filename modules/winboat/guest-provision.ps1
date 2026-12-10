@@ -5,9 +5,9 @@
 # not present.
 #
 # Each app installer downloads over HTTPS, passes its verification and runs
-# inside its own job object. The result directory receives result.json and
-# provision.log. The exit status is 0 only when no entry failed and
-# result.json is saved.
+# inside its own job object, with the command line of an interactive start.
+# The result directory receives result.json and provision.log. The exit
+# status is 0 only when no entry failed and result.json is saved.
 param(
     [Parameter(Mandatory = $true)][string]$ManifestPath,
     [Parameter(Mandatory = $true)][string]$ResultDirectory,
@@ -469,7 +469,10 @@ function Install-App($App, [string]$Work) {
         $entry.reason = Test-Installer $App $file
         if ($entry.reason) { return $entry }
         Initialize-Job
-        $commandLine = (@($file) + @($App.arguments) | ForEach-Object { ConvertTo-Argument $_ }) -join ' '
+        # The command line of an interactive start, as ShellExecuteEx gives
+        # it: the quoted path, the arguments and one trailing space. Some
+        # installers take another branch when their parameters lack it.
+        $commandLine = ((@('"' + $file + '"') + @($App.arguments | ForEach-Object { ConvertTo-Argument $_ })) -join ' ') + ' '
         # A neutral working directory, so that a started app does not hold
         # the download directory.
         $neutral = [System.IO.Path]::GetTempPath()

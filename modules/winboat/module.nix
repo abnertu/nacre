@@ -51,8 +51,8 @@ let
       };
       installed = lib.mkOption {
         type = types.nonEmptyStr;
-        example = "%LOCALAPPDATA%\\Example\\example.exe";
-        description = "Windows path that exists when the app is installed. It can hold `%VAR%` environment variable names.";
+        example = "%LOCALAPPDATA%\\Example\\Data\\settings.ini";
+        description = "Windows path that proves a complete installation. The launcher of an app can exist after an incomplete installation. It can hold `%VAR%` environment variable names.";
       };
     };
   };
@@ -70,7 +70,7 @@ in
               url = "https://example.org/ExampleSetup.exe";
               verify.signer = "Example Corporation";
               arguments = [ "/S" ];
-              installed = "%LOCALAPPDATA%\\Example\\example.exe";
+              installed = "%LOCALAPPDATA%\\Example\\Data\\settings.ini";
             };
           }
         '';

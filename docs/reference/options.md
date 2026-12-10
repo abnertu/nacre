@@ -1443,7 +1443,7 @@ Apps that a new Windows installation in WinBoat installs at its first desktop, i
       url = "https://example.org/ExampleSetup.exe";
       verify.signer = "Example Corporation";
       arguments = [ "/S" ];
-      installed = "%LOCALAPPDATA%\\Example\\example.exe";
+      installed = "%LOCALAPPDATA%\\Example\\Data\\settings.ini";
     };
   }
 
@@ -1465,11 +1465,11 @@ Arguments of the installer, each passed as one argument. Include the no-restart 
 
 ### `programs.winboat.guest.apps.<name>.installed`
 
-Windows path that exists when the app is installed. It can hold `%VAR%` environment variable names.
+Windows path that proves a complete installation. The launcher of an app can exist after an incomplete installation. It can hold `%VAR%` environment variable names.
 
 - Type: `non-empty string`
 - Default: none
-- Example: `"%LOCALAPPDATA%\\Example\\example.exe"`
+- Example: `"%LOCALAPPDATA%\\Example\\Data\\settings.ini"`
 
 ### `programs.winboat.guest.apps.<name>.url`
 

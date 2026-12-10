@@ -92,7 +92,7 @@ programs.winboat.guest = {
     url = "https://example.org/ExampleSetup.exe";
     verify.signer = "Example Corporation";
     arguments = [ "/S" ];
-    installed = "%LOCALAPPDATA%\\Example\\example.exe";
+    installed = "%LOCALAPPDATA%\\Example\\Data\\settings.ini";
   };
   registry."HKCU\\Software\\Example".StartMinimized = {
     type = "dword";
@@ -116,6 +116,11 @@ If a process of a failed job does not end, the later apps do not start.
 An app whose `installed` path exists is `present`, also after such a failure.
 The registry values apply also when apps fail.
 Sign-in to each app stays manual.
+
+Set `installed` to a path that only a complete installation creates.
+The launcher of an app can exist after an incomplete installation.
+The installer gets the command line of an interactive start: the quoted program path, the declared arguments and one trailing space.
+Windows runs each session of the installed user elevated, so an installer always has administrator rights.
 
 Pass the no-restart switch of each installer in `arguments`.
 A restart that an installer starts ends the installation before the guest server installs.
