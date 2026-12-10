@@ -44,7 +44,7 @@ The renewal ends with `arch-switch`, before the home stage. After the home stage
 ![Revert the declaration, plan, switch, probe both and plan again](assets/demo-withdraw.gif)
 
 The recording reverts a commit that declared one file and one service. The switch removes both, and the next plan is empty.
-The [recording sources](assets/demo/README.md) state how it was made.
+The recording runs in a disposable Arch container, which has no kernel of its own.
 
 A withdrawn resource returns to its state before Nacre. [Native files](native-files.md) and [Packages](packages.md) give the rules for each kind.
 

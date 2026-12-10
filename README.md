@@ -14,9 +14,8 @@ A commit declares one file and one service. `nacre build` builds that declaratio
 
 A revert of that commit withdraws both, and the next plan is empty.
 
-Both recordings run at 1x in a disposable Arch container, which has no kernel of its own.
+Both recordings run in a disposable Arch container, which has no kernel of its own.
 Dependencies were cached, and the base packages were installed before the recording.
-See the [recording sources](docs/assets/demo/README.md).
 
 ## What it does
 
