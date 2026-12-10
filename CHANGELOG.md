@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.28.3 (2026-12-10)
+
+### Fixes
+
+- **winboat**: Redirect host cameras to Windows apps
+
+### Documentation
+
+- **readme**: Drop the recorder link and the speed from the demo caption
+
 ## 0.28.2 (2026-12-10)
 
 ### Fixes
