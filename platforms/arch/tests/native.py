@@ -9,6 +9,7 @@ import shutil
 import signal
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 # makepkg runs in a clean environment; the fakes live in <root>/bin.
@@ -17,7 +18,74 @@ state_path = root / "state.json"
 state = json.loads(state_path.read_text())
 command = Path(sys.argv[0]).name
 args = sys.argv[1:]
+# With state "sudo_password", sudo asks for a password. "timestamp" keeps
+# <root>/sudo-timestamp until a fake removes it; "never" keeps none.
+# Each prompt is a line of sudo-prompts, each call without -n a line of
+# sudo-calls, and each -v, -n -v and build a line of sudo-validations.
+timestamp = root / "sudo-timestamp"
+
+
+def append(name, line):
+    with (root / name).open("a") as events:
+        events.write(line + "\n")
+
+
+def validations():
+    path = root / "sudo-validations"
+    return path.read_text().splitlines() if path.exists() else []
+
+
+def wait_for(done, limit=20):
+    """Wait until `done()` holds or `limit` seconds pass; return whether it held."""
+    end = time.monotonic() + limit
+    while not done():
+        if time.monotonic() > end:
+            return False
+        time.sleep(0.02)
+    return True
+
+
+def wait_for_renewals(wanted):
+    """Wait for `wanted` renewals after this point; else expire the timestamp."""
+    start = len(validations())
+
+    def renewed():
+        later = validations()[start:]
+        return sum(line.startswith("-n -v") for line in later) >= wanted
+
+    if wanted and not wait_for(renewed):
+        timestamp.unlink(missing_ok=True)
+
+
+def sudo(policy, noninteractive, validate):
+    form = "-n -v" if noninteractive else "-v"
+    live = policy == "timestamp" and timestamp.exists()
+    first_refusal = state.get("sudo_refuse_first_refresh") and not any(
+        line.startswith("-n -v") for line in validations()
+    )
+    if noninteractive and (not live or first_refusal):
+        timestamp.unlink(missing_ok=True)
+        if validate:
+            append("sudo-validations", f"{form} refused")
+        print("sudo: a password is required", file=sys.stderr)
+        sys.exit(1)
+    if not noninteractive:
+        append("sudo-calls", "sudo")
+    if not live:
+        append("sudo-prompts", "prompt")
+    if policy == "timestamp":
+        written = root / f"sudo-timestamp.{os.getpid()}"
+        written.touch()
+        written.replace(timestamp)
+    if validate:
+        append("sudo-validations", f"{form} ok")
+
+
 if command == "sudo":
+    noninteractive = args[:1] == ["-n"]
+    args = args[1:] if noninteractive else args
+    if state.get("sudo_password"):
+        sudo(state["sudo_password"], noninteractive, args == ["-v"])
     if args == ["-v"]:
         sys.exit(0)
     command, args = Path(args[0]).name, args[1:]
@@ -28,7 +96,10 @@ if state.get("fail") == [command, *args[:1]]:
 
 
 def save():
-    state_path.write_text(json.dumps(state))
+    # A concurrent fake sudo reads the state: replace it whole.
+    written = root / f"state.json.{os.getpid()}"
+    written.write_text(json.dumps(state))
+    written.replace(state_path)
 
 
 ADAPTERS = {
@@ -178,6 +249,10 @@ elif command == "pacman":
             sys.exit(1)
         sys.exit(0)
     if "--sysupgrade" in args:
+        if state.get("transaction_waits_for_refusal"):
+            wait_for(lambda: "-n -v refused" in validations())
+        # Without the renewals the transaction saw, its timestamp expires.
+        wait_for_renewals(state.get("transaction_waits_for_refreshes", 0))
         if state.get("upgrade_failure"):
             sys.exit(1)
         # Repository packages only: arch-switch builds the AUR ones.
@@ -232,6 +307,11 @@ elif command == "makepkg" and "--printsrcinfo" in args:
         sys.exit(1)
     print(state.get("printsrcinfo") or Path(".SRCINFO").read_text(), end="")
 elif command == "makepkg":
+    if state.get("sudo_password"):
+        append("sudo-validations", "build")
+        # Without the renewals the build saw, its timestamp expires.
+        wait_for_renewals(state.get("build_waits_for_refreshes", 0))
+        time.sleep(state.get("build_seconds", 0))
     # Records the build directory; builds each package that the PKGBUILD names.
     state["makepkg_cwd"] = os.getcwd()
     state["makepkg_env"] = dict(os.environ)

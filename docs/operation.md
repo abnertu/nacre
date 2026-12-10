@@ -19,6 +19,20 @@ The home generation supplies `nacre` and bash and zsh completions. Before the fi
 
 A routine `switch` installs nothing. It exits 3 when packages are missing. Then run `nacre upgrade system`. On a terminal, it asks you to review each AUR change before `aur.lock` moves. Then it moves `arch.snapshot` to yesterday, fully upgrades pacman and builds the AUR packages whose lock moved. When a new AUR commit waits for a review, a warning names the package. That package keeps its locked commit while the repository packages upgrade. A new maintainer at the same commit gives no warning. [Locked package versions](packages.md#locked-package-versions) and [AUR packages](packages.md#aur-packages) describe the locks. On Arch, an upgrade restarts a running unit when its declared `package` changes and `restartIfChanged` is `true`. Over SSH, such as through Tailscale, the session can drop. Then rerun `nacre switch` to finish. A kernel upgrade can need a reboot. The final `checkhealth` report does not change the exit status of the upgrade.
 
+sudo asks for the password once in a deployment. While `arch-switch` runs, Nacre renews the sudo timestamp with `sudo -n -v` each minute. So a long build asks no second time. Nacre never reads or stores the password. The renewal keeps the timestamp valid for the whole deployment. sudo asks again at a later stage when its policy refuses a renewal:
+
+- `timestamp_timeout=0`.
+- A `timestamp_timeout` below one minute.
+- A timestamp that expired before the renewal began.
+
+After a refusal, the renewal stops until the next successful `sudo -v` of the deployment. A machine with `NOPASSWD` for some commands only still has a timestamp, and the same rules apply. The renewal serves each `timestamp_type`. The renewed timestamp serves these commands:
+
+- With the default `tty`, each sudo command in the terminal that runs `nacre`.
+- With `global`, each sudo command of the user, in every terminal.
+- With `ppid`, the sudo commands of `arch-switch` alone. A sudo command that `makepkg` runs itself in an AUR build has its own record and still asks.
+
+The renewal ends with `arch-switch`, before the home stage. After the home stage, `sudo nix-env --set` registers the system generation. When the home stage outlasts `timestamp_timeout`, that command asks again.
+
 `build` prints the deployment artifact path, also after a cached build.
 
 ## Withdraw a resource

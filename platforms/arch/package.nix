@@ -110,6 +110,8 @@ in
       aurLock = arch.aurLocked;
       makepkgAgents = arch.makepkgDownload.agents;
       makepkgDropin = arch.makepkgDownload.dropin;
+      # Seconds between renewals of the sudo timestamp during a deployment.
+      sudoRefresh = 60;
     };
     passAsFile = [ "config" ];
   }

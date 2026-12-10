@@ -192,6 +192,7 @@ Details of the AUR builds:
 - `nacre switch` never builds. `nacre plan` lists each pending build with its version and commit.
 - `nacre checkhealth` warns about a package without an entry, and about an unheld package whose installed version differs from the lock.
 - To rebuild a package at the same commit, run `nacre forget aurbuild:NAME`, then `nacre upgrade system`.
+- A long AUR or patched build keeps the sudo timestamp, so sudo asks once. [Deploy a change](operation.md#deploy-a-change) gives the cases where sudo asks again.
 - Clones stay in `$XDG_CACHE_HOME/nacre/aur`, by default `~/.cache/nacre/aur`. Patched package builds use `$XDG_CACHE_HOME/nacre` too.
 - The sources of the last build of each AUR base stay in `aur/sources`. A rebuild of that commit downloads only the missing sources. A source with an unchanged checksum stays across locked commits. A cached file that fails its checksum is downloaded again at the next build. You can remove the sources at any time. A `SRCDEST` in `/etc/makepkg.conf` or `/etc/makepkg.conf.d/*.conf` replaces this directory. The builds do not read `~/.config/pacman/makepkg.conf` or `~/.makepkg.conf`.
 

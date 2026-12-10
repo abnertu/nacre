@@ -11,6 +11,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -120,6 +121,67 @@ def render_agents(root, program):
     return lines
 
 
+def load_switch():
+    """Load SOURCE as a module, for the parts that no fake command reaches."""
+    spec = importlib.util.spec_from_file_location("arch_switch", SOURCE)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class SudoRefreshTests(unittest.TestCase):
+    def setUp(self):
+        self.switch = load_switch()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def hold(self):
+        """A process that outlives the test unless the cleanup kills it."""
+        process = subprocess.Popen(["sleep", "60"])
+        self.addCleanup(process.wait)
+        self.addCleanup(os.kill, process.pid, signal.SIGKILL)
+        return process
+
+    def test_renewal_that_cannot_be_killed_is_a_refusal(self):
+        # sudo runs with real uid 0, so a kill from the user can fail.
+        denied = mock.patch.object(
+            subprocess.Popen, "kill", side_effect=PermissionError(1, "denied")
+        )
+        limit = mock.patch.object(self.switch, "SUDO_RENEW_LIMIT", 0.1)
+        with denied, limit:
+            self.assertFalse(self.switch.renewed(self.hold()))
+            refresh = self.switch.SudoRefresh("/unused", 3600)
+            refresh.running = self.hold()
+            refresh.stop()
+
+    def test_failed_renewal_lets_a_later_validation_restart_the_refresh(self):
+        renewals = self.root / "renewals"
+        sudo = self.root / "sudo"
+        # Each renewal is recorded and refused, so each start renews once.
+        sudo.write_text(f"#!/bin/sh\necho renewal >> {renewals}\nexit 1\n")
+        sudo.chmod(0o755)
+        errors = []
+        hook = mock.patch.object(threading, "excepthook", errors.append)
+        with hook:
+            refresh = self.switch.SudoRefresh(str(self.root / "absent"), 0.01)
+            refresh.start()
+            end = time.monotonic() + 5
+            while refresh.stopping is not None and time.monotonic() < end:
+                time.sleep(0.01)
+            refresh.sudo = str(sudo)
+            refresh.start()
+            end = time.monotonic() + 5
+            while not renewals.exists() and time.monotonic() < end:
+                time.sleep(0.01)
+            refresh.stop()
+        self.assertEqual(errors, [])
+        self.assertEqual(
+            renewals.read_text().splitlines() if renewals.exists() else [], ["renewal"]
+        )
+
+
 class ArchSwitchTests(unittest.TestCase):
     state: dict[str, Any]
 
@@ -190,6 +252,8 @@ class ArchSwitchTests(unittest.TestCase):
             "makepkgAgents": str(render_agents(self.root, DOWNLOAD)),
             # Another name than the deployed one: the build reads it here.
             "makepkgDropin": "50-fixture-download.conf",
+            # No refresh of the sudo timestamp runs unless a test asks.
+            "sudoRefresh": 3600,
         }
         self.write_config()
         self.state["aur"] = {"c" * 40: aur_commit("extra", "1.0-1")}
@@ -473,6 +537,83 @@ class ArchSwitchTests(unittest.TestCase):
         self.save()
         self.invoke("--update")
         self.assertTrue(any(call[0] == "makepkg" for call in self.commands()))
+
+    def sudo_events(self, name):
+        """The lines of the fake sudo's event file `name`."""
+        path = self.root / name
+        return path.read_text().splitlines() if path.exists() else []
+
+    def ask_for_a_password(self, policy, **state):
+        """Declare the patched build, and let sudo ask under `policy`."""
+        self.declare_patched()
+        self.config["sudoRefresh"] = 0.1
+        self.write_config()
+        self.state.update({"sudo_password": policy, **state})
+        self.save()
+
+    def test_long_build_keeps_the_sudo_timestamp(self):
+        # The build ends with an expired timestamp unless renewals arrive.
+        self.ask_for_a_password("timestamp", build_waits_for_refreshes=3)
+        self.invoke("--update")
+        self.assertEqual(len(self.sudo_events("sudo-prompts")), 1)
+
+    def test_refused_refresh_stops_until_the_next_validation(self):
+        # sudo keeps no timestamp, as with timestamp_timeout=0.
+        self.ask_for_a_password("never", build_seconds=1)
+        result = self.invoke("--update")
+        self.assertNotIn("password is required", result.stdout + result.stderr)
+        events = self.sudo_events("sudo-validations")
+        first = events.index("-v ok")
+        self.assertTrue(any(e.startswith("-n -v") for e in events[first:]))
+        # The build adds no checked validation, so no prompt, before it.
+        checked = [e for e in events[: events.index("build")] if e.startswith("-v ")]
+        self.assertEqual(checked, ["-v ok"])
+        # One refusal for each validation and for each build, at most.
+        renewals = sum(e.startswith("-n -v") for e in events)
+        validations = sum(e.startswith("-v ") for e in events)
+        self.assertLessEqual(renewals, validations + events.count("build"))
+
+    def test_refresh_restarts_after_the_next_validation(self):
+        # The first renewal is refused during the transaction; the build
+        # then needs a refresh that a later validation started.
+        self.ask_for_a_password(
+            "timestamp",
+            sudo_refuse_first_refresh=True,
+            transaction_waits_for_refusal=True,
+            build_waits_for_refreshes=3,
+        )
+        self.invoke("--update")
+        self.assertEqual(len(self.sudo_events("sudo-prompts")), 2)
+
+    def test_checked_validation_keeps_the_timestamp_through_a_transaction(self):
+        # No patched build: the transaction ends with an expired timestamp
+        # unless renewals arrive.
+        self.config["sudoRefresh"] = 0.1
+        self.write_config()
+        self.state.update(
+            {"sudo_password": "timestamp", "transaction_waits_for_refreshes": 3}
+        )
+        self.save()
+        self.invoke("--update")
+        self.assertEqual(len(self.sudo_events("sudo-prompts")), 1)
+
+    def test_checked_validation_restarts_the_refresh(self):
+        # The first renewal is refused during the transaction; the AUR build
+        # then needs the refresh that its checked validation starts again.
+        self.queue("extra")
+        self.config["sudoRefresh"] = 0.1
+        self.write_config()
+        self.state.update(
+            {
+                "sudo_password": "timestamp",
+                "sudo_refuse_first_refresh": True,
+                "transaction_waits_for_refusal": True,
+                "build_waits_for_refreshes": 3,
+            }
+        )
+        self.save()
+        self.invoke("--update")
+        self.assertEqual(len(self.sudo_events("sudo-prompts")), 2)
 
     def test_patched_build_follows_the_xdg_cache(self):
         self.declare_patched()

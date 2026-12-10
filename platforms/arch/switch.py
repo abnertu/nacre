@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import NamedTuple, NoReturn, TypedDict, cast
@@ -56,6 +57,9 @@ AUR_SOURCES = (
     "https://aur.archlinux.org/{base}.git",
     "https://github.com/archlinux/aur.git",
 )
+# The seconds a `sudo -n -v` of the timestamp refresh may run. A renewal
+# can block while another sudo waits at its prompt.
+SUDO_RENEW_LIMIT = 10
 # The archive-alone download runs after a mirror failure. A stall of the
 # archive ends every transfer in flight; each run resumes from the cache.
 ARCHIVE_DOWNLOADS = 3
@@ -161,6 +165,8 @@ class Config(TypedDict):
     # The name of the makepkg.conf.d drop-in that holds the lines of the last
     # deployed generation, for other makepkg runs.
     makepkgDropin: str
+    # The seconds between two renewals of the sudo timestamp in a deployment.
+    sudoRefresh: float
 
 
 class Failure(Exception):
@@ -169,6 +175,98 @@ class Failure(Exception):
     def __init__(self, message: str, code: int = 1):
         super().__init__(message)
         self.code = code
+
+
+def renew_sudo(sudo: str) -> subprocess.Popen[bytes]:
+    """Start `sudo -n -v`, which renews a valid timestamp and never asks.
+
+    arch-switch is its parent, as for every stage, so the renewal serves
+    each sudo `timestamp_type`. Nothing reaches the terminal.
+    """
+    return subprocess.Popen(
+        [sudo, "-n", "-v"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def kill_renewal(process: subprocess.Popen[bytes]) -> None:
+    """Kill and reap a renewal. sudo runs with real uid 0 and can refuse
+    the signal; it then ends by itself, and nothing waits for it."""
+    try:
+        process.kill()
+    except (PermissionError, ProcessLookupError):
+        return
+    process.wait()
+
+
+def renewed(process: subprocess.Popen[bytes]) -> bool:
+    """Wait for a renewal; kill it at its limit, as a refusal."""
+    try:
+        return process.wait(SUDO_RENEW_LIMIT) == 0
+    except subprocess.TimeoutExpired:
+        kill_renewal(process)
+        return False
+
+
+class SudoRefresh:
+    """Renew the sudo timestamp at an interval, so a deployment asks once.
+
+    The refresh only extends a timestamp that the operator opened at sudo's
+    own prompt. One refusal ends it without a message, so a policy without
+    a timestamp logs no refusal for each interval. A later successful
+    validation starts it again.
+    """
+
+    def __init__(self, sudo: str, interval: float):
+        self.sudo = sudo
+        self.interval = interval
+        self.lock = threading.Lock()
+        # The stop event of the running refresh, and its command in flight.
+        self.stopping: threading.Event | None = None
+        self.running: subprocess.Popen[bytes] | None = None
+
+    def start(self) -> None:
+        """Start the refresh unless one runs."""
+        with self.lock:
+            if self.stopping is None:
+                self.stopping = threading.Event()
+                threading.Thread(
+                    target=self.run, args=(self.stopping,), daemon=True
+                ).start()
+
+    def run(self, stopping: threading.Event) -> None:
+        """Renew after each interval until a refusal or the stop.
+
+        An error, such as a failed start of sudo, counts as a refusal and
+        prints nothing over the progress display.
+        """
+        while not stopping.wait(self.interval):
+            try:
+                with self.lock:
+                    if stopping.is_set():
+                        return
+                    process = self.running = renew_sudo(self.sudo)
+                ok = renewed(process)
+            except Exception:
+                ok = False
+            with self.lock:
+                self.running = None
+                if not ok and self.stopping is stopping:
+                    self.stopping = None
+            if not ok:
+                return
+
+    def stop(self) -> None:
+        """End the refresh at once: kill and reap a command in flight."""
+        with self.lock:
+            if self.stopping is not None:
+                self.stopping.set()
+            self.stopping = None
+            process, self.running = self.running, None
+        if process is not None:
+            kill_renewal(process)
 
 
 class Switch:
@@ -182,6 +280,7 @@ class Switch:
         self.bin = Path(config["nativeBin"])
         self.kernel = os.uname().release
         self.work = Path(tempfile.mkdtemp(prefix="arch-switch-"))
+        self.refresh = SudoRefresh(str(self.bin / "sudo"), config["sudoRefresh"])
         # Plan markers keep the adapters' colors on an interactive terminal.
         self.color = (
             not verbose
@@ -215,6 +314,11 @@ class Switch:
     def root_command(self, command: str, *args: str) -> None:
         """Run a native command through sudo."""
         self.native("sudo", str(self.bin / command), *args)
+
+    def validate_sudo(self) -> None:
+        """Run the checked `sudo -v`, then keep its timestamp alive."""
+        self.native("sudo", "-v")
+        self.refresh.start()
 
     def say(self, line: str, *, error: bool = False) -> None:
         """Print one line, to stderr when `error` is set."""
@@ -631,32 +735,36 @@ class Switch:
         def step(label: str) -> contextlib.AbstractContextManager[object]:
             return self.progress.task(f"[{next(steps)}/{total}] {label}")
 
-        with step("Validate Arch host, packages, and kernel"):
-            self.validate_packages(update)
-        # Read-only ownership preflight precedes package and configuration writes.
-        with step("Preflight core and optional modules"):
-            self.require("core", "preflight")
-            self.require("system", "preflight")
-            ai_ready = self.optional_preflight(
-                "ai",
-                "ai",
-                "llama.cpp build/model is not prepared; run 'nacre ai prepare'",
-            )
-            extensions = self.extensions_preflight({"ai": ai_ready})
-        self.native("sudo", "-v")
-        if update:
-            with step("Resolve and update native packages"):
-                self.update_packages()
-        else:
-            self.require("core", "repositories")
-        with step("Converge core files and services"):
-            self.require("system", "converge")
-            self.require("core", "converge")
-        with step("Converge optional modules"):
-            self.converge_optional(ai_ready, extensions)
-        with step("Finish runtime convergence"):
-            self.require("core", "finish")
-            self.converge_user_services()
+        # The refresh holds the timestamp of the first prompt for every stage.
+        try:
+            with step("Validate Arch host, packages, and kernel"):
+                self.validate_packages(update)
+            # Read-only ownership preflight precedes package and configuration writes.
+            with step("Preflight core and optional modules"):
+                self.require("core", "preflight")
+                self.require("system", "preflight")
+                ai_ready = self.optional_preflight(
+                    "ai",
+                    "ai",
+                    "llama.cpp build/model is not prepared; run 'nacre ai prepare'",
+                )
+                extensions = self.extensions_preflight({"ai": ai_ready})
+            self.validate_sudo()
+            if update:
+                with step("Resolve and update native packages"):
+                    self.update_packages()
+            else:
+                self.require("core", "repositories")
+            with step("Converge core files and services"):
+                self.require("system", "converge")
+                self.require("core", "converge")
+            with step("Converge optional modules"):
+                self.converge_optional(ai_ready, extensions)
+            with step("Finish runtime convergence"):
+                self.require("core", "finish")
+                self.converge_user_services()
+        finally:
+            self.refresh.stop()
 
     def unlocked(self) -> list[str]:
         """Declared AUR packages without an aur.lock entry."""
@@ -895,7 +1003,7 @@ class Switch:
                     if not built:
                         raise Failure(f"the AUR build of {base} made no {name} package")
                     files.append(str(built[0]))
-            self.native("sudo", "-v")
+            self.validate_sudo()
             self.root_command("pacman", "--upgrade", "--noconfirm", *files)
             self.require("core", "aurrecord")
         finally:
@@ -919,7 +1027,7 @@ class Switch:
                 if missing:
                     self.download(["--sync", "--needed", "--noconfirm", "--", *missing])
         sources = self.source_cache(base, commit, srcinfo)
-        self.native("sudo", "-v")
+        self.validate_sudo()
         # The configuration applies it unless the system files set SRCDEST.
         environment = makepkg_environment(work) | {"NACRE_SRCDEST": str(sources)}
         with self.progress.external_output():
@@ -1096,6 +1204,9 @@ class Switch:
             for entry in Path(patched["pkgbuild"]).iterdir():
                 shutil.copyfile(entry, work / entry.name)
             environment = makepkg_environment(work)
+            # Renew without a prompt; a refusal leaves the prompts as they were.
+            if renewed(renew_sudo(str(self.bin / "sudo"))):
+                self.refresh.start()
             with self.progress.external_output():
                 built = subprocess.run(
                     [
@@ -1113,7 +1224,7 @@ class Switch:
             if built.returncode != 0:
                 raise Failure(f"the patched {name} package did not build")
             package = work / "out" / f"{name}-{patched['version']}-{ARCH}{PKGEXT}"
-            self.native("sudo", "-v")
+            self.validate_sudo()
             self.require("core", "patchedrecord")
             self.root_command("pacman", "--upgrade", "--noconfirm", str(package))
             if self.native(name, "--version", check=False).returncode != 0:
