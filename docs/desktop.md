@@ -56,6 +56,8 @@ After a new installation, stop and start WinBoat once as well.
 Install each undeclared Windows app inside the virtual machine.
 Start installed apps from WinBoat.
 WinBoat uses its bundled FreeRDP client to show Windows apps in Hyprland.
+The client redirects host cameras to Windows through RDP, because Podman has no USB passthrough.
+Windows sees each host camera as a remote camera.
 WinBoat comes from Nix, as an exception to the native rule for GUI packages. Nacre patches WinBoat and its FreeRDP client through a Nix overlay.
 Use Hyprland's window controls to move floating RemoteApp windows.
 Drag floating RemoteApp windows between workspaces in Overview.

@@ -16,6 +16,10 @@ let
   serverPatch = builtins.substring 0 8 (builtins.hashFile "sha256" ./guest-server-clock.patch);
   version = "${upstreamVersion}-nacre.p${serverPatch}";
   freerdp = pkgs.freerdp.overrideAttrs (old: {
+    # WinBoat has no USB passthrough with Podman, so cameras reach Windows
+    # through the [MS-RDPECAM] channel. Its V4L backend needs libv4l.
+    buildInputs = old.buildInputs ++ [ pkgs.libv4l ];
+    cmakeFlags = old.cmakeFlags ++ [ "-DCHANNEL_RDPECAM_CLIENT:BOOL=ON" ];
     patches = (old.patches or [ ]) ++ [
       ./freerdp-unfocused-remoteapp-move.patch
       ./freerdp-remoteapp-x11-ime.patch
@@ -138,6 +142,8 @@ in
         --replace-fail '"version": "${upstreamVersion}"' '"version": "${version}"'
       substituteInPlace src/renderer/utils/getFreeRDP.ts \
         --replace-fail 'new FreeRDPInstallation("xfreerdp3")' 'new FreeRDPInstallation("${freerdp}/bin/xfreerdp")'
+      substituteInPlace src/renderer/lib/winboat.ts \
+        --replace-fail '"/microphone:sys:pulse",' '"/microphone:sys:pulse", "/dvc:rdpecam",'
       substituteInPlace src/renderer/lib/containers/podman.ts \
         --replace-fail '"podman-compose"' '"${pkgs.lib.getExe podmanCompose}"'
       substituteInPlace src/renderer/data/podman.ts \
