@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.28.1 (2026-12-10)
+
+### Fixes
+
+- **arch**: Keep the sudo timestamp through a long deployment
+
 ## 0.28.0 (2026-12-09)
 
 ### Features
