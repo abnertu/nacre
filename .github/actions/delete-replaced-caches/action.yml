@@ -1,0 +1,25 @@
+name: Delete Replaced Caches
+description: Delete the cache entries of older runs under one key prefix, after this run saved its own.
+inputs:
+  prefix:
+    description: Key prefix; each key is the prefix followed by the run ID that saved it.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Delete the Entries of Older Runs
+      shell: bash # adds pipefail, so a failed listing fails the step
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PREFIX: ${{ inputs.prefix }}
+      # Deletes only entries of older runs, so concurrent runs keep each other's.
+      # A concurrent run can delete the same entry first; only a remaining entry fails.
+      run: |
+        gh cache list --repo "$GITHUB_REPOSITORY" --key "$PREFIX" --json key --jq '.[].key' |
+          while read -r key; do
+            (( ${key#"$PREFIX"} < GITHUB_RUN_ID )) || continue
+            if ! gh cache delete --repo "$GITHUB_REPOSITORY" "$key"; then
+              remaining=$(gh cache list --repo "$GITHUB_REPOSITORY" --key "$key" --json key --jq '.[].key')
+              if grep -qx -- "$key" <<<"$remaining"; then exit 1; fi
+            fi
+          done

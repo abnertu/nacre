@@ -19,7 +19,7 @@ on:
         default: false
   push:
     branches: [main]
-    paths:
+    paths: &paths
       - flake.lock
       - flake.nix
       - lib/**
@@ -34,20 +34,7 @@ on:
       - .github/workflows/test-iso-installation.yml
       - .github/actions/install-nix/**
   pull_request:
-    paths:
-      - flake.lock
-      - flake.nix
-      - lib/**
-      - modules/**
-      - platforms/**
-      - profiles/**
-      - roles/**
-      - scripts/**
-      - templates/**
-      - checks/fixtures/iso-*
-      - Justfile
-      - .github/workflows/test-iso-installation.yml
-      - .github/actions/install-nix/**
+    paths: *paths
 
 permissions:
   contents: read
