@@ -10,6 +10,7 @@ import hashlib
 import http.server
 import os
 import pty
+import re
 import selectors
 import shlex
 import shutil
@@ -37,6 +38,17 @@ TOKEN_NAME = "opt/nacre/github-token"
 # without and with the patched Noctalia build.
 MEMORY = {False: 4096, True: 6144}
 DEPLOYMENT_LIMIT = {False: 2700, True: 4500}
+# The guest's launcher archive, whose release.json names the Nacre source.
+LAUNCHER = "/var/lib/nix-config/bootstrap/launcher.pyz"
+# The tries and the wait in seconds of the launcher source prefetch. Two tag
+# runs lost api.github.com for more than 1 s and less than 46 minutes.
+PREFETCH_TRIES, PREFETCH_WAIT = 6, 30
+# The limit in seconds of each command of a download diagnosis.
+DIAGNOSIS_LIMIT = 20
+FINISHED = b"NACRE_RESUME_EXIT"
+ESCAPE = re.compile(rb"\x1b\[[0-9;?]*[A-Za-z]")
+# Nix's final error after its own retries; its retries print `warning:`.
+DOWNLOAD_ERROR = re.compile(rb"error: unable to download '(https?://[^'\s]+)'")
 
 
 def call(*args, **kwargs):
@@ -52,6 +64,99 @@ def log_tail(transcript):
         transcript[-6000:]
         .decode(errors="replace")
         .replace(PASSWORD, "[fixture password]")
+    )
+
+
+class CommandFailed(RuntimeError):
+    """A guest shell command that finished with a non-zero status."""
+
+    def __init__(self, transcript):
+        super().__init__(log_tail(transcript))
+        self.transcript = transcript
+
+
+def diagnose_download(guest, transcript, finished=False):
+    """Print the guest's and the runner's view of Nix's final failed download.
+
+    It runs only after a finished guest command, so the guest's shell is free.
+    It sends no credential, and its own failure prints one line."""
+    if not finished and FINISHED not in transcript:
+        return
+    urls = DOWNLOAD_ERROR.findall(ESCAPE.sub(b"", transcript))
+    if not urls:
+        return
+    url = urls[-1].decode(errors="replace")
+    try:
+        host = urlsplit(url).hostname or ""
+        curl = [
+            "curl",
+            "-q",
+            "--silent",
+            "--show-error",
+            "--output",
+            "/dev/null",
+            "--max-time",
+            str(DIAGNOSIS_LIMIT),
+            "--write-out",
+            "address=%{remote_ip} status=%{http_code} connect=%{time_connect}s\\n",
+        ]
+        limit = f"timeout {DIAGNOSIS_LIMIT}"
+        report = guest.shell(
+            f"{limit} ip -4 route; {limit} ip -6 route; "
+            f"{limit} getent ahosts {shlex.quote(host)}; "
+            f"{shlex.join(curl)} {shlex.quote(url)} 2>&1; true",
+            timeout=5 * DIAGNOSIS_LIMIT,
+        )
+        print(f"Diagnosing the failed download of {url}", flush=True)
+        for line in log_tail(ESCAPE.sub(b"", report)).splitlines():
+            if line.strip():
+                print(f"guest: {line.strip()}", flush=True)
+        runner = subprocess.run(
+            [*curl, url],
+            capture_output=True,
+            text=True,
+            timeout=DIAGNOSIS_LIMIT + 5,
+        )
+        for line in (runner.stdout + runner.stderr).splitlines():
+            if line.strip():
+                print(f"runner: {line.strip()}", flush=True)
+    except Exception as error:
+        reason = (str(error).strip().splitlines() or [type(error).__name__])[0]
+        print(f"Could not diagnose the download of {url}: {reason}", flush=True)
+
+
+def prefetch_command(archive, tries, wait):
+    """The shell command that fetches the Nacre source of ARCHIVE's release.json.
+
+    It makes up to TRIES tries, WAIT s apart, and prints the number of the try
+    that succeeded."""
+    read = (
+        "import json, sys, zipfile; "
+        'print(json.loads(zipfile.ZipFile(sys.argv[1]).read("release.json"))["flake"])'
+    )
+    return (
+        f"ref=$(python3 -c {shlex.quote(read)} {shlex.quote(str(archive))}) && try=1 && "
+        f'until nix flake prefetch "$ref"; do '
+        f'if [ "$try" -ge {tries} ]; then exit 1; fi; sleep {wait}; try=$((try + 1)); done && '
+        "printf '\\n%s%s:%s\\n' NACRE_PREFETCH_ TRY \"$try\""
+    )
+
+
+def prefetch_launcher(guest):
+    """Fetch the launcher's Nacre source once, before its first use."""
+    command = prefetch_command(LAUNCHER, PREFETCH_TRIES, PREFETCH_WAIT)
+    try:
+        # Above the worst case: six fetches and five waits.
+        transcript = guest.shell(command, timeout=900)
+    except CommandFailed as error:
+        diagnose_download(guest, error.transcript, finished=True)
+        raise
+    tries = re.findall(rb"NACRE_PREFETCH_TRY:([0-9]+)", transcript)
+    if not tries:
+        raise RuntimeError(f"Expected the prefetch try\n{log_tail(transcript)}")
+    print(
+        f"Fetched the launcher source on try {tries[-1].decode()} of {PREFETCH_TRIES}",
+        flush=True,
     )
 
 
@@ -295,9 +400,11 @@ class Guest:
             selector.register(self.fd, selectors.EVENT_READ)
             while token not in self.pending:
                 if exited and exited.encode() in self.pending:
-                    raise RuntimeError(
+                    error = RuntimeError(
                         f"Guest command finished before {message!r}\n{self.tail()}"
                     )
+                    diagnose_download(self, self.pending)
+                    raise error
                 remaining = deadline - time.monotonic()
                 if remaining <= 0 or not selector.select(remaining):
                     raise RuntimeError(
@@ -329,7 +436,7 @@ class Guest:
         )
         transcript = self.expect(token + ":", timeout=timeout)
         if self.expect("\n").strip() != b"0":
-            raise RuntimeError(log_tail(transcript))
+            raise CommandFailed(transcript)
         return transcript
 
 
@@ -515,9 +622,11 @@ def resume(guest, revision, lock_hash, patched_noctalia=False):
     # the deployment changes no installed version but the patched Noctalia.
     guest.shell(version_check(patched_noctalia, "/var/log/pacman.log"))
     if status != b"0":
-        raise RuntimeError(
+        error = RuntimeError(
             f"Expected resume exit 0, got {status.decode()}\n{log_tail(transcript)}"
         )
+        diagnose_download(guest, transcript, finished=True)
+        raise error
     guest.shell(
         "test -f /var/lib/nix-config/bootstrap/completed && test -x ~/.nix-profile/bin/nacre && "
         'generation=$(readlink -e "$HOME/.local/state/nix/profiles/home-manager") && '
@@ -576,7 +685,9 @@ def read_resume_status(guest, timeout):
 def finish_resume(guest, status, timeout=120):
     transcript = guest.expect("NACRE_RESUME_EXIT:", timeout=timeout)
     if guest.expect("\n").strip() != str(status).encode():
-        raise RuntimeError(f"Expected resume exit {status}\n{log_tail(transcript)}")
+        error = RuntimeError(f"Expected resume exit {status}\n{log_tail(transcript)}")
+        diagnose_download(guest, transcript, finished=True)
+        raise error
 
 
 def begin_resume(guest):
@@ -588,8 +699,8 @@ def begin_resume(guest):
     )
 
 
-def verify_recovery(guest, revision, lock_hash, failures):
-    login(guest, "iso-restore")
+def reject_revisions(guest, revision, failures):
+    """Resume with each rejected machine revision, then restore the request."""
     request = "/var/lib/nix-config/bootstrap/request.json"
     guest.shell(
         f"git config --global credential.helper cache && sudo cp {request} /tmp/fixture-request.json"
@@ -608,6 +719,13 @@ def verify_recovery(guest, revision, lock_hash, failures):
         finish_resume(guest, status=1)
         guest.shell("test ! -e ~/.config/nacre")
     guest.shell(f"sudo cp /tmp/fixture-request.json {request}")
+
+
+def verify_recovery(guest, revision, lock_hash, failures):
+    login(guest, "iso-restore")
+    reject_revisions(guest, revision, failures)
+    # The rejected resumes prepared Nix; the next plan is the first launcher use.
+    prefetch_launcher(guest)
     begin_resume(guest)
     identity = "lsblk --noheadings --raw --output PTUUID,PARTUUID /dev/vda"
     checkout = (
