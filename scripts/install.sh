@@ -123,9 +123,10 @@ if [[ ! -f $nix_conf ]] || ! grep -Fq experimental-features "$nix_conf"; then
 fi
 # Write the block arch-switch owns, so deployment adopts it instead of adding a
 # second trusted-users entry. The install line (core/receipts.py INSTALL_LINE)
-# marks a host of this Nacre that no deployment has touched yet.
+# marks a host of this Nacre that no deployment has touched yet. http2 = false
+# matches the nix.settings baseline in modules/system/module.nix.
 if ! grep -Fq trusted-users "$nix_conf"; then
-  printf '# BEGIN nix-config settings\n# nix-config install 1\ntrusted-users = root @wheel %s\n# END nix-config settings\n' \
+  printf '# BEGIN nix-config settings\n# nix-config install 1\nhttp2 = false\ntrusted-users = root @wheel %s\n# END nix-config settings\n' \
     "$login_user" | sudo tee -a "$nix_conf" >/dev/null
 fi
 if [[ ! -d /nix/var/nix/daemon-socket ]]; then

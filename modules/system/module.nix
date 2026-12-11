@@ -80,6 +80,9 @@ in
       cores = 0;
       max-substitution-jobs = 64;
       http-connections = 50;
+      # Arch's Nix 2.36 with curl 8.24.0 stalls substitution over HTTP/2: the
+      # ISO test hung on the 2026-12-10 snapshot and passed with this off.
+      http2 = false;
     };
     nix.gc.arguments = lib.optionalString (
       gc.keepDays != null
