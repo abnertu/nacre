@@ -661,23 +661,13 @@ Whether to enable NetworkManager.
 
 ### `nix.settings`
 
-Settings of the managed block in /etc/nix/nix.conf. Nacre sets `trusted-users` to root, `@wheel` and the deployment user.
+Settings of the managed block in /etc/nix/nix.conf. Each key overrides its baseline alone:
+`experimental-features` (`nix-command`, `flakes`), `max-jobs = "auto"`, `cores = 0`,
+`max-substitution-jobs = 64` and `http-connections = 50`. Nacre sets `trusted-users` to
+root, `@wheel` and the deployment user.
 
 - Type: `attribute set of (boolean or signed integer or string or list of string)`
-- Default:
-
-  ```nix
-  {
-    cores = 0;
-    experimental-features = [
-      "nix-command"
-      "flakes"
-    ];
-    http-connections = 50;
-    max-jobs = "auto";
-    max-substitution-jobs = 64;
-  }
-  ```
+- Default: `{ }`
 
 ## `nixpkgs`
 

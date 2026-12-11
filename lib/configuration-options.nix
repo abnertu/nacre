@@ -194,17 +194,13 @@ in
         (types.listOf types.str)
       ]
     );
-    default = {
-      experimental-features = [
-        "nix-command"
-        "flakes"
-      ];
-      max-jobs = "auto";
-      cores = 0;
-      max-substitution-jobs = 64;
-      http-connections = 50;
-    };
-    description = "Settings of the managed block in /etc/nix/nix.conf. Nacre sets `trusted-users` to root, `@wheel` and the deployment user.";
+    default = { };
+    description = ''
+      Settings of the managed block in /etc/nix/nix.conf. Each key overrides its baseline alone:
+      `experimental-features` (`nix-command`, `flakes`), `max-jobs = "auto"`, `cores = 0`,
+      `max-substitution-jobs = 64` and `http-connections = 50`. Nacre sets `trusted-users` to
+      root, `@wheel` and the deployment user.
+    '';
   };
 
   nixpkgs.hostPlatform = mkOption {

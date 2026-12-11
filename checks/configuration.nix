@@ -355,6 +355,14 @@ let
   relativeMessage =
     name: "environment.etc.\"${name}\" must be a relative path without empty, . or .. components";
 in
+# A machine that adds one Nix setting keeps the baseline of the others.
+assert
+  let
+    settings = (evaluate [ { nix.settings.http2 = false; } ]).config.nix.deployedSettings;
+  in
+  lib.assertMsg (
+    settings.http2 == false && settings ? experimental-features && settings ? max-jobs
+  ) "nix.settings: one added key drops the baseline: ${builtins.toJSON settings}";
 # A lock path that does not exist reads as an empty lock.
 assert freshInstall.lib.configuration.arch.aurLock != null;
 assert freshInstall.lib.configuration.arch.aurLocked == { };

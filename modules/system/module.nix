@@ -39,6 +39,17 @@ in
   };
 
   config = {
+    # Baselines key by key, so a machine that sets one key keeps the others.
+    nix.settings = lib.mapAttrs (_: lib.mkDefault) {
+      experimental-features = [
+        "nix-command"
+        "flakes"
+      ];
+      max-jobs = "auto";
+      cores = 0;
+      max-substitution-jobs = 64;
+      http-connections = 50;
+    };
     nix.deployedSettings = config.nix.settings // {
       trusted-users = [
         "root"
