@@ -77,4 +77,6 @@ The [option](docs/reference/options.md), [CLI](docs/reference/cli.md) and [packa
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE).
+Copyright (C) 2026 abner.
+
+Nacre is free software under the GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later). See [LICENSE](LICENSE).
