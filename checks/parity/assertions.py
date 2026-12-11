@@ -13,6 +13,14 @@ import sys
 FIN_TIMEOUT_BEFORE = "60"
 # The running sshd binary: NixOS keeps it off PATH.
 SSHD = '"$(readlink -f /proc/$(systemctl show -P MainPID sshd.service)/exe)"'
+# nix-gc.service runs the command: in ExecStart on Arch, in the script that
+# ExecStart names on NixOS.
+GC_COMMAND = (
+    "cmd=$(systemctl show -P ExecStart nix-gc.service); "
+    'script=$(printf %s "$cmd" | sed -n "s/.*path=\\([^ ;]*\\).*/\\1/p"); '
+    'printf %s "$cmd" | grep -q -- "--delete-older-than 21d" || '
+    'grep -qs -- "--delete-older-than 21d" "$script"'
+)
 SSHD_SETTINGS = [
     "port 2222",
     "permitrootlogin no",
@@ -46,6 +54,9 @@ CHECKS = {
             "the firewall accepts the SSH port",
             "nft list chain inet nacre input | grep -q 'tcp dport 2222 accept'",
         ),
+        ("the GC timer is enabled", "systemctl is-enabled --quiet nix-gc.timer"),
+        ("the GC timer runs", "systemctl is-active --quiet nix-gc.timer"),
+        ("the GC service removes old generations", GC_COMMAND),
     ],
     "second": [
         ("the /etc file goes away", "! test -e /etc/nacre-parity.conf"),
@@ -78,6 +89,11 @@ CHECKS = {
             "the declared SSH key goes away",
             "! grep -rqs snakeoil /etc/ssh/authorized_keys.d",
         ),
+        (
+            "the GC timer is disabled",
+            "! systemctl is-enabled --quiet nix-gc.timer",
+        ),
+        ("the GC timer stops", "! systemctl is-active --quiet nix-gc.timer"),
     ],
 }
 

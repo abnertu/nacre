@@ -5,6 +5,7 @@ let
   # A section's fields while it is managed, otherwise null.
   setting = value: if value.enable then builtins.removeAttrs value [ "enable" ] else null;
   settings = config.system.settings;
+  gc = config.nix.gc;
   inherit (settings)
     hotspot
     locale
@@ -30,6 +31,36 @@ in
       internal = true;
       description = "The managed native settings. An unmanaged setting is null.";
     };
+    # Here, not in options.nix: the `//` above is shallow, so a `nix` attribute
+    # there would lose this one.
+    nix.gc = {
+      enable = lib.mkEnableOption "a timer that removes old generations and unused store paths";
+      dates = lib.mkOption {
+        type = lib.types.enum [
+          "daily"
+          "weekly"
+          "monthly"
+        ];
+        default = "weekly";
+        description = "How often the collection runs. A machine that is off at that time collects at the next boot.";
+      };
+      keepDays = lib.mkOption {
+        type = lib.types.nullOr (lib.types.ints.between 1 3650);
+        default = 30;
+        description = ''
+          Age in days after which a system or home generation goes away. The current generation
+          stays. Of the older generations, the newest stays too, because it was active at that
+          age. After `keepDays` days without a switch, only the current generation stays.
+          Null keeps every generation and removes only unused store paths.
+        '';
+      };
+      arguments = lib.mkOption {
+        type = lib.types.str;
+        readOnly = true;
+        internal = true;
+        description = "The arguments of `nix-collect-garbage` that the system and home timers pass.";
+      };
+    };
     nix.deployedSettings = lib.mkOption {
       type = lib.types.attrs;
       readOnly = true;
@@ -50,12 +81,43 @@ in
       max-substitution-jobs = 64;
       http-connections = 50;
     };
+    nix.gc.arguments = lib.optionalString (
+      gc.keepDays != null
+    ) "--delete-older-than ${toString gc.keepDays}d";
     nix.deployedSettings = config.nix.settings // {
       trusted-users = [
         "root"
         "@wheel"
         config.deployment.username
       ];
+    };
+    # Arch authors the units; NixOS has its own nix.gc. The home part,
+    # ./home.nix, prunes the profiles of the account.
+    systemd.services.nix-gc = lib.mkIf (gc.enable && config.deployment.platform == "arch") {
+      description = "Remove old Nix generations and unused store paths";
+      # A changed unit never interrupts a running collection.
+      restartIfChanged = false;
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = lib.concatStringsSep " " (
+          [ "/usr/bin/nix-collect-garbage" ] ++ lib.optional (gc.arguments != "") gc.arguments
+        );
+      };
+    };
+    systemd.timers.nix-gc = lib.mkIf (gc.enable && config.deployment.platform == "arch") {
+      description = "Remove old Nix generations and unused store paths";
+      timerConfig = {
+        OnCalendar = gc.dates;
+        Persistent = true;
+      };
+      wantedBy = [ "timers.target" ];
+    };
+    nixos.modules = lib.optional gc.enable {
+      nix.gc = {
+        automatic = true;
+        inherit (gc) dates;
+        options = gc.arguments;
+      };
     };
     # Throughput defaults; features add the keys they need. Override individual keys.
     boot.kernel.sysctl = lib.mapAttrs (_: lib.mkDefault) {

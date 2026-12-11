@@ -62,6 +62,7 @@ A system rollback also rolls back that home.
 - The Qt 6 plugins that this stack loads come from the same input: the qt6ct style and the fcitx5 input context. fcitx5, its addons and `fcitx5-configtool` follow them. The GTK and Qt 5 input modules stay on the stable release.
 - nixpkgs has no `ttf-droid` and no `zen-browser`. NixOS skips them.
 - `uninstall`, `forget`, `changes`, `install`, `ai` and `hotspot` exit 2 on NixOS.
+- NixOS has no pacman cache, so it ignores `arch.paccache.enable`.
 - With `desktop.noctalia.patch`, the overlay patches Noctalia. See [Patched Noctalia](desktop.md#patched-noctalia).
 - `nacre noctalia deploy` switches the whole system. See [Deploy Noctalia preferences](desktop.md#deploy-noctalia-preferences).
 

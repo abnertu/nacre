@@ -14,6 +14,10 @@
     wantedBy = [ "multi-user.target" ];
   };
   boot.kernel.sysctl."net.ipv4.tcp_fin_timeout" = 37;
+  nix.gc = {
+    enable = true;
+    keepDays = 21;
+  };
   users.groups.nacre-parity = { };
   users.systemUsers.nacre-parity = {
     group = "nacre-parity";

@@ -77,6 +77,37 @@ To try local Nacre changes, pass `--override-input nacre path:<checkout>` to `pl
 `generations` lists the system generations. Each switch registers one: the NixOS system profile, or `/nix/var/nix/profiles/nix-config-system` on Arch. A system generation embeds its home generation.
 `rollback [GENERATION]` switches to an earlier system generation with its home, by default the one before the current one. The switch registers it as the newest generation. An Arch rollback runs its deployment with `--update`, so packages follow its locked archive date and AUR commits.
 The next `switch` after a `rollback` activates the current declaration again.
+With `nix.gc`, a generation older than `keepDays` can go away. [Disk space](#disk-space) describes which generations stay.
+
+## Disk space
+
+These items grow without a limit unless you remove them. Nacre removes the first two on a timer.
+
+- `nix.gc.enable = true` removes unused store paths and the system and home generations that are older than `keepDays`.
+  - The current generation stays.
+  - Of the older generations, the newest stays too, because it was active at that age. It is the rollback target.
+  - After `keepDays` days without a switch, only the current generation stays.
+  - To collect once, run `sudo nix-collect-garbage --delete-older-than 30d`.
+  - To collect the home profiles once, run `nix-collect-garbage --delete-older-than 30d`.
+- `arch.paccache.enable` runs `paccache.timer`, which keeps three versions of each package in `/var/cache/pacman/pkg`. `sudo paccache -rk1` and `sudo paccache -ruk0` remove more. A rollback downloads its packages from the archive of its `arch.snapshot` date, so it does not need the cache.
+
+Collection keeps each store path that a GC root names. `nix-store --gc --print-roots` lists the roots:
+
+- A `result` link in a checkout is a root. Remove it to free its closure.
+- A Nacre command that builds the deployment roots it through a link in `$XDG_RUNTIME_DIR/nacre/` while it runs. Without a usable runtime directory there is no root.
+- The runtime directory goes away when the last session of the account ends, unless lingering is on. A deployment that still runs in tmux then loses its root.
+- An Arch `rollback` has no such root. A collection that starts during a rollback to a generation older than `keepDays` can remove that generation. Before such a rollback, run `sudo systemctl stop nix-gc.timer nix-gc.service`.
+
+`nix.settings.auto-optimise-store = true` replaces identical store files with hard links. `nix-store --optimise` does it once.
+
+Nacre does not own these items. Check each one before you remove it:
+
+- The yay cache: `yay -Sc`. Nacre's AUR sources in `~/.cache/nacre/aur/sources` can go at any time, as [AUR packages](packages.md#aur-packages) describes.
+- Orphan packages: review `pacman -Qdtq` before `sudo pacman -Rns`. A package that Nacre declares is explicit and never an orphan.
+- The journal: set `services.journald.systemMaxUseMiB` or `maxRetentionDays`. `sudo journalctl --vacuum-size=500M` removes old entries once.
+- Core dumps: `coredumpctl list` lists them. They stay in `/var/lib/systemd/coredump`.
+- Containers: `podman system df` shows the space. `podman image prune` removes unused images. A volume holds data, so check each one in `podman volume ls` before you remove it.
+- Other caches: `du -xh --max-depth=1 ~/.cache | sort -h` and `sudo du -xh --max-depth=2 / | sort -h | tail` find the large directories.
 
 ## Failure boundaries
 
@@ -123,6 +154,7 @@ Uninstall keeps these items:
 
 - Packages that existed before Nacre, login and system accounts, system groups, registrations, mutable data and prepared AI artifacts.
 - The home, as NixOS keeps it when a Home Manager declaration goes away. Home Manager does not activate. The home files and `nacre` stay usable, so `nacre switch` can deploy again.
+- With `nix.gc`, the user `nix-gc.timer` of the home. It keeps removing old home generations and unused store paths.
 
 A second uninstall changes nothing.
 
@@ -132,10 +164,11 @@ A second uninstall changes nothing.
 
 Uninstall keeps Nix and the home generation. To remove them too, do these steps after uninstall:
 
-1. Replace each Home Manager link in the home with a copy of its file: `cp --remove-destination "$(readlink -f FILE)" FILE`. A copied file that names a store path stops working after the next step.
-2. Remove the Home Manager profile: `rm ~/.local/state/nix/profiles/home-manager*`.
-3. Delete the unused store paths: `nix-collect-garbage -d`.
-4. Remove Nix with pacman, if Nacre did not install it: `sudo pacman -Rns nix`.
+1. Stop the home collection timer: `systemctl --user disable --now nix-gc.timer`.
+2. Replace each Home Manager link in the home with a copy of its file: `cp --remove-destination "$(readlink -f FILE)" FILE`. A copied file that names a store path stops working after the next step.
+3. Remove the Home Manager profile: `rm ~/.local/state/nix/profiles/home-manager*`.
+4. Delete the unused store paths: `nix-collect-garbage -d`.
+5. Remove Nix with pacman, if Nacre did not install it: `sudo pacman -Rns nix`.
 
 ## Progress and diagnostics
 

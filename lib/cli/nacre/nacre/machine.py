@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import os
 import signal
 import subprocess
@@ -19,6 +20,34 @@ def find_flake(explicit: str | None) -> Path | None:
         return Path(explicit)
     candidate = config_home() / "nacre"
     return candidate if (candidate / "flake.nix").is_file() else None
+
+
+def deployment_root() -> Path | None:
+    """A link of this run that roots the built deployment, or None.
+
+    A collection that starts during a deployment then keeps it. The link goes
+    away when this process exits; a later run removes the links of processes
+    that a signal ended. Without a usable runtime directory there is no root,
+    and the build works as before.
+    """
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if not runtime:
+        return None
+    directory = Path(runtime) / "nacre"
+    try:
+        directory.mkdir(exist_ok=True)
+    except OSError:
+        return None
+    if not os.access(directory, os.W_OK | os.X_OK):
+        return None
+    # A run that a signal ended left its link: drop links of dead processes.
+    for stale in directory.glob("deployment-*"):
+        pid = stale.name.removeprefix("deployment-")
+        if pid.isdigit() and not Path(f"/proc/{pid}").exists():
+            stale.unlink(missing_ok=True)
+    link = directory / f"deployment-{os.getpid()}"
+    atexit.register(link.unlink, missing_ok=True)
+    return link
 
 
 def plain_output(verbose: bool) -> bool:
@@ -95,11 +124,13 @@ class Machine:
 
     def build_deployment(self) -> tuple[int, str]:
         """Build #deployment; return the exit status and the store path."""
+        root = deployment_root()
+        link = ["--out-link", str(root)] if root else ["--no-link"]
         built = subprocess.run(
             [
                 "nix",
                 "build",
-                "--no-link",
+                *link,
                 "--print-out-paths",
                 *self.log_format,
                 *self.nix_args,

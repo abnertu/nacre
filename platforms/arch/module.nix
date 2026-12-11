@@ -135,6 +135,15 @@ in
   imports = [ ./assertions.nix ];
 
   options.arch = {
+    paccache.enable = mkOption {
+      type = types.bool;
+      default = true;
+      description = ''
+        Whether the `paccache.timer` of `pacman-contrib` runs. Each week it removes package
+        files from `/var/cache/pacman/pkg`; three versions of each package stay. It makes
+        `pacman-contrib` a required package. NixOS ignores it.
+      '';
+    };
     snapshot = mkOption {
       type = types.nullOr (types.strMatching "[0-9]{4}-[0-9]{2}-[0-9]{2}");
       default = null;
@@ -324,6 +333,14 @@ in
 
   # Applies only to Arch machines; other platforms realize the same options.
   config = lib.mkIf (config.deployment.platform == "arch") {
+    systemd.timers.paccache = lib.mkIf config.arch.paccache.enable { package = "pacman-contrib"; };
+    # Package inventory of logical names. modules/packages/catalog.nix maps them
+    # and tells you how to change them. `required` lists the packages that a Nacre
+    # unit, session, alias or configuration file starts or loads.
+    packageInventory.paccache = {
+      inherit (config.arch.paccache) enable;
+      required = [ "pacman-contrib" ];
+    };
     environment.etc = {
       # The archive of the locked date serves every database; mirrors only
       # cache package files, which pacman checks against those databases.

@@ -50,6 +50,7 @@ The machine installs the packages of a profile while an account selects the prof
 The workstation profile also needs the desktop.
 A required package is one that a Nacre unit, session, alias or configuration file starts or loads.
 A machine cannot withdraw a required package or change its platform names.
+To withdraw `pacman-contrib`, also set `arch.paccache.enable = false`, because `paccache.timer` requires it.
 A machine can withdraw a default package.
 
 ## Locked package versions

@@ -128,6 +128,7 @@ Its Arch name is the pacman package that `nacre packages` reports as a duplicate
 | `p11-kit` | base | required | `p11-kit` |  |
 | `p7zip` | profile-base | default | `7zip` |  |
 | `pacman-contrib` | base | default | `pacman-contrib` |  |
+| `pacman-contrib` | paccache | required | `pacman-contrib` |  |
 | `papirus-icon-theme` | desktop | default | `papirus-icon-theme` |  |
 | `passt` | podman | required | `passt` |  |
 | `pavucontrol` | desktop | default | `pavucontrol` |  |

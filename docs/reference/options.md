@@ -92,6 +92,15 @@ unless `arch.snapshot` is set.
   ]
   ```
 
+### `arch.paccache.enable`
+
+Whether the `paccache.timer` of `pacman-contrib` runs. Each week it removes package
+files from `/var/cache/pacman/pkg`; three versions of each package stay. It makes
+`pacman-contrib` a required package. NixOS ignores it.
+
+- Type: `boolean`
+- Default: `true`
+
 ### `arch.snapshot`
 
 Arch Linux Archive date whose repository packages `nacre upgrade system` installs,
@@ -658,6 +667,31 @@ Whether to enable NetworkManager.
 - Example: `true`
 
 ## `nix`
+
+### `nix.gc.dates`
+
+How often the collection runs. A machine that is off at that time collects at the next boot.
+
+- Type: `one of "daily", "weekly", "monthly"`
+- Default: `"weekly"`
+
+### `nix.gc.enable`
+
+Whether to enable a timer that removes old generations and unused store paths.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `nix.gc.keepDays`
+
+Age in days after which a system or home generation goes away. The current generation
+stays. Of the older generations, the newest stays too, because it was active at that
+age. After `keepDays` days without a switch, only the current generation stays.
+Null keeps every generation and removes only unused store paths.
+
+- Type: `null or integer between 1 and 3650 (both inclusive)`
+- Default: `30`
 
 ### `nix.settings`
 

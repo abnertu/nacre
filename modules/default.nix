@@ -74,7 +74,10 @@
     module = ./sunshine/module.nix;
     home = [ { always = ./sunshine/home.nix; } ];
   };
-  system.module = ./system/module.nix;
+  system = {
+    module = ./system/module.nix;
+    home = [ { always = ./system/home.nix; } ];
+  };
   tailscale.module = ./tailscale/module.nix;
   vesktop = {
     module = ./vesktop/module.nix;

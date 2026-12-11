@@ -10,6 +10,8 @@
   arch.mirrors = [ "@mirrors@" ];
   # The AUR commit of each AUR package; `nacre upgrade aur` and `nacre upgrade system` move it after a review.
   arch.aurLock = ./aur.lock;
+  # Each week, remove generations older than 30 days and unused store paths.
+  nix.gc.enable = true;
   # @runner@
   networking.hostname.name = "@hostname@";
   time.timeZone = "@timezone@";
