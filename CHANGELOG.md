@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.29.0 (2026-12-11)
+
+### Features
+
+- **system**: Remove old generations and package files on timers (breaking)
+
+### Fixes
+
+- **install**: Keep /etc files that match their declaration before deployment
+- **system**: Keep the nix.settings baseline when a machine sets one key
+- **system**: Substitute without HTTP/2 by default
+
+### Documentation
+
+- **license**: State the license as GPL-3.0-or-later
+
 ## 0.28.4 (2026-12-10)
 
 ## 0.28.3 (2026-12-10)
