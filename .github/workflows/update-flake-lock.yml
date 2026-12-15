@@ -2,9 +2,11 @@ name: Update Flake Lock
 
 # Proposes a reviewed lock update of the flake inputs and of the Arch base of
 # the test containers (checks/arch.json); merging the pull request is the
-# intentional adoption step. Pull requests opened with GITHUB_TOKEN start no
-# workflows, but workflow_dispatch does, so this job dispatches each workflow
-# that reads these locks on the pull request branch, where their results show.
+# intentional adoption step. A pull request that GITHUB_TOKEN opens or updates
+# creates pull_request runs that wait for approval and run no job. A
+# workflow_dispatch always creates a run, so this job dispatches each workflow
+# that reads these locks on the pull request branch. Read those runs on the
+# head commit. The waiting runs fail when the pull request closes.
 on:
   schedule:
     - cron: "41 2 * * 1"
@@ -67,7 +69,7 @@ jobs:
           git commit -m "chore(flake): update inputs" -m "$(sed -n '/Updated input/,$p' update.log)" \
             -m "Arch base: $(python3 scripts/arch_pin.py snapshot)" flake.lock checks/arch.json
           git push --force origin "$branch"
-          body="Weekly \`nix flake update\` and Arch base move. Validate, Test Deployment Lifecycle, Test ISO Installation and Build Patched Noctalia run on this branch; review the input changes and their results, then merge to adopt them."
+          body="Weekly \`nix flake update\` and Arch base move. Validate, Test Deployment Lifecycle, Test ISO Installation and Build Patched Noctalia run on this branch; review the input changes and their results, then merge to adopt them. Leave the pull_request runs that wait for approval alone: approving them runs every check a second time."
           if gh pr view "$branch" --json state --jq .state 2>/dev/null | grep -q OPEN; then
             gh pr edit "$branch" --body "$body"
           else
