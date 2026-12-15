@@ -52,10 +52,13 @@ let
     checkPhase = ''
       runHook preCheck
       cmake --build . --target TestNacreRemoteAppMove TestNacreRemoteAppStyle TestNacreRemoteAppIme
-      xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' ./client/X11/TestNacreRemoteAppMove
-      xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' ./client/X11/TestNacreRemoteAppStyle
+      # A hung X or input method test fails here with its output, instead of
+      # holding the build until the CI job times out without a log.
+      limit() { timeout --kill-after=10 300 "$@"; }
+      limit xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' ./client/X11/TestNacreRemoteAppMove
+      limit xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' ./client/X11/TestNacreRemoteAppStyle
       for scenario in compose absent restart unwatched; do
-        bash ${./tests/remoteapp-ime.sh} ./client/X11/TestNacreRemoteAppIme "$scenario"
+        limit bash ${./tests/remoteapp-ime.sh} ./client/X11/TestNacreRemoteAppIme "$scenario"
       done
       runHook postCheck
     '';
