@@ -104,6 +104,15 @@ let
               default = null;
               description = "Absolute path to a local checkout of the abnertu skills repository. Each selected skill of the `abnertu` bundle links into it instead of the locked source.";
             };
+            links = mkOption {
+              type = types.attrsOf absolute;
+              default = { };
+              example = {
+                ".p10k.zsh" = "/home/alice/src/nacre/files/home/.p10k.zsh";
+                ".config/ghostty" = "/home/alice/src/dotfiles/ghostty";
+              };
+              description = "Home files linked to local paths, keyed by their path relative to the home directory. Each link replaces the declared source of its target, so an edit applies without a deployment.";
+            };
           };
         };
         default = { };

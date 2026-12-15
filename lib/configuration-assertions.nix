@@ -187,6 +187,30 @@ let
         }
       ]) systemUsers
     );
+  # Targets whose features own a development path of their own.
+  featureTargets = [
+    ".config/nvim"
+    ".config/hypr"
+    ".claude/skills"
+    ".agents/skills"
+  ];
+  developmentLinkAssertions = lib.concatLists (
+    lib.mapAttrsToList (
+      username: account:
+      lib.concatMap (target: [
+        {
+          assertion = !badName target;
+          message = "users.users.${username}.development.links.\"${target}\" must be a relative path without empty, . or .. components";
+        }
+        {
+          assertion = lib.all (
+            owned: target != owned && !lib.hasPrefix "${owned}/" target && !lib.hasPrefix "${target}/" owned
+          ) featureTargets;
+          message = "users.users.${username}.development.links.\"${target}\" overlaps a target with its own development path (neovimPath, hyprlandPath or skillsPath)";
+        }
+      ]) (builtins.attrNames account.development.links)
+    ) users
+  );
   guest = config.programs.winboat.guest;
   # Windows compares app, key and value names without case.
   caseUnique =
@@ -250,6 +274,7 @@ in
   assertions =
     etcAssertions
     ++ unitAssertions
+    ++ developmentLinkAssertions
     ++ [
       {
         assertion = !config.programs.winboat.enable || config.desktop.enable;

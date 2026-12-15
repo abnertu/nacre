@@ -1109,6 +1109,21 @@ assert valid {
     hyprlandPath = "/home/fixture/src/hyprland";
   };
 };
+assert valid {
+  users.users.fixture.development.links.".config/ghostty" = "/home/fixture/src/ghostty";
+};
+# A file declared inside a linked directory would be written into the source.
+assert
+  !(builtins.tryEval
+    (fixtures.home [
+      {
+        users.users.fixture = {
+          development.links.notes = "/home/fixture/src/notes";
+          home.home.file."notes/today.md".text = "";
+        };
+      }
+    ] "fixture").activationPackage.drvPath
+  ).success;
 assert lib.all (module: !(valid module)) [
   { typo = true; }
   { deployment.username = lib.mkForce "missing"; }
@@ -1118,6 +1133,13 @@ assert lib.all (module: !(valid module)) [
   { users.users.fixture.development.neovimPath = "relative/path"; }
   { users.users.fixture.development.hyprlandPath = 123; }
   { users.users.fixture.development.unknown = "invalid"; }
+  { users.users.fixture.development.links.".config/ghostty" = "relative/path"; }
+  { users.users.fixture.development.links."/etc/ghostty" = "/home/fixture/src/x"; }
+  { users.users.fixture.development.links."../outside" = "/home/fixture/src/x"; }
+  { users.users.fixture.development.links.".config/nvim" = "/home/fixture/src/x"; }
+  { users.users.fixture.development.links.".config/nvim/lua" = "/home/fixture/src/x"; }
+  { users.users.fixture.development.links.".config" = "/home/fixture/src/x"; }
+  { users.users.fixture.development.links.".claude/skills/blueprint" = "/home/fixture/src/x"; }
   {
     users.users.Bad = {
       description = "Invalid name";

@@ -2592,6 +2592,21 @@ Absolute path to a writable Hyprland checkout with Nacre's bundled configuration
 - Type: `null or string matching the pattern /.*`
 - Default: `null`
 
+### `users.users.<name>.development.links`
+
+Home files linked to local paths, keyed by their path relative to the home directory. Each link replaces the declared source of its target, so an edit applies without a deployment.
+
+- Type: `attribute set of string matching the pattern /.*`
+- Default: `{ }`
+- Example:
+
+  ```nix
+  {
+    ".config/ghostty" = "/home/alice/src/dotfiles/ghostty";
+    ".p10k.zsh" = "/home/alice/src/nacre/files/home/.p10k.zsh";
+  }
+  ```
+
 ### `users.users.<name>.development.neovimPath`
 
 Absolute path to a local Neovim configuration worktree, linked instead of a source.

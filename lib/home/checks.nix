@@ -119,6 +119,11 @@ in
               neovimPath = "/home/tester/src/neovim";
               hyprlandPath = "/home/tester/src/hyprland";
               skillsPath = "/home/tester/src/skills";
+              # A home file and an XDG directory that baselines declare.
+              links = {
+                ".p10k.zsh" = "/home/tester/src/dotfiles/p10k.zsh";
+                ".config/btop" = "/home/tester/src/dotfiles/btop";
+              };
             };
           };
         }
@@ -135,6 +140,11 @@ in
         test "$(readlink -m "$skills/$directory/blueprint")" = /home/tester/src/skills/skills/blueprint
         [[ $(readlink -m "$skills/$directory/ask-matt") == /nix/store/* ]]
       done
+      files="$generation/home-files"
+      test "$(readlink -m "$files/.p10k.zsh")" = /home/tester/src/dotfiles/p10k.zsh
+      test -L "$files/.config/btop"
+      test "$(readlink -m "$files/.config/btop")" = /home/tester/src/dotfiles/btop
+      [[ $(readlink -m "$files/.config/fastfetch") == /nix/store/* ]]
       touch "$out"
     '';
   home-config-sources =

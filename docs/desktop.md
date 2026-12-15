@@ -334,6 +334,23 @@ Keep `noctalia.lua` and `noctalia.conf` in the runtime directory. Home Manager e
 
 `skillsPath` links the `abnertu` agent skills to a local checkout. The [AI guide](ai.md#develop-the-abnertu-skills-in-place) describes it.
 
+`links` links other home files to local paths. Each key is a path relative to the home directory:
+
+```nix
+users.users.alice.development.links = {
+  ".p10k.zsh" = "/home/alice/src/nacre/files/home/.p10k.zsh";
+  ".config/ghostty" = "/home/alice/src/dotfiles/ghostty";
+};
+```
+
+A link replaces the declared source of its target, or adds the target. Use it for files that Nacre or the machine flake declares, and for new files. Evaluation rejects these links:
+
+- A key that overlaps `.config/nvim`, `.config/hypr`, `.claude/skills` or `.agents/skills`. Use the feature's own path for these.
+- A directory that holds another declared home file.
+- A file that the machine declares with `home.file` under an XDG directory, such as `home.file.".config/x"`. Declare it with `xdg.configFile` instead.
+
+Activation stops when the source of a link is missing. `nacre checkhealth` counts the active development links and warns about each missing source.
+
 Hyprland watches Lua modules loaded by its configuration. Use `hyprctl reload` if your editor replaces a file without triggering a reload. Set the development path to `null` to restore the published or bundled source.
 
 ## Hyprland configuration

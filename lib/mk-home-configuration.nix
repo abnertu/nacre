@@ -57,6 +57,7 @@ inputs.home-manager.lib.homeManagerConfiguration {
 
   modules = [
     ./home/packages.nix
+    ./home/development-links.nix
     {
       home = {
         inherit username;
