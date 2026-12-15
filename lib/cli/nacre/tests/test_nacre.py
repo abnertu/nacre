@@ -445,6 +445,15 @@ class NacreTests(unittest.TestCase):
         files = self.root / "generation-1/home-files/.config/kitty"
         files.mkdir(parents=True)
         (files / "kitty.conf").write_text("")
+        # A development link: the store link points to a local path.
+        source = self.home / "src/p10k.zsh"
+        source.parent.mkdir(parents=True)
+        source.write_text("")
+        (self.root / "store").mkdir()
+        (self.root / "store/hm_p10k.zsh").symlink_to(source)
+        (self.root / "generation-1/home-files/.p10k.zsh").symlink_to(
+            self.root / "store/hm_p10k.zsh"
+        )
         profiles = self.home / ".local/state/nix/profiles"
         profiles.mkdir(parents=True)
         (profiles / "home-manager-1-link").symlink_to(self.root / "generation-1")
@@ -474,6 +483,7 @@ class NacreTests(unittest.TestCase):
         (pending / "hotspot.pending").write_text("")
         (self.home / ".config/kitty").mkdir(parents=True)
         (self.home / ".config/kitty/kitty.conf.bak").write_text("")
+        source.unlink()
         result = self.run_nacre(
             "checkhealth",
             KERNEL="7.2.6-arch2-1",
@@ -490,8 +500,17 @@ class NacreTests(unittest.TestCase):
         }
         self.assertEqual(
             sorted(warnings),
-            ["failed", "kernel", "leftover", "noctalia", "pending", "started"],
+            [
+                "develop",
+                "failed",
+                "kernel",
+                "leftover",
+                "noctalia",
+                "pending",
+                "started",
+            ],
         )
+        self.assertIn(f"~/.p10k.zsh -> {source}", warnings["develop"])
         self.assertIn("Uncaptured Noctalia changes in: bar", warnings["noctalia"])
         self.assertIn("hotspot", warnings["pending"])
         self.assertIn("7.2.6-arch2-1", warnings["kernel"])
@@ -3247,7 +3266,16 @@ class NacreTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
         labels = [line.split()[1] for line in result.stdout.splitlines()]
         self.assertEqual(
-            labels, ["switch", "kernel", "failed", "started", "noctalia", "leftover"]
+            labels,
+            [
+                "switch",
+                "kernel",
+                "failed",
+                "started",
+                "noctalia",
+                "leftover",
+                "develop",
+            ],
         )
 
         (self.root / "run/booted-system/kernel").unlink()

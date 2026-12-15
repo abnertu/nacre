@@ -52,6 +52,7 @@ def checkhealth(machine: Machine) -> int:
             check_idle_units,
             check_noctalia,
             check_backups,
+            check_development,
         ]
         if on_nixos()
         else [
@@ -62,6 +63,7 @@ def checkhealth(machine: Machine) -> int:
             check_idle_units,
             check_noctalia,
             check_backups,
+            check_development,
             check_packages,
             check_patched,
             check_mirrors,
@@ -199,6 +201,23 @@ def check_backups(_: Machine) -> Finding:
         f"backups beside managed files: {' '.join(leftovers)}" if leftovers else None
     )
     return Finding("leftover", problem, "no backups beside managed files")
+
+
+def check_development(_: Machine) -> Finding:
+    """Whether each home file that links to a local path finds its source."""
+    links = development_links()
+    missing = [
+        f"{managed} -> {source}"
+        for managed, source in links
+        if not Path(source).exists()
+    ]
+    problem = f"missing development sources: {' '.join(missing)}" if missing else None
+    fine = (
+        f"{len(links)} home files link to local paths"
+        if links
+        else "no development links"
+    )
+    return Finding("develop", problem, fine)
 
 
 def check_packages(machine: Machine) -> Finding:
@@ -473,6 +492,22 @@ def noctalia_drift(flake: Path, overrides: list[str]) -> tuple[bool, str | None]
         # noctalia-config names the changed sections and the command to run.
         return True, result.stdout.strip()
     return True, "could not compare; run nacre noctalia capture --dry-run"
+
+
+def development_links() -> list[tuple[str, str]]:
+    """Home files of the active generation that resolve outside the store."""
+    current = current_generation()
+    if current is None:
+        return []
+    files = link(current) / "home-files"
+    found: list[tuple[str, str]] = []
+    for directory, subdirectories, names in os.walk(files):
+        for name in [*names, *subdirectories]:
+            path = Path(directory, name)
+            source = os.path.realpath(path)
+            if path.is_symlink() and not source.startswith("/nix/store/"):
+                found.append((f"~/{path.relative_to(files)}", source))
+    return sorted(found)
 
 
 def backup_leftovers() -> list[str]:
