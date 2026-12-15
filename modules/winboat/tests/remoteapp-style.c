@@ -64,11 +64,11 @@ static Window show_hidden(xfContext* xfc, WindowManager* wm, UINT32 windowId, UI
 		return None;
 	manage(xfc, wm);
 
-	xfAppWindow* appWindow = xf_rail_get_window(xfc, windowId, FALSE);
+	xfAppWindow* appWindow = xf_rail_get_window(xfc, windowId, FALSE, FALSE);
 	if (!appWindow)
 		return None;
 	const Window window = appWindow->handle;
-	xf_rail_return_window(appWindow, FALSE);
+	xf_rail_return_window(appWindow, FALSE, FALSE);
 
 	info.fieldFlags = WINDOW_ORDER_TYPE_WINDOW | WINDOW_ORDER_FIELD_SHOW | WINDOW_ORDER_FIELD_STYLE;
 	state.showState = WINDOW_SHOW;
