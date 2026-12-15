@@ -14,6 +14,22 @@ SCRIPT = Path(sys.argv.pop(1)).read_text()
 LOGIN_PROFILE = Path(sys.argv.pop(1)).read_text()
 
 
+def check(directory: str) -> subprocess.CompletedProcess[str]:
+    """Run the projection preflight for nvim and hypr in a temporary home."""
+    return subprocess.run(
+        [
+            "bash",
+            "-euc",
+            f"home_dir={shlex.quote(directory)}\n"
+            f"config_home={shlex.quote(directory + '/.config')}\n"
+            f"store_dir={shlex.quote(directory + '/store')}\n"
+            "projection_targets=(nvim hypr)\n" + SCRIPT,
+        ],
+        capture_output=True,
+        text=True,
+    )
+
+
 class ProjectionTests(unittest.TestCase):
     def test_login_replaces_shell_only_when_uwsm_allows_start(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -76,15 +92,7 @@ class ProjectionTests(unittest.TestCase):
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.touch()
                 before = sorted(str(path.relative_to(root)) for path in root.rglob("*"))
-                result = subprocess.run(
-                    [
-                        "bash",
-                        "-euc",
-                        f"home_dir={shlex.quote(directory)}\nconfig_home={shlex.quote(directory + '/.config')}\nprojection_targets=(nvim hypr)\n"
-                        + SCRIPT,
-                    ],
-                    capture_output=True,
-                )
+                result = check(directory)
                 self.assertEqual(result.returncode, 1 if obstruction else 0)
                 self.assertEqual(
                     before,
@@ -100,16 +108,26 @@ class ProjectionTests(unittest.TestCase):
             (root / ".config/nvim").symlink_to(
                 root / "source", target_is_directory=True
             )
-            result = subprocess.run(
-                [
-                    "bash",
-                    "-euc",
-                    f"home_dir={shlex.quote(directory)}\nconfig_home={shlex.quote(directory + '/.config')}\nprojection_targets=(nvim hypr)\n"
-                    + SCRIPT,
-                ],
-                capture_output=True,
+            self.assertEqual(check(directory).returncode, 1)
+
+    def test_home_manager_link_into_worktree_is_replaced(self):
+        # A Home Manager link points into the store first. Activation replaces
+        # that link, so a development source behind it is never written.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "source").mkdir()
+            (root / "source/.git").touch()
+            (root / "store/files").mkdir(parents=True)
+            (root / "store/files/nvim").symlink_to(
+                root / "source", target_is_directory=True
             )
-            self.assertEqual(result.returncode, 1)
+            (root / ".config").mkdir()
+            (root / ".config/nvim").symlink_to(
+                root / "store/files/nvim", target_is_directory=True
+            )
+            self.assertEqual(check(directory).returncode, 0, check(directory).stderr)
+            (root / ".config/.git").touch()
+            self.assertEqual(check(directory).returncode, 1)
 
 
 if __name__ == "__main__":
