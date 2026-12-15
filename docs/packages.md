@@ -61,7 +61,7 @@ A machine can withdraw a default package.
 arch.snapshot = "2026-12-01";
 ```
 
-- Nacre writes `/etc/pacman.d/mirrorlist` with the archive of that date, before each package transaction. It saves the original and restores it when the option goes away.
+- Nacre writes `/etc/pacman.d/mirrorlist` with the archive of that date, before each package transaction. The [Arch Linux Archive](https://archive.archlinux.org) comes first, and its official mirror `umea.archive.pkgbuild.com` second. pacman uses the second when the first fails. It saves the original and restores it when the option goes away.
 - `nacre upgrade system` moves the date in `configuration.nix` to yesterday, in UTC. Then it upgrades. Commit `configuration.nix` after the update.
 - With a locked date, an update refreshes each database and downgrades a package that is newer than the archive.
 - `nacre rollback` on Arch runs the earlier deployment with `--update`, so the host gets the packages of that deployment's date.
@@ -218,7 +218,7 @@ arch.mirrors = [
 ```
 
 - Each URL uses `https` and contains `$repo` and `$arch`.
-- With `arch.snapshot`, each mirror becomes a `CacheServer`. The archive of the date stays the only `Server`.
+- With `arch.snapshot`, each mirror becomes a `CacheServer`. The archive of the date and its official mirror stay the only `Server` lines.
 - pacman downloads databases from the archive only. It downloads each package file from the first mirror that has it, else from the archive.
 - pacman checks each package file against the archive database and its signature, so a mirror cannot change the locked versions.
 - pacman fetches a signature only from the server of its package. A mirror that has the package without its signature stops the transaction.
@@ -230,7 +230,7 @@ arch.mirrors = [
 - When the options go away, Nacre restores the original mirrorlist.
 - `nacre checkhealth` reads `lastsync` from each declared mirror, with a timeout of 5 seconds.
 - It names each mirror that does not answer with its sync time, or that last synced more than one day ago. Replace that mirror in `arch.mirrors`.
-- `nacre install` declares the first five `https` mirrors of `/etc/pacman.d/mirrorlist` that contain `$repo` and `$arch`. It skips the Arch Linux Archive.
+- `nacre install` declares the first five `https` mirrors of `/etc/pacman.d/mirrorlist` that contain `$repo` and `$arch`. It skips the Arch Linux Archive and its official mirror.
 - `arch.mirrors` is Arch-only.
 
 ## Undeclared packages

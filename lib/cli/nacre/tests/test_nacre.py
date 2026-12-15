@@ -909,6 +909,7 @@ class NacreTests(unittest.TestCase):
                     "Server = http://plain.example.org/$repo/os/$arch\n",
                     "Server = https://fixed.example.org/core/os/x86_64\n",
                     "Server = https://archive.archlinux.org/repos/2026/12/05/$repo/os/$arch\n",
+                    "Server = https://umea.archive.pkgbuild.com/repos/2026/12/05/$repo/os/$arch\n",
                     *(f"Server = {url}\n" for url in valid),
                 ]
             )

@@ -562,7 +562,7 @@ def prepare_first_plan(guest, patched_noctalia):
     finish_resume(guest, status=1)
     guest.shell(
         "grep -q '^Server' /etc/pacman.d/mirrorlist && "
-        "! grep -q archive.archlinux.org /etc/pacman.d/mirrorlist"
+        "! grep -qE 'archive.archlinux.org|umea.archive.pkgbuild.com' /etc/pacman.d/mirrorlist"
     )
     print("Restored the live mirrorlist before the first plan", flush=True)
     # The new machine declares the live mirrors that ranked first.

@@ -29,7 +29,12 @@ STATE = Path("/var/lib/nix-config/bootstrap")
 MIRRORLIST = Path("/etc/pacman.d/mirrorlist")
 # The saved live mirrorlist, restored once before the first plan.
 SAVED_MIRRORLIST = STATE / "mirrorlist"
-ARCHIVE = "https://archive.archlinux.org/repos"
+# The Arch Linux Archive and its official mirror. pacman tries the next server
+# when one fails, so either serves each archive date.
+ARCHIVES = (
+    "https://archive.archlinux.org/repos",
+    "https://umea.archive.pkgbuild.com/repos",
+)
 BLKGETDISKSEQ = 0x80081280
 BLKRRPART = 0x125F
 BLKSSZGET = 0x1268
@@ -233,11 +238,12 @@ def mount_partition(partition: str, root: Path, filesystem: str, sequence: int) 
 
 
 def archive_mirrorlist(
-    date: str, mirrors: Sequence[str] = (), archive: str = ARCHIVE
+    date: str, mirrors: Sequence[str] = (), archives: Sequence[str] = ARCHIVES
 ) -> str:
     """The mirrorlist of one archive date, as `arch.snapshot` and `arch.mirrors` write it."""
     cache = "".join(f"CacheServer = {url}\n" for url in mirrors)
-    return f"{cache}Server = {archive}/{date.replace('-', '/')}/$repo/os/$arch\n"
+    path = f"{date.replace('-', '/')}/$repo/os/$arch"
+    return cache + "".join(f"Server = {archive}/{path}\n" for archive in archives)
 
 
 @contextmanager
@@ -245,7 +251,7 @@ def pacman_config(
     snapshot: str,
     config: Path = Path("/etc/pacman.conf"),
     mirrorlist: Path = MIRRORLIST,
-    archive: str = ARCHIVE,
+    archives: Sequence[str] = ARCHIVES,
     mirrors: bool = True,
 ) -> Generator[list[str]]:
     """pacstrap options that install from the archive date.
@@ -256,7 +262,7 @@ def pacman_config(
     from mirrors import live_mirrors
 
     server = archive_mirrorlist(
-        snapshot, live_mirrors(mirrorlist) if mirrors else [], archive
+        snapshot, live_mirrors(mirrorlist) if mirrors else [], archives
     )
     lines = config.read_text().splitlines(keepends=True)
     include = re.compile(r"\s*Include\s*=\s*/etc/pacman\.d/mirrorlist\s*")

@@ -23,7 +23,12 @@ TAGS = (
     "https://hub.docker.com/v2/repositories/archlinux/archlinux/tags"
     "?name=base-&ordering=last_updated&page_size=100"
 )
-ARCHIVE = "https://archive.archlinux.org/repos"
+# The Arch Linux Archive and its official mirror. pacman tries the next server
+# when one fails, so either serves each archive date.
+ARCHIVES = (
+    "https://archive.archlinux.org/repos",
+    "https://umea.archive.pkgbuild.com/repos",
+)
 
 
 class Lock(TypedDict):
@@ -49,7 +54,10 @@ def load() -> Lock:
 def mirrorlist(lock: Lock) -> str:
     """The mirrorlist that `arch.snapshot` and `arch.mirrors` write for the lock."""
     date = lock["snapshot"].replace("-", "/")
-    return f"CacheServer = {lock['mirror']}\nServer = {ARCHIVE}/{date}/$repo/os/$arch\n"
+    servers = "".join(
+        f"Server = {archive}/{date}/$repo/os/$arch\n" for archive in ARCHIVES
+    )
+    return f"CacheServer = {lock['mirror']}\n{servers}"
 
 
 def image_before(snapshot: datetime.date) -> str:

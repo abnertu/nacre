@@ -353,7 +353,12 @@ in
           if config.arch.snapshot == null then
             lines "Server"
           else
-            lines "CacheServer" + "Server = https://archive.archlinux.org/repos/${date}/$repo/os/$arch\n";
+            # pacman tries the official mirror of the archive when the archive fails.
+            lines "CacheServer"
+            + lib.concatMapStrings (archive: "Server = ${archive}/${date}/$repo/os/$arch\n") [
+              "https://archive.archlinux.org/repos"
+              "https://umea.archive.pkgbuild.com/repos"
+            ];
         adopt = baseline true;
       };
       # Derived from typed options at normal priority: change those options instead.
