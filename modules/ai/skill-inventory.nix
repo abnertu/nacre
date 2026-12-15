@@ -21,7 +21,6 @@ let
     prototype = "skills/engineering/prototype";
     research = "skills/engineering/research";
     "scaffold-exercises" = "skills/misc/scaffold-exercises";
-    "setup-pre-commit" = "skills/misc/setup-pre-commit";
     "setup-matt-pocock-skills" = "skills/engineering/setup-matt-pocock-skills";
     "setup-ts-deep-modules" = "skills/in-progress/setup-ts-deep-modules";
     tdd = "skills/engineering/tdd";
