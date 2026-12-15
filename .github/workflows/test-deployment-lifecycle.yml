@@ -9,21 +9,22 @@ on:
     - cron: "17 3 * * 1"
   push:
     branches: [main]
+    # Every path runs the test except the ones excluded below, which the
+    # deployment cannot read. A new input is then covered by default.
     paths: &paths
-      - flake.lock
-      - flake.nix
-      - Justfile
-      - lib/**
-      - modules/**
-      - platforms/**
-      - profiles/**
-      - roles/**
-      - scripts/**
-      - templates/**
-      - checks/arch.json
-      - checks/container/**
-      - checks/fixtures/**
-      - checks/parity/**
+      - "**"
+      - "!docs/**"
+      # Root only: Markdown under modules and fixtures stays included.
+      - "!*.md"
+      - "!LICENSE"
+      - "!cliff.toml"
+      - "!statix.toml"
+      # Read only by the format and type checks.
+      - "!pyproject.toml"
+      - "!.editorconfig"
+      - "!.gitattributes"
+      - "!.gitignore"
+      - "!.github/**"
       - .github/workflows/test-deployment-lifecycle.yml
       - .github/actions/install-nix/**
       - .github/actions/delete-replaced-caches/**

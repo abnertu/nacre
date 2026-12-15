@@ -10,7 +10,9 @@ on:
     branches: [main]
     paths: &paths
       - flake.lock
+      - flake.nix
       - Justfile
+      - lib/**
       - modules/noctalia/**
       - modules/packages/**
       - checks/fixtures/**
