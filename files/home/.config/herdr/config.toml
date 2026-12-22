@@ -1,0 +1,14 @@
+# Nacre's Herdr configuration. nacre-windows holds the same settings in
+# files/home/.config/herdr/config.toml; keep the two equal.
+onboarding = false
+
+[theme]
+# Follow the palette of the terminal, which follows the desktop theme.
+name = "terminal"
+
+[keys]
+# Only these two keys work without the prefix, so only they can hide a key of
+# Neovim. Do not use alt with a letter: many terminals send Esc and a letter as
+# the same bytes, and leaving insert mode would then start a Herdr command.
+prefix = "alt+backtick"
+remote_image_paste = "ctrl+alt+v"

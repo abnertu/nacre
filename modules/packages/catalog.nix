@@ -57,6 +57,8 @@ aur [
   gh.arch = "github-cli";
   git-credential-manager.arch.aur = "git-credential-manager-bin";
   mpvpaper.arch.aur = true;
+  # Arch has no package. modules/herdr/overlay.nix supplies the Nix package.
+  herdr.home = true;
   # Arch has no package.
   nix-output-monitor.home = true;
   # The Nix overlay patches WinBoat and its FreeRDP client.
@@ -138,6 +140,7 @@ aur [
   nm-connection-editor.nix = "networkmanagerapplet";
   # The AMD variant: the full one builds the unfree CUDA toolkit.
   nvtop.nix = "nvtopPackages.amd";
+  python.nix = "python3";
   procps-ng.nix = "procps";
   qemu-desktop.nix = "qemu";
   # Arch-only packages: Arch tooling, Arch package groups, and packages that

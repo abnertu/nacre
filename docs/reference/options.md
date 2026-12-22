@@ -2691,7 +2691,7 @@ Whether to enable the base shell, Git and command-line tools.
 
 ### `users.users.<name>.profiles.dev.enable`
 
-Whether to enable the development tools: Neovim, GitHub CLI, Node.js and pass.
+Whether to enable the development tools: Neovim, Herdr, GitHub CLI, Node.js and pass.
 
 - Type: `boolean`
 - Default: `true`

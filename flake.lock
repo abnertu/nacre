@@ -40,6 +40,22 @@
         "type": "github"
       }
     },
+    "herdr-compose": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797972368,
+        "narHash": "sha256-8cOwbuQAuDhHHMRcooMxfpqKn56ZFGdEG8lt6chPeeA=",
+        "owner": "abnertu",
+        "repo": "herdr-compose",
+        "rev": "4878d5326ec58fed89e78a83c93e06839a93e1fc",
+        "type": "github"
+      },
+      "original": {
+        "owner": "abnertu",
+        "repo": "herdr-compose",
+        "type": "github"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -166,6 +182,7 @@
       "inputs": {
         "abnertu-skills": "abnertu-skills",
         "gitlab-runner": "gitlab-runner",
+        "herdr-compose": "herdr-compose",
         "home-manager": "home-manager",
         "matt-pocock-skills": "matt-pocock-skills",
         "nix-adapter": "nix-adapter",

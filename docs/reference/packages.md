@@ -69,6 +69,7 @@ Its Arch name is the pacman package that `nacre packages` reports as a duplicate
 | `gvfs-onedrive` | desktop | default | `gvfs-onedrive` |  |
 | `gvfs-smb` | desktop | default | `gvfs-smb` |  |
 | `gvfs-wsdd` | desktop | default | `gvfs-wsdd` |  |
+| `herdr` | herdr | required | `herdr` | yes |
 | `hostapd` | base | default | `hostapd` |  |
 | `hypridle` | desktop | default | `hypridle` |  |
 | `hyprland` | desktop | required | `hyprland` |  |
@@ -143,7 +144,9 @@ Its Arch name is the pacman package that `nacre packages` reports as a duplicate
 | `polychromatic` | openrazer | default | `polychromatic` (AUR) |  |
 | `power-profiles-daemon` | power-profiles | required | `power-profiles-daemon` |  |
 | `powerpanel` | powerpanel | required | `powerpanel` (AUR) |  |
+| `process-compose` | herdr | required | `process-compose` |  |
 | `procps-ng` | base | required | `procps-ng` |  |
+| `python` | herdr | required | `python` |  |
 | `qalculate-gtk` | workstation-tools | default | `qalculate-gtk` |  |
 | `qemu-desktop` | kvm | required | `qemu-desktop` |  |
 | `qt5ct` | desktop | required | `qt5ct` |  |

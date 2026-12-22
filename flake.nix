@@ -16,6 +16,11 @@
       flake = false;
     };
 
+    herdr-compose = {
+      url = "github:abnertu/herdr-compose";
+      flake = false;
+    };
+
     matt-pocock-skills = {
       url = "github:mattpocock/skills";
       flake = false;

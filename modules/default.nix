@@ -25,6 +25,15 @@
     ];
   };
   hardware.module = ./hardware/module.nix;
+  herdr = {
+    module = ./herdr/module.nix;
+    home = [
+      {
+        profile = "dev";
+        module = ./herdr/home.nix;
+      }
+    ];
+  };
   hyprland = {
     switches.hyprland.description = "the Hyprland configuration and its UWSM entry point";
     home = [

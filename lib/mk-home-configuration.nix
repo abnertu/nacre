@@ -17,12 +17,7 @@ let
   pkgs = import inputs.nixpkgs {
     system = config.nixpkgs.hostPlatform;
     config.allowUnfree = true;
-    overlays = lib.optional config.programs.winboat.enable (
-      import ../modules/winboat/overlay.nix {
-        inherit inputs;
-        guestManifest = config.programs.winboat.guest.manifest;
-      }
-    );
+    overlays = import ./home/overlays.nix { inherit inputs config; };
   };
   profileRegistry = import ../profiles;
   parts = lib.concatMap (entry: entry.home or [ ]) (builtins.attrValues (import ../modules));

@@ -1,12 +1,17 @@
 # Invariants spanning several options; option types check single values.
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
 }:
 let
   users = config.users.users;
+  # The packages by name alone; pkgs.extend would evaluate all of nixpkgs again.
+  homePkgs = lib.foldl' (set: overlay: set // overlay set set) pkgs (
+    import ./home/overlays.nix { inherit inputs config; }
+  );
   inherit (config) deployment;
   user = users.${deployment.username} or null;
   homes = map (value: value.homeDirectory) (builtins.attrValues users);
@@ -82,8 +87,9 @@ let
           assertion =
             let
               path = lib.splitString "." entry.nix;
+              set = if entry.home then homePkgs else pkgs;
               found = builtins.tryEval (
-                lib.hasAttrByPath path pkgs && lib.isDerivation (lib.getAttrFromPath path pkgs)
+                lib.hasAttrByPath path set && lib.isDerivation (lib.getAttrFromPath path set)
               );
             in
             found.success && found.value;
