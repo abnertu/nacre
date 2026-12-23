@@ -67,6 +67,7 @@
       }
       ''
         python ${../scripts}/tests/test_update_noctalia.py ${../scripts}/update_noctalia.py
+        python ${../scripts}/tests/test_land_update.py ${../scripts}/land_update.py
         touch "$out"
       '';
   deployment-ordering =
