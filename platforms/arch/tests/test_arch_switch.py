@@ -1639,6 +1639,17 @@ class ArchSwitchTests(unittest.TestCase):
                 self.assertNotIn("converge", self.adapter_phases(CORE))
                 self.state.pop(key)
 
+    def test_nix_upgrade_restarts_the_daemon_before_the_kernel_check(self):
+        # The old daemon cannot load the replaced libraries, and nacre still
+        # evaluates the checkout after the stop for a reboot.
+        restart = ["systemctl", "try-restart", "nix-daemon.service"]
+        self.invoke("--update")
+        self.assertNotIn(restart, self.commands())
+        self.state.update(nix_upgrade="2.36.1-1", kernel_upgrade=True)
+        self.save()
+        self.invoke("--update", code=75)
+        self.assertEqual(self.commands()[-1], restart)
+
     def test_missing_package_stops_before_adapters(self):
         self.state["missing"] = ["base"]
         self.save()

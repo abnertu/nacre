@@ -423,6 +423,12 @@ class Switch:
             self.native("pacman", "--query", "--quiet", capture=True).stdout.split()
         )
 
+    def nix_version(self) -> str:
+        """The installed `nix` package and its version, or nothing without it."""
+        return self.native(
+            "pacman", "--query", "nix", capture=True, check=False
+        ).stdout.strip()
+
     def missing_packages(self) -> list[str]:
         """Declared packages that are not installed, in declaration order."""
         c = self.config
@@ -843,7 +849,12 @@ class Switch:
         ]
         if locked:
             self.download(transaction)
+        nix = self.nix_version()
         self.root_command("pacman", *transaction)
+        # The old daemon cannot load the replaced libraries. Restart it before
+        # any stop, because nacre evaluates the checkout after a failure too.
+        if self.nix_version() != nix:
+            self.root_command("systemctl", "try-restart", "nix-daemon.service")
         self.check_kernel()
         # A host build links against the upgraded libraries: build after it.
         if queue:

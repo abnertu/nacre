@@ -185,6 +185,9 @@ elif command == "pacman-conf":
         sys.exit(0)
     print("https://repo.example")
 elif command == "pacman":
+    if args == ["--query", "nix"]:
+        print(state.get("nix", "nix 2.36.0-1"))
+        sys.exit(0)
     if args == ["--query", "noctalia"]:
         if "noctalia" not in state:
             sys.exit(1)
@@ -258,6 +261,8 @@ elif command == "pacman":
         # Repository packages only: arch-switch builds the AUR ones.
         aur = json.loads((root / "config.json").read_text())["aur"]
         state["missing"] = [p for p in state.get("missing", []) if p in aur]
+        if "nix_upgrade" in state:
+            state["nix"] = f"nix {state['nix_upgrade']}"
         if state.get("kernel_upgrade"):
             shutil.rmtree(root / "usr/lib/modules")
         save()
@@ -350,6 +355,9 @@ elif command == "bsdtar":
         assert args[0] == "-xOf" and args[2:] == ["*/desc"], args
         print("".join(f"%NAME%\n{name}\n\n%VERSION%\n1-1\n\n" for name in names))
 elif command == "systemctl":
+    # The only system unit that arch-switch itself restarts.
+    if args == ["try-restart", "nix-daemon.service"]:
+        sys.exit(0)
     assert args[0] == "--user", args
     verb, unit = [value for value in args[1:] if value != "--quiet"]
     services = state.setdefault("user_services", [])

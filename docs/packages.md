@@ -245,6 +245,7 @@ Nacre uses no AUR helper.
 
 ## Limits
 
+- `nacre upgrade system` restarts a running `nix-daemon.service` when it upgrades the `nix` package. A manual `pacman -Syu` does not. Then run `sudo systemctl restart nix-daemon`.
 - `nacre upgrade system` removes a withdrawn package that Nacre installed. `nacre plan` lists the removal first.
 - A package that existed before Nacre stays. A package that another installed package needs stays as a dependency.
 - A declared package that pacman installed as a dependency becomes explicit while it is declared, so the removal of its last requirer keeps it. Its withdrawal marks it as a dependency again.
