@@ -33,6 +33,9 @@ in
   config.nixos.modules =
     lib.optional gui {
       virtualisation.libvirtd.enable = true;
+      # The libvirt driver of Cloud Hypervisor. Nacre declares only QEMU, and
+      # nixpkgs refuses to evaluate this package while it is marked insecure.
+      systemd.services.virtchd.enable = false;
       programs.virt-manager.enable = true;
     }
     ++ lib.optional (cfg.enable && cfg.podman.enable) { virtualisation.podman.enable = true; };
