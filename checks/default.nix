@@ -57,6 +57,18 @@
         python ${../scripts}/tests/test_install_iso.py ${../lib/cli/nacre/nacre} ${../scripts}/install.sh
         touch "$out"
       '';
+  update-scripts =
+    pkgs.runCommand "update-scripts"
+      {
+        nativeBuildInputs = [
+          pkgs.git
+          pkgs.python3
+        ];
+      }
+      ''
+        python ${../scripts}/tests/test_update_noctalia.py ${../scripts}/update_noctalia.py
+        touch "$out"
+      '';
   deployment-ordering =
     pkgs.runCommand "deployment-ordering"
       {
