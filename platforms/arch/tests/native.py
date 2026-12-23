@@ -2,6 +2,7 @@
 #!/usr/bin/env python3
 """Fake Arch commands. Only the test harness installs these executables."""
 
+import fcntl
 import io
 import json
 import os
@@ -85,7 +86,11 @@ if command == "sudo":
     noninteractive = args[:1] == ["-n"]
     args = args[1:] if noninteractive else args
     if state.get("sudo_password"):
-        sudo(state["sudo_password"], noninteractive, args == ["-v"])
+        # As sudo does, lock the timestamp. A command that saw it valid would
+        # else write it again after a refusal removed it.
+        with (root / "sudo-lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            sudo(state["sudo_password"], noninteractive, args == ["-v"])
     if args == ["-v"]:
         sys.exit(0)
     command, args = Path(args[0]).name, args[1:]
