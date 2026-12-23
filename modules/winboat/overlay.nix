@@ -10,7 +10,21 @@
 final: _prev:
 let
   pkgs = inputs.nixpkgs-unstable.legacyPackages.${final.stdenv.hostPlatform.system};
-  upstreamVersion = "0.9.2";
+  inherit (pkgs) lib;
+  # The Electron that nixpkgs builds WinBoat with, so that the pinned recipe
+  # never holds one without support.
+  electron = lib.head (
+    lib.filter (lib.hasPrefix "electron") (
+      lib.attrNames (
+        lib.functionArgs (import "${inputs.nixpkgs-unstable}/pkgs/by-name/wi/winboat/package.nix")
+      )
+    )
+  );
+  recipe = pkgs.callPackage ./recipe/package.nix {
+    inherit freerdp;
+    electron = pkgs.${electron};
+  };
+  upstreamVersion = recipe.version;
   # WinBoat pushes its guest server to an existing guest when this version
   # changes, so the suffix follows the patch of that server.
   serverPatch = builtins.substring 0 8 (builtins.hashFile "sha256" ./guest-server-clock.patch);
@@ -114,20 +128,12 @@ let
   };
 in
 {
-  winboat = (pkgs.winboat.override { inherit freerdp; }).overrideAttrs (old: {
+  winboat = recipe.overrideAttrs (old: {
     # WinBoat pushes the guest server payload when its version differs from the
     # app's package.json version, so the suffix reaches the existing guest once.
-    version =
-      assert pkgs.lib.assertMsg (old.version == upstreamVersion)
-        "winboat ${old.version}: update upstreamVersion and the source hash in modules/winboat/overlay.nix";
-      version;
-    # nixpkgs derives the source tag from `version`.
-    src = pkgs.fetchFromGitHub {
-      owner = "winboat-org";
-      repo = "winboat";
-      tag = "v${upstreamVersion}";
-      hash = "sha256-B+Pbi3nQsY3sHACGoaL8PhbHrTjlQbEDgVRWabwm8Iw=";
-    };
+    inherit version;
+    # The recipe derives the source tag from `version`.
+    inherit (recipe) src;
     # `patches` does not reach this separate Go build.
     guest-server = old.guest-server.overrideAttrs (server: {
       patches = (server.patches or [ ]) ++ [ ./guest-server-clock.patch ];
@@ -148,7 +154,7 @@ in
       substituteInPlace src/renderer/lib/winboat.ts \
         --replace-fail '"/microphone:sys:pulse",' '"/microphone:sys:pulse", "/dvc:rdpecam",'
       substituteInPlace src/renderer/lib/containers/podman.ts \
-        --replace-fail '"podman-compose"' '"${pkgs.lib.getExe podmanCompose}"'
+        --replace-fail '"podman-compose"' '"${lib.getExe podmanCompose}"'
       substituteInPlace src/renderer/data/podman.ts \
         --replace-fail '@nacreDockurAnswer@' '${dockurAnswer}' \
         --replace-fail '@nacreWindowsTimeZones@' '${windowsTimeZones}'
