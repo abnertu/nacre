@@ -250,7 +250,7 @@ Recovery restores content only if the current state matches the recorded transit
 
 ## Patched Noctalia
 
-Noctalia 5.7.0 lists every Hyprland client in its taskbar and workspaces.
+Noctalia 5.8.0 lists every Hyprland client in its taskbar and workspaces.
 Nacre applies five patches to its Hyprland backend:
 
 - A taskbar click focuses a window that Hyprland 0.57 names by its stableId instead of its address. Without this patch, a click on such an entry does nothing.
@@ -272,7 +272,7 @@ Limits:
 `desktop.noctalia.patch` is on by default. Set it to `false` to use the unpatched package.
 
 On Arch, `nacre upgrade system` builds the patched package with `makepkg` after the repository transaction. It runs the upstream tests first.
-The build follows the repository package, such as `noctalia 5.7.0-1.1` for `5.7.0-1`.
+The build follows the repository package, such as `noctalia 5.8.0-1.1` for `5.8.0-1`.
 Then pacman installs it, and the shell restarts.
 A failed build or test installs nothing.
 A build that does not start puts the repository package back, and the upgrade stops.

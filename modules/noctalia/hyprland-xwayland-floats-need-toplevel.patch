@@ -41,13 +41,13 @@ again, so the report cannot start a request loop.
  create mode 100644 tests/hyprland_toplevel_mapping_test.cpp
 
 diff --git a/meson.build b/meson.build
-index f2f0893..7c6b10a 100644
+index b8653f1..86de825 100644
 --- a/meson.build
 +++ b/meson.build
-@@ -1298,6 +1298,7 @@ if build_tests
-     'greeter_appearance_sync',
+@@ -1300,6 +1300,7 @@ if build_tests
      'gtk_extensions',
      'hook_manager',
+     'http_client',
 +    'hyprland_toplevel_mapping',
      'hyprland_workspace_backend',
      'i18n_supported_languages',

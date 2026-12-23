@@ -16,17 +16,15 @@ let
   pkgs = inputs.nixpkgs.legacyPackages.${config.nixpkgs.hostPlatform};
   unstable = inputs.nixpkgs-unstable.legacyPackages.${config.nixpkgs.hostPlatform};
   # The Noctalia version that the patches target.
-  version = "5.7.0";
+  version = "5.8.0";
   # The Arch package release that the patched package follows. Bump
   # patchRevision with each change of the patches or the source. It restarts
   # at 1 with a new version.
   archRelease = "1";
-  patchRevision = 2;
+  patchRevision = 1;
   # The one patched source of both platforms. Nacre pins the Noctalia source,
-  # so the target version does not wait for nixpkgs. plugin-file-cache-test.patch
-  # is upstream's fix of a test that reads the host HOME; drop it with the
-  # first release that contains it. The hyprland-* patches are an ordered
-  # series; each applies on the one before it. The untitled rule of
+  # so the target version does not wait for nixpkgs. The hyprland-* patches are
+  # an ordered series; each applies on the one before it. The untitled rule of
   # hyprland-untitled-xwayland-floats.patch is the fallback of the toplevel
   # rule in hyprland-xwayland-floats-need-toplevel.patch.
   source = unstable.applyPatches {
@@ -35,10 +33,9 @@ let
       owner = "noctalia-dev";
       repo = "noctalia";
       tag = "v${version}";
-      hash = "sha256-cYii5OGvs1KscSM72T1zr0BuTxSM6OyaRiGtIzCTwxs=";
+      hash = "sha256-1Osaq+yF35yA671/SF37JNG2DXWeAKyj2Gpc/7yesyc=";
     };
     patches = [
-      ./plugin-file-cache-test.patch
       ./hyprland-stable-id-focus.patch
       ./hyprland-hidden-clients.patch
       ./hyprland-window-title-event.patch
