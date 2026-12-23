@@ -1,5 +1,5 @@
 # Nacre's Herdr configuration. nacre-windows holds the same settings in
-# files/home/.config/herdr/config.toml; keep the two equal.
+# files/home/.config/herdr/config.toml; keep the two equal, except the theme.
 onboarding = false
 
 [theme]
