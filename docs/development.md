@@ -51,7 +51,39 @@ Each step prints its duration. The installation of a new machine prints three du
 | Test ISO Installation | installer changes in pushes to `main` and pull requests, request | fresh and restore ISO installations; with the `patched_noctalia` input, as in Publish Release, the fresh one builds the patched Noctalia |
 | Build Patched Noctalia | Noctalia and lock changes in pushes to `main` and pull requests, weekly, request | `just check-noctalia` |
 | Publish Release | a `v*` tag; a request runs the gates only | all four workflows above, then the release |
-| Update Flake Lock | weekly, request | a pull request that updates the flake inputs and `checks/arch.json`, with each workflow above |
+| Update Flake Lock | daily for Noctalia, weekly for the rest, request | the Noctalia release of Arch, the flake inputs and `checks/arch.json`; it lands each update that passes the first four workflows |
+
+## Automatic updates
+
+Update Flake Lock pushes to `main` without a review. It does the first step daily and all steps weekly:
+
+1. It moves the Noctalia pin to the release in Arch `extra`. It drops each patch that the release contains. The other patches must apply without fuzz.
+2. It updates the flake inputs. A failed Noctalia update does not stop this step.
+3. It opens an issue when nixpkgs has a new WinBoat. Nacre pins the WinBoat recipe, so the release waits for a person.
+
+Each update is one commit on a branch `automation/*`. When a workflow fails two times, `main` stays as it is. An issue then names the failed run, and the next update that lands closes it.
+
+When the tests reject a Noctalia update, or its patches do not fit, the schedule gives one notice. It tries again after one of these events:
+
+- Arch has a new release.
+- `modules/noctalia/` changed.
+- You closed the issue.
+
+To repeat an update at once, run `gh workflow run update-flake-lock.yml`.
+
+The workflow lists the inputs that it moves. A new input stays until you add it there.
+The inputs `matt-pocock-skills`, `obsidian-skills` and `vercel-skills` hold instructions of other authors for agents, so they stay. To move them:
+
+1. Run `nix flake update matt-pocock-skills obsidian-skills vercel-skills`.
+2. Read the changes of the skills.
+3. Run `just check`, then commit the lock.
+
+When the Noctalia update stops, do the step that the issue names:
+
+- A patch does not apply: rebase it onto the new tag and write it to `modules/noctalia/`.
+- Arch changed the PKGBUILD: apply the change to `modules/noctalia/module.nix`. Then set `archPackaging` in `source.json` to the digest in the issue.
+
+Push the correction, then start the workflow again.
 
 ## Native Runner test
 

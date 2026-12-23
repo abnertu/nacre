@@ -15,6 +15,7 @@ Nacre builds typed machine policy into a fixed Arch deployment with an embedded 
 - Before you push, squash related commits of one unit into one commit to keep the history clean.
 - Keep unrelated changes in separate commits.
 - Push only after the user approves that push.
+- Update Flake Lock is the one exception. It commits as `github-actions[bot]` and pushes a tested update to `main` without approval.
 
 ## Tests
 

@@ -1,15 +1,20 @@
 name: Update Flake Lock
 
-# Proposes a reviewed lock update of the flake inputs and of the Arch base of
-# the test containers (checks/arch.json); merging the pull request is the
-# intentional adoption step. A pull request that GITHUB_TOKEN opens or updates
-# creates pull_request runs that wait for approval and run no job. A
-# workflow_dispatch always creates a run, so this job dispatches each workflow
-# that reads these locks on the pull request branch. Read those runs on the
-# head commit. The waiting runs fail when the pull request closes.
+# Adopts new inputs without a review: the Noctalia release of Arch, then the
+# flake inputs with the Arch base of the test containers (checks/arch.json).
+# scripts/land_update.py starts each workflow that reads these files on an update
+# branch, and pushes the commit to main when all of them pass. A failure opens
+# an issue and leaves main as it is.
+#
+# There is no pull request. A pull request that GITHUB_TOKEN opens creates runs
+# that wait for approval, and they fail on the landed commit when it closes. A
+# push with GITHUB_TOKEN starts no run on main, which has the tested commit.
 on:
   schedule:
+    # Monday: every update. The other days: only Noctalia, because Arch
+    # upgrades a host at any time, and its libraries must match the pin.
     - cron: "41 2 * * 1"
+    - cron: "41 2 * * 0,2-6"
   workflow_dispatch:
 
 permissions:
@@ -19,64 +24,139 @@ concurrency:
   group: update-flake-lock
   cancel-in-progress: false
 
+env:
+  GH_TOKEN: ${{ github.token }}
+  TARGET: main
+  BRANCHES: automation
+
 jobs:
-  update_flake_lock:
-    name: Propose Lock Update and Dispatch Validation
+  # The jobs with a write token download and evaluate upstream code. Only the
+  # started workflows build and run it.
+  update_noctalia:
+    name: Update and Land Noctalia
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Longer than the deadline of land_update.py, which then reports.
+    timeout-minutes: 330
     permissions:
       actions: write
       contents: write
-      pull-requests: write
+      issues: write
     steps:
-      - name: Check Out Source
+      - name: Check Out the Target
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TARGET }}
+          fetch-depth: 0
 
       - name: Install Nix
         uses: ./.github/actions/install-nix
 
-      - name: Update Every Input
+      - name: Move the Noctalia Pin
         id: update
+        # The report decides: a failure that it knows does not fail the job.
+        continue-on-error: true
         run: |
-          nix flake update 2> update.log
-          cat update.log
+          exec 2> >(tee "$RUNNER_TEMP/error" >&2)
+          release=$(python3 scripts/update_noctalia.py)
+          [[ -n $release ]] || exit 0
+          # The release can need libraries that the old archive date lacks.
           python3 scripts/arch_pin.py update
-          git diff checks/arch.json
-          if git diff --quiet flake.lock checks/arch.json; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Open or Refresh the Pull Request
-        if: steps.update.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Report the failing command and its stderr as an annotation, which
-          # is readable without downloading the job log.
-          exec 2> >(tee "$RUNNER_TEMP/propose.err" >&2)
-          report() {
-            local message="propose failed at line $1: $2"$'\n'
-            message+=$(tail -n 20 "$RUNNER_TEMP/propose.err")
-            echo "::error title=update-flake-lock::${message//$'\n'/%0A}"
-          }
-          trap 'report "$LINENO" "$BASH_COMMAND"' ERR
-          branch=automation/update-flake-lock
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git switch -C "$branch"
-          git commit -m "chore(flake): update inputs" -m "$(sed -n '/Updated input/,$p' update.log)" \
+          git add --all modules/noctalia checks/arch.json
+          git commit -m "build(noctalia): follow Noctalia $release" \
+            -m "Arch base: $(python3 scripts/arch_pin.py snapshot)"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
+      - name: Land the Noctalia Update
+        id: land
+        if: steps.update.outputs.release != ''
+        run: python3 scripts/land_update.py Noctalia land --target "$TARGET" --branch "$BRANCHES/update-noctalia" --once modules/noctalia
+
+      - name: Close a Solved Report
+        if: steps.update.outcome == 'success' && steps.update.outputs.release == ''
+        run: python3 scripts/land_update.py Noctalia resolve
+
+      - name: Report a Failed Noctalia Update
+        if: steps.update.outcome == 'failure' || (failure() && steps.land.outcome != 'failure')
+        run: python3 scripts/land_update.py Noctalia report --once "$(tail -n 20 "$RUNNER_TEMP/error" || echo "The update failed before its test.")"
+
+  update_flake_lock:
+    name: Update and Land the Flake Inputs
+    needs: update_noctalia
+    # A Noctalia release that does not fit never holds the other inputs back.
+    if: ${{ !cancelled() && github.event.schedule != '41 2 * * 0,2-6' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+    steps:
+      - name: Check Out the Landed Target
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TARGET }}
+          fetch-depth: 0
+
+      - name: Install Nix for the Inputs
+        uses: ./.github/actions/install-nix
+
+      - name: Update the Inputs
+        id: update
+        run: |
+          exec 2> >(tee "$RUNNER_TEMP/error" >&2)
+          # An input that is not here stays. The skills of other authors stay,
+          # because no check can judge changed instructions for agents.
+          # docs/development.md tells how to move them.
+          nix flake update nixpkgs nixpkgs-unstable home-manager nvim-config \
+            herdr-compose abnertu-skills nix-adapter gitlab-runner
+          python3 scripts/arch_pin.py update
+          git diff
+          if git diff --quiet; then exit 0; fi
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "chore(flake): update inputs" -m "$(sed -n '/Updated input/,$p' "$RUNNER_TEMP/error")" \
             -m "Arch base: $(python3 scripts/arch_pin.py snapshot)" flake.lock checks/arch.json
-          git push --force origin "$branch"
-          body="Weekly \`nix flake update\` and Arch base move. Validate, Test Deployment Lifecycle, Test ISO Installation and Build Patched Noctalia run on this branch; review the input changes and their results, then merge to adopt them. Leave the pull_request runs that wait for approval alone: approving them runs every check a second time."
-          if gh pr view "$branch" --json state --jq .state 2>/dev/null | grep -q OPEN; then
-            gh pr edit "$branch" --body "$body"
-          else
-            gh pr create --head "$branch" --title "chore(flake): update inputs" --body "$body"
-          fi
-          # Every workflow whose paths include flake.lock.
-          gh workflow run validate.yml --ref "$branch"
-          gh workflow run test-deployment-lifecycle.yml --ref "$branch"
-          gh workflow run test-iso-installation.yml --ref "$branch"
-          gh workflow run build-patched-noctalia.yml --ref "$branch"
+
+      - name: Land the Input Update
+        id: land
+        if: steps.update.outputs.changed == 'true'
+        run: python3 scripts/land_update.py "flake inputs" land --target "$TARGET" --branch "$BRANCHES/update-flake-lock"
+
+      - name: Report a Failed Input Update
+        if: failure() && steps.land.outcome != 'failure'
+        run: python3 scripts/land_update.py "flake inputs" report "$(tail -n 20 "$RUNNER_TEMP/error" || echo "The update failed before its test.")"
+
+  report_winboat_release:
+    name: Report a New WinBoat Release
+    needs: update_flake_lock
+    if: ${{ !cancelled() && github.event.schedule != '41 2 * * 0,2-6' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check Out the Updated Target
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TARGET }}
+          persist-credentials: false
+
+      - name: Install Nix for the Versions
+        uses: ./.github/actions/install-nix
+
+      # One issue for each release: a closed one means that the operator knows.
+      - name: Open an Issue for a New Release
+        run: |
+          pinned=$(nix eval --no-update-lock-file --raw .#checks.x86_64-linux.winboat-package.version)
+          pinned=${pinned%%-nacre*}
+          newest=$(nix eval --no-update-lock-file --raw --inputs-from . nixpkgs-unstable#winboat.version)
+          [[ $newest != "$pinned" ]] || exit 0
+          title="WinBoat $newest is available"
+          titles=$(gh api --paginate --jq '.[].title' \
+            "repos/{owner}/{repo}/issues?creator=github-actions%5Bbot%5D&state=all&per_page=100")
+          grep --fixed-strings --line-regexp --quiet "$title" <<<"$titles" ||
+            gh issue create --title "$title" --body "Nacre pins WinBoat $pinned. The comment in modules/winboat/recipe/package.nix tells how to adopt the release."
