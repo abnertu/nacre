@@ -15,35 +15,7 @@ let
   archPatch = config.deployment.platform == "arch" && config.desktop.enable && cfg.patch;
   pkgs = inputs.nixpkgs.legacyPackages.${config.nixpkgs.hostPlatform};
   unstable = inputs.nixpkgs-unstable.legacyPackages.${config.nixpkgs.hostPlatform};
-  # The Noctalia version that the patches target.
-  version = "5.8.0";
-  # The Arch package release that the patched package follows. Bump
-  # patchRevision with each change of the patches or the source. It restarts
-  # at 1 with a new version.
-  archRelease = "1";
-  patchRevision = 1;
-  # The one patched source of both platforms. Nacre pins the Noctalia source,
-  # so the target version does not wait for nixpkgs. The hyprland-* patches are
-  # an ordered series; each applies on the one before it. The untitled rule of
-  # hyprland-untitled-xwayland-floats.patch is the fallback of the toplevel
-  # rule in hyprland-xwayland-floats-need-toplevel.patch.
-  source = unstable.applyPatches {
-    name = "noctalia-${version}-patched-source";
-    src = unstable.fetchFromGitHub {
-      owner = "noctalia-dev";
-      repo = "noctalia";
-      tag = "v${version}";
-      hash = "sha256-1Osaq+yF35yA671/SF37JNG2DXWeAKyj2Gpc/7yesyc=";
-    };
-    patches = [
-      ./hyprland-stable-id-focus.patch
-      ./hyprland-hidden-clients.patch
-      ./hyprland-window-title-event.patch
-      ./hyprland-untitled-xwayland-floats.patch
-      ./hyprland-xwayland-floats-need-toplevel.patch
-    ];
-  };
-  release = "${archRelease}.${toString patchRevision}";
+  inherit (import ./source.nix { pkgs = unstable; }) version release source;
   # The PKGBUILD follows Arch's extra/noctalia, with the patched store source
   # in place of the signed Git tag, so the build needs no network or keyring.
   pkgbuild = pkgs.runCommand "noctalia-${version}-${release}-pkgbuild" { } ''
@@ -140,30 +112,15 @@ in
       marker = builtins.baseNameOf source;
       pkgbuild = "${pkgbuild}";
     };
-    # The NixOS package.
     nixos.modules = lib.optional config.desktop.enable {
       nixpkgs.overlays = [
-        (_: _: {
-          # The recipe's own patches belong to its version; the pinned source
-          # holds what the target version needs.
-          noctalia =
-            if cfg.patch then
-              unstable.noctalia.overrideAttrs {
-                inherit version;
-                src = source;
-                patches = [ ];
-              }
-            else
-              unstable.noctalia;
-        })
+        (
+          if cfg.patch then
+            import ./overlay.nix { inherit inputs; }
+          else
+            _: _: { inherit (unstable) noctalia; }
+        )
       ];
     };
-    assertions = [
-      {
-        assertion =
-          !(config.desktop.enable && cfg.patch) || lib.versionAtLeast version unstable.noctalia.version;
-        message = "desktop.noctalia.patch targets Noctalia ${version}, but nixpkgs-unstable has the newer ${unstable.noctalia.version}; rebase the patches in modules/noctalia/ onto it or set desktop.noctalia.patch = false";
-      }
-    ];
   };
 }

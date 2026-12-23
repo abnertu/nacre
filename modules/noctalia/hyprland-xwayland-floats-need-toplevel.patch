@@ -25,7 +25,6 @@ clears that flag too. A kept client that does not parse is skipped alone. The ma
 it, so that the rule falls back. It does not request that toplevel
 again, so the report cannot start a request loop.
 ---
- meson.build                                   |   1 +
  src/compositors/compositor_platform.cpp       |  16 +
  src/compositors/compositor_platform.h         |   1 +
  .../hyprland/hyprland_toplevel_mapping.cpp    |  15 +-
@@ -37,21 +36,9 @@ again, so the report cannot start a request loop.
  src/compositors/workspace_backend.h           |  17 ++
  tests/hyprland_toplevel_mapping_test.cpp      | 136 +++++++++
  tests/hyprland_workspace_backend_test.cpp     | 289 +++++++++++++++++-
- 12 files changed, 583 insertions(+), 21 deletions(-)
+ 11 files changed, 582 insertions(+), 21 deletions(-)
  create mode 100644 tests/hyprland_toplevel_mapping_test.cpp
 
-diff --git a/meson.build b/meson.build
-index b8653f1..86de825 100644
---- a/meson.build
-+++ b/meson.build
-@@ -1300,6 +1300,7 @@ if build_tests
-     'gtk_extensions',
-     'hook_manager',
-     'http_client',
-+    'hyprland_toplevel_mapping',
-     'hyprland_workspace_backend',
-     'i18n_supported_languages',
-     'ical_parser',
 diff --git a/src/compositors/compositor_platform.cpp b/src/compositors/compositor_platform.cpp
 index 16200d2..d701019 100644
 --- a/src/compositors/compositor_platform.cpp

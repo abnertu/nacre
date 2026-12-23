@@ -177,6 +177,9 @@
             inherit inputs;
             guestManifest = guestFixture.programs.winboat.guest.manifest;
           } pkgs pkgs).winboat;
+        # The patched source with the recipe of nixpkgs, which no NixOS check
+        # builds. Build Patched Noctalia runs the tests of the source.
+        noctalia-package = (import ./modules/noctalia/overlay.nix { inherit inputs; } pkgs pkgs).noctalia;
       };
       otherChecks = {
         configuration = import ./checks/configuration.nix { inherit lib pkgs inputs; };

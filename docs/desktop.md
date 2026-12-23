@@ -250,10 +250,10 @@ Recovery restores content only if the current state matches the recorded transit
 
 ## Patched Noctalia
 
-Noctalia 5.8.0 lists every Hyprland client in its taskbar and workspaces.
-Nacre applies five patches to its Hyprland backend:
+Upstream Noctalia lists every Hyprland client in its taskbar and workspaces.
+The Noctalia of Nacre behaves as follows:
 
-- A taskbar click focuses a window that Hyprland 0.57 names by its stableId instead of its address. Without this patch, a click on such an entry does nothing.
+- A taskbar click focuses a window that Hyprland names by its stableId instead of its address.
 - A client that Hyprland reports as `hidden` adds no taskbar entry and does not occupy its workspace.
 - A title change of a window shows in the taskbar without a focus change.
 - A floating XWayland client without a foreign toplevel adds no taskbar entry and does not occupy its workspace. This skips X11 menus, input method popups, notification popups and resize edges.
@@ -272,7 +272,7 @@ Limits:
 `desktop.noctalia.patch` is on by default. Set it to `false` to use the unpatched package.
 
 On Arch, `nacre upgrade system` builds the patched package with `makepkg` after the repository transaction. It runs the upstream tests first.
-The build follows the repository package, such as `noctalia 5.8.0-1.1` for `5.8.0-1`.
+The build follows the repository package: it adds a revision, such as `5.8.0-1.1` for `5.8.0-1`.
 Then pacman installs it, and the shell restarts.
 A failed build or test installs nothing.
 A build that does not start puts the repository package back, and the upgrade stops.
@@ -287,7 +287,7 @@ A build that no longer starts after a library upgrade is rebuilt by the next `na
 
 Nacre pins the Noctalia source of the version that the patches target.
 On NixOS, the Noctalia package of the overlay builds the patched source with the nixpkgs recipe.
-Evaluation fails when `nixpkgs-unstable` has a newer Noctalia than the patches target.
+The pin can be older than the Noctalia of `nixpkgs-unstable`, until the patches fit the newer release.
 
 ## Noctalia encrypted storage
 
