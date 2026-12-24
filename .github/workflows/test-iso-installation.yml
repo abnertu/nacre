@@ -105,6 +105,15 @@ jobs:
         run: |
           python3 scripts/build_install_asset.py "$RUNNER_TEMP/install.sh"
           printf 'sha256=%s\n' "$(sha256sum "$RUNNER_TEMP/install.sh" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      # Some runners send api.github.com to a proxy on their own 127.0.0.2. The
+      # guest asks the DNS server of the runner, so it got that address too.
+      - name: Give the Guest the Upstream DNS
+        run: |
+          getent ahostsv4 api.github.com
+          sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf
+          address="$(dig +short A api.github.com | tail -n 1)"
+          echo "guest address: $address"
+          [[ $address =~ ^[0-9] && $address != 127.* ]]
       - name: Verify ISO Provisioning, Boot, and Recovery
         env:
           # The guest's flake locking queries the GitHub API; unauthenticated calls hit its rate limit.
