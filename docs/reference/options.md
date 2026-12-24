@@ -900,6 +900,22 @@ Whether to enable llama.cpp on a local GPU.
 - Default: `false`
 - Example: `true`
 
+### `programs.ai.llama.hostCacheMiB`
+
+Host memory, in MiB, that each backend can use to keep the processed prompts of other conversations. 0 turns the cache off.
+
+- Type: `unsigned integer, meaning >=0`
+- Default: `0`
+- Example: `4096`
+
+### `programs.ai.llama.idleUnloadSeconds`
+
+Idle time after which the router stops a model backend and frees its memory. The next request loads the model again. 0 keeps the backend.
+
+- Type: `unsigned integer, meaning >=0`
+- Default: `0`
+- Example: `900`
+
 ### `programs.ai.llama.maxLoadedModels`
 
 Largest number of model backends resident at once. It must be 1 unless `concurrentModels` is set.

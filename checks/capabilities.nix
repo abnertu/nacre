@@ -192,6 +192,8 @@ let
   declaredRaw = {
     llama.artifacts.synthetic = declaredArtifact;
     llama.model.name = "synthetic";
+    llama.idleUnloadSeconds = 1;
+    llama.hostCacheMiB = 173;
   };
   declared = ai declaredRaw;
   declaredArch = import ../platforms/arch/ai {

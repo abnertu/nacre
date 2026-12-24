@@ -40,13 +40,15 @@ programs.ai.llama = {
 
 - Declare the device for your machine. Each model controls device, context, cache, batch, slots and offload. Per-model settings override `llama.model` settings for the default model.
 - `threads` and `threadsBatch` set generation and prompt-processing CPU threads. Unset values inherit the inventory value of the model.
-- Backends use Jinja templates, disable context shifting, and disable the host-memory prompt cache.
+- Backends use Jinja templates and disable context shifting.
 - Profiles share a backend process and change sampling and thinking only.
 - The target model supplies each profile's defaults. Explicit profile fields override those defaults individually.
 - `enableThinking` controls new reasoning. `preserveThinking` retains earlier reasoning where the model template supports it.
 - These controls are independent. The managed Qwen3.5 template does not support earlier-turn preservation.
 - Evaluation rejects unknown fields, unselected profile targets, invalid batches and unsupported reasoning preservation.
 - Concurrent selection cannot exceed `maxLoadedModels`. Backends load on demand and stay resident. Without concurrency, the limit is 1, and models swap on demand.
+- `idleUnloadSeconds` stops a backend after that idle time and frees its memory. The next request loads the model again. The default of 0 keeps the backend.
+- `hostCacheMiB` keeps processed prompts of other conversations in host memory. The default of 0 turns this cache off.
 - Preparation covers the selection. Deselection removes no artifacts.
 
 `memoryBudgetMiB` needs a `vramEstimateMiB` for each selected model.
@@ -74,6 +76,30 @@ The limits cover all aliases and backend children together.
 The desktop stays outside the service cgroup.
 Drivers can move allocations to host memory when VRAM is exhausted.
 Qualify fixed offload and context settings separately to avoid that slowdown.
+
+### Declaring a model
+
+Declare a GGUF model that the inventory does not hold, and select it by its name:
+
+```nix
+programs.ai.llama = {
+  artifacts.my-model = {
+    id = "My-Model:Q4";
+    repository = "example/My-Model-GGUF";
+    revision = "0123456789abcdef0123456789abcdef01234567";
+    files = {
+      "Q4/My-Model-00001-of-00002.gguf" = "<SHA-256>";
+      "Q4/My-Model-00002-of-00002.gguf" = "<SHA-256>";
+    };
+  };
+  model.name = "my-model";
+};
+```
+
+- `files` lists each GGUF file with its path in the repository. llama.cpp loads the first name, unless `file` names another one.
+- Preparation stores the files in `/var/lib/llama/models/my-model/`.
+- Runtime and sampling settings start from the common defaults. Set them in `llama.model` or `llama.models.my-model`.
+- A declared name must differ from each inventory name.
 
 Select the Unsloth MXFP4 artifact with `qwen3.6-35b-a3b-mxfp4-moe`.
 Its runtime defaults use 32K context, 26 CPU expert layers, microbatch 128, and eight CPU threads.

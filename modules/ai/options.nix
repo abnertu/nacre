@@ -236,6 +236,18 @@ in
       default = { };
       description = "`dmem.max` limit, in MiB, of each device memory region, for the router and all model backends together. An empty set enforces no limit.";
     };
+    idleUnloadSeconds = lib.mkOption {
+      type = lib.types.ints.unsigned;
+      default = 0;
+      example = 900;
+      description = "Idle time after which the router stops a model backend and frees its memory. The next request loads the model again. 0 keeps the backend.";
+    };
+    hostCacheMiB = lib.mkOption {
+      type = lib.types.ints.unsigned;
+      default = 0;
+      example = 4096;
+      description = "Host memory, in MiB, that each backend can use to keep the processed prompts of other conversations. 0 turns the cache off.";
+    };
     concurrentModels = lib.mkOption {
       type = lib.types.bool;
       default = false;

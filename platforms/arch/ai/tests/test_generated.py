@@ -9,6 +9,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -20,6 +21,14 @@ SPEC = importlib.util.spec_from_file_location("router_fixture", FIXTURE)
 assert SPEC is not None and SPEC.loader is not None
 fixture = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(fixture)
+
+
+def running(pid):
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().split(") ", 1)[1]
+    except FileNotFoundError:
+        return False
+    return state.split()[0] != "Z"
 
 
 class GeneratedRoutingTests(unittest.TestCase):
@@ -112,6 +121,7 @@ class GeneratedRoutingTests(unittest.TestCase):
                     self.assertEqual(response["request"][parameter], value)
                 if model_id == EXPECTED["baselineId"]:
                     arguments = response["native_arguments"]
+                    self.assertEqual(arguments[arguments.index("--cache-ram") + 1], "0")
                     self.assertEqual(
                         int(arguments[arguments.index("--batch-size") + 1]),
                         EXPECTED["batch"],
@@ -190,6 +200,29 @@ class GeneratedRoutingTests(unittest.TestCase):
             },
         )
 
+    def test_idle_backend_stops_and_the_next_request_starts_it(self):
+        harness, _ = self.start_generated_router(EXPECTED["declaredManifest"])
+
+        def request():
+            response = fixture.post(
+                f"http://127.0.0.1:{harness.router_port}/v1/chat/completions",
+                {
+                    "model": "synthetic:Q4",
+                    "messages": [{"role": "user", "content": "fixture"}],
+                },
+            )
+            harness.child_pids.add(response["pid"])
+            return response
+
+        first = request()
+        arguments = first["native_arguments"]
+        self.assertEqual(arguments[arguments.index("--cache-ram") + 1], "173")
+        deadline = time.monotonic() + 15
+        while running(first["pid"]) and time.monotonic() < deadline:
+            time.sleep(0.1)
+        self.assertFalse(running(first["pid"]))
+        self.assertNotEqual(request()["pid"], first["pid"])
+
     def test_exclusive_routes_release_backends_and_use_target_presets(self):
         harness, _ = self.start_generated_router(EXPECTED["exclusiveManifest"])
 
@@ -200,13 +233,6 @@ class GeneratedRoutingTests(unittest.TestCase):
             )
             harness.child_pids.add(response["pid"])
             return response
-
-        def running(pid):
-            try:
-                state = Path(f"/proc/{pid}/stat").read_text().split(") ", 1)[1]
-            except FileNotFoundError:
-                return False
-            return state.split()[0] != "Z"
 
         first = request(EXPECTED["exclusiveDefaultId"])
         second = request(EXPECTED["exclusiveTargetId"] + ":thinking-general")

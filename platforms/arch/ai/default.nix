@@ -64,7 +64,7 @@ let
           "--no-webui"
           "--jinja"
           "--no-context-shift"
-          "--cache-ram 0"
+          "--cache-ram ${toString config.llama.hostCacheMiB}"
           "--ctx-size ${toString runtimeModel.contextSize}"
           "--fit ${if runtimeModel.fit or true then "on" else "off"}"
           "--fit-target ${toString runtimeModel.fitTarget}"
@@ -102,7 +102,7 @@ let
   switcher = {
     startPort = artifacts.server.port + 1000;
     includeAliasesInList = true;
-    globalTTL = 0;
+    globalTTL = config.llama.idleUnloadSeconds;
     groups.default = {
       swap = !(artifacts.concurrentModels or false);
       exclusive = !(artifacts.concurrentModels or false);
