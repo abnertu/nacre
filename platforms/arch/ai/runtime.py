@@ -446,7 +446,7 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         )
         changes = [config, unit, *self.plan_unit(SWITCHER_UNIT)]
         pending = f.pending("llama")
-        if config.kind != "=" or pending:
+        if config.kind != "=" or unit.kind != "=" or pending:
             changes.append(Change("~", f"restart {SWITCHER_UNIT}"))
         if d["proxy"]:
             caddy = [

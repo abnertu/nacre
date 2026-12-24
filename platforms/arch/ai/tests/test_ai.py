@@ -500,6 +500,15 @@ class AITests(unittest.TestCase):
         self.assertFalse(self.files.pending("llama"))
         self.assertIn(("systemctl", "daemon-reload"), self.native.calls)
 
+    def test_changed_unit_restarts_the_router_as_planned(self):
+        self.ai().converge()
+        self.native.calls.clear()
+        self.generated["switcherUnit"] += "# A new router binary\n"
+        lines = [f"{c.kind} {c.text}" for c in self.ai().plan()]
+        self.ai().converge()
+        self.assertIn(("systemctl", "restart", "llama-swap.service"), self.native.calls)
+        self.assertIn("~ restart llama-swap.service", lines)
+
     def test_rejects_mismatched_prepared_receipt(self):
         (self.root / "opt/llama/current/nix-config-build").write_text("other 20000\n")
         with self.assertRaises(runtime.Conflict):
