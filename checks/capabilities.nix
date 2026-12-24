@@ -6,6 +6,7 @@
   inputs,
 }:
 let
+  llamaSwap = import ../modules/ai/llama-swap.nix { inherit inputs pkgs; };
   skillSets = {
     upstream = {
       source = ./fixtures/skills/upstream;
@@ -144,7 +145,7 @@ let
     raw = lib.recursiveUpdate aiDefaults selectedModelsRaw;
   };
   selectedModelsArch = import ../platforms/arch/ai {
-    inherit lib pkgs;
+    inherit lib pkgs llamaSwap;
     config = selectedModelsConfig;
     inherit (selectedModels) artifacts;
     tailscale = false;
@@ -167,7 +168,7 @@ let
     raw = lib.recursiveUpdate aiDefaults exclusiveModelsRaw;
   };
   exclusiveModelsArch = import ../platforms/arch/ai {
-    inherit lib pkgs;
+    inherit lib pkgs llamaSwap;
     config = exclusiveModelsConfig;
     inherit (exclusiveModels) artifacts;
     tailscale = false;
@@ -198,7 +199,7 @@ let
   };
   declared = ai declaredRaw;
   declaredArch = import ../platforms/arch/ai {
-    inherit lib pkgs;
+    inherit lib pkgs llamaSwap;
     config = import ../modules/ai/interface.nix {
       inherit lib;
       raw = lib.recursiveUpdate aiDefaults declaredRaw;
@@ -499,7 +500,7 @@ assert
   == { };
 pkgs.runCommand "capabilities-check" { nativeBuildInputs = [ pkgs.python3 ]; } ''
   python ${../platforms/arch/ai/tests/test_generated.py} \
-    ${selectedModelsArch.manifest} ${pkgs.llama-swap}/bin/llama-swap \
+    ${selectedModelsArch.manifest} ${llamaSwap}/bin/llama-swap \
     ${../modules/ai/tests/test_router.py} \
     ${pkgs.writeText "routing-expectations.json" (
       builtins.toJSON {

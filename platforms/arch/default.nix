@@ -49,6 +49,7 @@ let
       adapterPython
       aiConfig
       ;
+    llamaSwap = import ../../modules/ai/llama-swap.nix { inherit inputs pkgs; };
     config = checked;
     aiArtifacts = ai.artifacts;
   };

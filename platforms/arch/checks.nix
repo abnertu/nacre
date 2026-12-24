@@ -16,6 +16,7 @@
 let
   # The CLI's pending-work reader, for the marker contract of the adapters.
   commonSource = ../../lib/cli/nacre/nacre/common.py;
+  llamaSwap = import ../../modules/ai/llama-swap.nix { inherit inputs pkgs; };
   grubParameters = [
     "fbcon=nodefer"
     "udev.log_level=info"
@@ -170,7 +171,7 @@ in
         python ${../../modules/ai}/tests/test_chat_template.py
         python ${../../modules/ai}/tests/test_benchmark.py
         python ${../../modules/ai}/tests/test_probe.py
-        python ${../../modules/ai}/tests/test_router.py ${pkgs.llama-swap}/bin/llama-swap
+        python ${../../modules/ai}/tests/test_router.py ${llamaSwap}/bin/llama-swap
         touch "$out"
       '';
   llama-prepare-interface =

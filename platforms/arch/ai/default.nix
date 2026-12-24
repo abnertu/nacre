@@ -5,6 +5,7 @@
   pkgs,
   config,
   artifacts,
+  llamaSwap,
   tailscale,
 }:
 let
@@ -138,7 +139,7 @@ let
       config.llama.vramLimitsMiB != { }
     ) "ExecStartPre=${pkgs.python3}/bin/python ${./dmem_guard.py} ${guardPolicy}"}
     Environment=LD_LIBRARY_PATH=${prefix}/lib:${prefix}/lib64
-    ExecStart=${lib.optionalString llama "${pkgs.llama-swap}/bin/llama-swap"} --config ${paths.switcherConfig} --listen ${artifacts.server.host}:${toString artifacts.server.port}
+    ExecStart=${lib.optionalString llama "${llamaSwap}/bin/llama-swap"} --config ${paths.switcherConfig} --listen ${artifacts.server.host}:${toString artifacts.server.port}
     Restart=on-failure
     RestartSec=3
 
@@ -179,7 +180,7 @@ in
         profiles
         ;
       switcher = {
-        binary = lib.optionalString llama "${pkgs.llama-swap}/bin/llama-swap";
+        binary = lib.optionalString llama "${llamaSwap}/bin/llama-swap";
         listen = "${artifacts.server.host}:${toString artifacts.server.port}";
       }
       // switcher;

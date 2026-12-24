@@ -163,7 +163,16 @@ class FakeModelServer(http.server.ThreadingHTTPServer):
     native_arguments: list[str]
 
 
+def stop_slowly(*_):
+    # A real backend needs time to free its memory.
+    time.sleep(1)
+    os._exit(0)
+
+
 def run_child(argv):
+    if "--slow-stop" in argv:
+        signal.signal(signal.SIGTERM, stop_slowly)
+
     model = argv[argv.index("--child-model") + 1]
     port = int(argv[argv.index("--child-port") + 1])
     server = FakeModelServer(("127.0.0.1", port), FakeModelHandler)
@@ -431,6 +440,26 @@ class RouterIntegrationTests(unittest.TestCase):
             events = response.read().decode()
         self.assertIn("response.completed", events)
         self.assertIn("LOCAL_PROFILE_OK", events)
+
+    def test_request_during_an_idle_unload_loads_the_model_again(self):
+        model = self.config["models"]["model-a"]
+        model["cmd"] += " --slow-stop"
+        model["ttl"] = 1
+        self.config_path.write_text(json.dumps(self.config))
+        self.start_router()
+        base = f"http://127.0.0.1:{self.router_port}/v1/completions"
+        first = post(base, {"model": "model-a", "prompt": "first"})
+        self.child_pids.add(first["pid"])
+
+        log = Path(self.router_log.name)
+        deadline = time.monotonic() + 10
+        while "Unloading model" not in log.read_text():
+            self.assertLess(time.monotonic(), deadline, "the model stayed loaded")
+            time.sleep(0.02)
+
+        second = post(base, {"model": "model-a", "prompt": "second"})
+        self.child_pids.add(second["pid"])
+        self.assertNotEqual(second["pid"], first["pid"])
 
 
 if __name__ == "__main__":

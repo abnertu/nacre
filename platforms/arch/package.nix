@@ -8,6 +8,7 @@
   systemSettings,
   aiConfig ? null,
   aiArtifacts ? null,
+  llamaSwap ? null,
   adapterPython ? pkgs.python3,
 }:
 let
@@ -39,7 +40,7 @@ let
       null
     else
       import ./ai {
-        inherit lib pkgs;
+        inherit lib pkgs llamaSwap;
         config = aiConfig;
         artifacts = aiArtifacts;
         tailscale = config.services.tailscale.enable;
