@@ -43,6 +43,11 @@ let
       default = null;
       description = "Mixture-of-experts layers kept on the CPU. Null inherits ${from}.";
     };
+    mtpDraftTokens = lib.mkOption {
+      type = lib.types.nullOr lib.types.ints.unsigned;
+      default = null;
+      description = "Tokens to draft at each step with the multi-token prediction layers of the model file. 0 turns drafting off. Null inherits ${from}.";
+    };
     cacheTypeK = lib.mkOption {
       type = lib.types.nullOr (
         lib.types.enum [

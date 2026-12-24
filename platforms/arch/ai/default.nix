@@ -85,6 +85,9 @@ let
         ++ lib.optional (
           runtimeModel.cpuMoeLayers or null != null
         ) "--n-cpu-moe ${toString runtimeModel.cpuMoeLayers}"
+        ++ lib.optional (
+          runtimeModel.mtpDraftTokens > 0
+        ) "--spec-type draft-mtp --spec-draft-n-max ${toString runtimeModel.mtpDraftTokens}"
         ++ lib.optional (runtimeModel.threads or null != null) "--threads ${toString runtimeModel.threads}"
         ++ lib.optional (
           runtimeModel.threadsBatch or null != null

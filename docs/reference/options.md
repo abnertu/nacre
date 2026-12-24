@@ -1016,6 +1016,13 @@ Minimum token probability relative to the best token. Null inherits the inventor
 - Type: `null or floating point number`
 - Default: `null`
 
+### `programs.ai.llama.model.mtpDraftTokens`
+
+Tokens to draft at each step with the multi-token prediction layers of the model file. 0 turns drafting off. Null inherits the inventory value of the model.
+
+- Type: `null or (unsigned integer, meaning >=0)`
+- Default: `null`
+
 ### `programs.ai.llama.model.name`
 
 The default model, which the `llama.model` fields configure. It is an inventory model or an entry in `llama.artifacts`.
@@ -1191,6 +1198,13 @@ Physical micro-batch size. Null inherits the `llama.model` value for the default
 Minimum token probability relative to the best token. Null inherits the `llama.model` value for the default model, else the inventory value.
 
 - Type: `null or floating point number`
+- Default: `null`
+
+### `programs.ai.llama.models.<name>.mtpDraftTokens`
+
+Tokens to draft at each step with the multi-token prediction layers of the model file. 0 turns drafting off. Null inherits the `llama.model` value for the default model, else the inventory value.
+
+- Type: `null or (unsigned integer, meaning >=0)`
 - Default: `null`
 
 ### `programs.ai.llama.models.<name>.parallel`

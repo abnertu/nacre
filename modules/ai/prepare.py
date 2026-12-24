@@ -256,7 +256,7 @@ class Prepare:
         A stage left by an interrupted download of the same declaration is
         resumed; one of another declaration stops the preparation.
         """
-        if path.parent.is_symlink():
+        if any(parent.is_symlink() for parent in path.parents):
             raise Failure("model directory must not be a symlink")
         self.directory(path.parent, 0o755)
         stage = path.parent / f".nix-config-{path.name}"

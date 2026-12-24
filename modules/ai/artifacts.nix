@@ -13,7 +13,7 @@ let
     repetitionPenalty = 1.0;
   };
   qwenProfiles = {
-    thinking-general = qwenProfile true 1.0 0.95 1.5;
+    thinking-general = qwenProfile true 1.0 0.95 0.0;
     thinking-coding = qwenProfile true 0.6 0.95 0.0;
     instruct = qwenProfile false 0.7 0.8 1.5;
     preserved-thinking = (qwenProfile true 0.6 0.95 0.0) // {
@@ -26,6 +26,7 @@ let
     fitTarget = 4096;
     gpuLayers = 99;
     cpuMoeLayers = 0;
+    mtpDraftTokens = 0;
     cacheTypeK = "q8_0";
     cacheTypeV = "q8_0";
     batchSize = 2048;
@@ -60,35 +61,46 @@ in
   inherit runtime;
   source = {
     repository = "https://github.com/ggml-org/llama.cpp.git";
-    revision = "434ddbbc0e30522e897670681e503b797c12b7c1";
+    revision = "8fc66207115f6d567061819b19b01c632b1d4de9";
     grammarRepetitionThreshold = 20000;
     installPrefix = "/opt/llama-cpp-opencode";
   };
-  defaultModel = "qwen3.6-35b-a3b-mxfp4-moe";
-  models."qwen3.6-35b-a3b-mxfp4-moe" = {
+  defaultModel = "qwen4-35b-a3b-ud-iq2-s";
+  models."qwen4-35b-a3b-ud-iq2-s" = {
     preserveThinkingSupported = true;
     profilePresets = qwenProfiles;
-    artifact = {
-      id = "Qwen3.6-35B-A3B-GGUF:MXFP4_MOE";
-      repository = "unsloth/Qwen3.6-35B-A3B-GGUF";
-      revision = "a483e9e6cbd595906af30beda3187c2663a1118c";
-      path = "/var/lib/llama/models/Qwen3.6-35B-A3B-MXFP4_MOE.gguf";
-      files = [
-        {
-          file = "Qwen3.6-35B-A3B-MXFP4_MOE.gguf";
-          path = "/var/lib/llama/models/Qwen3.6-35B-A3B-MXFP4_MOE.gguf";
-          sha256 = "2fdd20997c4d88ee25f70f500c61f8b999378d92ab055f9d450fc70d617158d3";
-        }
-      ];
+    artifact = rec {
+      id = "Qwen4-35B-A3B-GGUF:UD-IQ2_S";
+      repository = "unsloth/Qwen4-35B-A3B-GGUF";
+      revision = "3260a77d6f04ad2a5b227b1915b6a1d148140fad";
+      inherit (builtins.head files) path;
+      # llama.cpp reads the n-gram table of the second part from disk on demand.
+      files =
+        map
+          (part: {
+            file = "UD-IQ2_S/${part.name}";
+            path = "/var/lib/llama/models/qwen4-35b-a3b-ud-iq2-s/UD-IQ2_S/${part.name}";
+            inherit (part) sha256;
+          })
+          [
+            {
+              name = "Qwen4-35B-A3B-UD-IQ2_S-00001-of-00002.gguf";
+              sha256 = "b3564a9210e118b22a3062d741ab28a8e1038f6a94ae9b8e0ae3217cb368f8c4";
+            }
+            {
+              name = "Qwen4-35B-A3B-UD-IQ2_S-00002-of-00002.gguf";
+              sha256 = "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4";
+            }
+          ];
     };
     runtime = runtime // {
-      cpuMoeLayers = 26;
-      microBatchSize = 128;
+      contextSize = 49152;
+      microBatchSize = 256;
+      mtpDraftTokens = 2;
       threads = 8;
       threadsBatch = 8;
       enableThinking = true;
       temperature = 1.0;
-      presencePenalty = 1.5;
     };
   };
   models."qwen3.5-4b-q4-k-m" =

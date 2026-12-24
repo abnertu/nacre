@@ -217,6 +217,8 @@ class GeneratedRoutingTests(unittest.TestCase):
         first = request()
         arguments = first["native_arguments"]
         self.assertEqual(arguments[arguments.index("--cache-ram") + 1], "173")
+        self.assertEqual(arguments[arguments.index("--spec-type") + 1], "draft-mtp")
+        self.assertEqual(arguments[arguments.index("--spec-draft-n-max") + 1], "3")
         deadline = time.monotonic() + 15
         while running(first["pid"]) and time.monotonic() < deadline:
             time.sleep(0.1)
@@ -238,6 +240,8 @@ class GeneratedRoutingTests(unittest.TestCase):
         second = request(EXPECTED["exclusiveTargetId"] + ":thinking-general")
         self.assertFalse(running(first["pid"]))
         self.assertEqual(second["fixture_model"], EXPECTED["exclusiveTargetId"])
+        # The target has no prediction layers, so its command must not draft.
+        self.assertNotIn("--spec-type", second["native_arguments"])
         # The selected older model has no thinking template. The default
         # model's preset must not inject an unsupported mode into its request.
         self.assertNotIn("chat_template_kwargs", second["request"])

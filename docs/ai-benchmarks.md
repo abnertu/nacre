@@ -1,5 +1,60 @@
 # Local AI benchmark record
 
+## Default model, 2026-12-24
+
+These measurements replaced the default model. The goal was at least 50 tok/s and a first token within 10 seconds, in 14 GiB of device memory.
+
+Environment: AMD RX 9060 XT 16 GiB, Ryzen 7 7700, 32 GB RAM, kernel 7.3.9, Mesa 26.3.2, Vulkan0. The candidates ran on llama.cpp build 13678, commit `8fc66207115f6d567061819b19b01c632b1d4de9`. KV cache: q8_0. Each speed is the median of three runs with a new prompt of about 7,700 tokens and 256 generated tokens.
+
+| Model and settings | Prompt tok/s | First token | Generation tok/s | Device MiB | Tasks passed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **Selected: Qwen4 35B A3B UD-IQ2_S, 48K context, 2 draft tokens** | 1,918 | 4.0 s | 110.1 | 14,148 | 24 of 24 |
+| Same, no draft | 2,101 | 3.7 s | 85.7 | 13,479 | — |
+| Inkling 2 Mini UD-Q3_K_XL, 32K context, no draft | 1,055 | 7.3 s | 50.0 | 13,575 | — |
+| Same, 2 DSpark draft tokens | 1,034 | 7.4 s | 44.4 | 14,534 | 21 of 24 |
+| Gemma 4 26B A4B QAT UD-Q4_K_XL, 32K context, no draft | 2,865 | 2.7 s | 95.0 | 14,217 | — |
+| Same, 2 draft tokens | 2,860 | 2.7 s | 123.5 | 14,444 | 23 of 24 |
+
+- Every run used batch 2048, ubatch 256 and eight CPU threads.
+- Device MiB is the memory of the server process. No run moved device memory to the host.
+- The tasks are 8 small Python functions with unit tests, 8 tool calls and 8 instructions in Traditional Chinese. The set is too small to rank models in general.
+- Qwen4 passed the most tasks. It also fits a longer context in the goal than Gemma, which exceeds the goal with drafting.
+- Drafting made Inkling slower on this GPU.
+- With the selected settings, a 46,005-token prompt took 27.2 s.
+- With a 4 GiB host prompt cache, a return to another conversation processed 19 tokens instead of 6,240 and took 0.3 s.
+- Codex read a file through its shell tool and reported the content.
+- A 64K context with drafting used 14,416 MiB, more than the 14,336 MiB goal.
+
+### Previous default
+
+Nacre used this model until 2026-12-24. To use it again:
+
+1. Declare it in `programs.ai.llama.artifacts` with the values below.
+2. Move an existing file from `/var/lib/llama/models/` to `/var/lib/llama/models/<name>/`. Otherwise preparation downloads it again.
+3. Run `nacre ai prepare model`.
+
+| Item | Value |
+| --- | --- |
+| Inventory name | `qwen3.6-35b-a3b-mxfp4-moe` |
+| API ID | `Qwen3.6-35B-A3B-GGUF:MXFP4_MOE` |
+| Source | `unsloth/Qwen3.6-35B-A3B-GGUF` at `a483e9e6cbd595906af30beda3187c2663a1118c` |
+| File | `Qwen3.6-35B-A3B-MXFP4_MOE.gguf`, 21,706,144,736 bytes |
+| SHA-256 | `2fdd20997c4d88ee25f70f500c61f8b999378d92ab055f9d450fc70d617158d3` |
+| llama.cpp | `434ddbbc0e30522e897670681e503b797c12b7c1`, grammar threshold 20000 |
+| Settings | Vulkan0, context 32768, GPU layers 99, CPU MoE layers 26, KV q8_0, batch 2048, ubatch 128, threads 8, parallel 1 |
+| Default sampling (thinking-general) | thinking on, temperature 1.0, top-p 0.95, top-k 20, min-p 0, presence penalty 1.5, repetition penalty 1.0 |
+| thinking-coding | temperature 0.6, top-p 0.95, presence penalty 0 |
+| instruct | thinking off, temperature 0.7, top-p 0.8, presence penalty 1.5 |
+| preserved-thinking | as thinking-coding, keeps earlier reasoning |
+| Generation, 256 tokens | 20.1 tok/s (short prompt), 19.9 tok/s (7,717-token prompt) |
+| Prompt processing | 151 tok/s at 7,717 tokens, 51.2 s before the first token |
+| First request without a loaded model, 256 tokens | 35.2 s in total, 22 s of it load |
+| Memory | 9.2 GiB of device memory, 13.9 GiB of host memory |
+
+A 10 GiB device limit kept 26 expert layers on the CPU. That made this model slow.
+
+## Experiment of 2026-10-06
+
 Measurements from 2026-10-06 used synthetic prompts and checksum-verified GGUFs on the workstation below. The measurements selected a workstation profile at that time. They do not describe the current inventory defaults. Requalify settings for the current hardware and workload.
 
 ## Measurement environment

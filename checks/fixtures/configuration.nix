@@ -38,7 +38,7 @@
   programs.ai.llama = {
     enable = lib.mkDefault true;
     model = {
-      name = "qwen3.6-35b-a3b-mxfp4-moe";
+      name = "qwen4-35b-a3b-ud-iq2-s";
       device = "ROCm0";
       contextSize = 4096;
     };

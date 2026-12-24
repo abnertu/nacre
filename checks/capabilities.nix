@@ -21,7 +21,7 @@ let
     llama = {
       enable = true;
       model = {
-        name = "qwen3.6-35b-a3b-mxfp4-moe";
+        name = "qwen4-35b-a3b-ud-iq2-s";
         device = "ROCm0";
         contextSize = 4096;
       };
@@ -111,7 +111,7 @@ let
     ];
   selectedModelsRaw = {
     llama.model.batchSize = 128;
-    llama.models."qwen3.6-35b-a3b-mxfp4-moe" = {
+    llama.models."qwen4-35b-a3b-ud-iq2-s" = {
       enable = true;
       vramEstimateMiB = 6144;
       batchSize = 384;
@@ -150,7 +150,7 @@ let
     tailscale = false;
   };
   exclusiveModelsRaw = {
-    llama.models."qwen3.6-35b-a3b-mxfp4-moe" = {
+    llama.models."qwen4-35b-a3b-ud-iq2-s" = {
       enable = true;
       vramEstimateMiB = 173;
     };
@@ -173,7 +173,7 @@ let
     tailscale = false;
   };
   preserveOverride = ai {
-    llama.models."qwen3.6-35b-a3b-mxfp4-moe" = {
+    llama.models."qwen4-35b-a3b-ud-iq2-s" = {
       enable = true;
       preserveThinking = true;
     };
@@ -194,6 +194,7 @@ let
     llama.model.name = "synthetic";
     llama.idleUnloadSeconds = 1;
     llama.hostCacheMiB = 173;
+    llama.model.mtpDraftTokens = 3;
   };
   declared = ai declaredRaw;
   declaredArch = import ../platforms/arch/ai {
@@ -352,8 +353,29 @@ assert !(validAi { llama.model.name = "unknown"; });
 assert !(validAi { llama.models.unknown.enable = true; });
 assert !(validAi { llama.profiles.coding.model = "unknown"; });
 assert validArtifact { };
+assert validArtifact {
+  llama.artifacts.copy = declaredArtifact // {
+    id = "other";
+  };
+  llama.models.synthetic.enable = true;
+  llama.models.copy.enable = true;
+  llama.profiles.coding.model = "synthetic";
+};
 assert lib.all (change: !(validArtifact change)) [
-  { llama.model.name = "unknown"; }
+  { llama.model.device = null; }
+  {
+    llama.artifacts.copy = declaredArtifact;
+    llama.models.synthetic.enable = true;
+    llama.models.copy.enable = true;
+  }
+  {
+    llama.artifacts.copy = declaredArtifact // {
+      id = "${declaredArtifact.id}:coding";
+    };
+    llama.models.synthetic.enable = true;
+    llama.models.copy.enable = true;
+    llama.profiles.coding.model = "synthetic";
+  }
   { llama.artifacts.synthetic.revision = "main"; }
   { llama.artifacts.synthetic.repository = "example"; }
   { llama.artifacts.synthetic.files."Q4/extra.gguf" = "main"; }
@@ -370,7 +392,7 @@ assert
       enable = true;
       vramEstimateMiB = 4096;
     };
-    llama.models."qwen3.6-35b-a3b-mxfp4-moe" = {
+    llama.models."qwen4-35b-a3b-ud-iq2-s" = {
       enable = true;
       vramEstimateMiB = 6144;
     };
@@ -416,14 +438,14 @@ assert
     llama.model.name = "qwen3.5-4b-q4-k-m";
   });
 assert validAi {
-  llama.models."qwen3.6-35b-a3b-mxfp4-moe" = {
+  llama.models."qwen4-35b-a3b-ud-iq2-s" = {
     enable = true;
     preserveThinking = true;
   };
   llama.profiles.coding.enableThinking = true;
 };
 assert validAi {
-  llama.models."qwen3.6-35b-a3b-mxfp4-moe" = {
+  llama.models."qwen4-35b-a3b-ud-iq2-s" = {
     enable = true;
     preserveThinking = true;
   };
@@ -433,7 +455,7 @@ assert validAi {
   };
 };
 assert validAi {
-  llama.models."qwen3.6-35b-a3b-mxfp4-moe" = {
+  llama.models."qwen4-35b-a3b-ud-iq2-s" = {
     enable = true;
     enableThinking = true;
     preserveThinking = true;
@@ -481,14 +503,14 @@ pkgs.runCommand "capabilities-check" { nativeBuildInputs = [ pkgs.python3 ]; } '
     ${../modules/ai/tests/test_router.py} \
     ${pkgs.writeText "routing-expectations.json" (
       builtins.toJSON {
-        baselineId = selectedModels.artifacts.models."qwen3.6-35b-a3b-mxfp4-moe".id;
-        batch = selectedModelsRaw.llama.models."qwen3.6-35b-a3b-mxfp4-moe".batchSize;
-        microBatch = selectedModelsRaw.llama.models."qwen3.6-35b-a3b-mxfp4-moe".microBatchSize;
+        baselineId = selectedModels.artifacts.models."qwen4-35b-a3b-ud-iq2-s".id;
+        batch = selectedModelsRaw.llama.models."qwen4-35b-a3b-ud-iq2-s".batchSize;
+        microBatch = selectedModelsRaw.llama.models."qwen4-35b-a3b-ud-iq2-s".microBatchSize;
         concurrent = selectedModelsRaw.llama.concurrentModels;
         exclusiveManifest = exclusiveModelsArch.manifest;
         declaredManifest = declaredArch.manifest;
         declaredPrepare = "${declaredPrepare}/share/llama-prepare/config.json";
-        exclusiveDefaultId = exclusiveModels.artifacts.models."qwen3.6-35b-a3b-mxfp4-moe".id;
+        exclusiveDefaultId = exclusiveModels.artifacts.models."qwen4-35b-a3b-ud-iq2-s".id;
         exclusiveTargetId = exclusiveModels.artifacts.models."qwen2.5-coder-1.5b-q8-0".id;
       }
     )}

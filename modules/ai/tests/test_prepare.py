@@ -156,6 +156,19 @@ class PrepareTests(unittest.TestCase):
         self.assertNotEqual(self.invoke().returncode, 0)
         self.assertEqual(target.read_text(), "keep\n")
 
+    def test_refuses_symlink_above_a_nested_model(self):
+        target = self.root / "elsewhere"
+        target.mkdir()
+        self.model.parent.mkdir()
+        (self.root / "models/declared").symlink_to(target)
+        self.config["models"][0]["path"] = str(
+            self.root / "models/declared/Q4/model.gguf"
+        )
+        self.write_config()
+        result = self.invoke()
+        self.assertIn("model directory must not be a symlink", result.stderr)
+        self.assertEqual(list(target.iterdir()), [])
+
     def test_failed_download_checksum_never_creates_final_target(self):
         for model in self.config["models"]:
             model["sha256"] = "f" * 64

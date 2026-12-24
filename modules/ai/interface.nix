@@ -55,6 +55,15 @@ let
       map (profile: profile.model) (builtins.attrValues result.llama.profiles)
     )
   );
+  # Every name that the router serves: a model ID, or an ID with a profile.
+  servedNames =
+    map (model: model.id) effectiveModels
+    ++ lib.mapAttrsToList (
+      name: profile:
+      "${
+        resolvedModels.models.${if profile.model == null then effectiveDefaultModel else profile.model}.id
+      }:${name}"
+    ) (removeAttrs result.llama.profiles [ "default" ]);
   unknownNames = lib.filter (name: !(builtins.hasAttr name inventory)) usedNames;
   resolvedModels = import ./resolved-models.nix {
     inherit lib;
@@ -94,6 +103,11 @@ assert lib.assertMsg
     ) (builtins.attrValues result.llama.profiles)
   )
   "llama.cpp selections must not be empty; profiles must target selected models; maxLoadedModels must match the concurrency policy";
+assert lib.assertMsg (lib.allUnique servedNames)
+  "llama.cpp model IDs and profile names must be unique: ${lib.concatStringsSep ", " servedNames}";
+assert lib.assertMsg (
+  !result.llama.enable || lib.all (model: model ? device) effectiveModels
+) "each selected llama.cpp model needs a device; set programs.ai.llama.model.device";
 assert lib.assertMsg (lib.all (
   model: model.microBatchSize <= model.batchSize
 ) effectiveModels) "llama.cpp effective model micro-batch size must not exceed batch size";
