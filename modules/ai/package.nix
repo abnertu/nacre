@@ -14,15 +14,10 @@ pkgs.runCommand "llama-prepare"
         inherit (artifacts.source) repository revision installPrefix;
         grammarThreshold = artifacts.source.grammarRepetitionThreshold;
       };
-      models = map (model: {
-        inherit (model)
-          repository
-          revision
-          file
-          path
-          sha256
-          ;
-      }) (builtins.attrValues artifacts.models);
+      # One entry for each file, so that each gets its own download and receipt.
+      models = lib.concatMap (
+        model: map (file: { inherit (model) repository revision; } // file) model.files
+      ) (builtins.attrValues artifacts.models);
       lock = "/run/lock/nacre-llama-prepare.lock";
       workBase = "/var/tmp";
       requireRoot = true;

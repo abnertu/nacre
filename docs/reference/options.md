@@ -820,6 +820,71 @@ Whether to enable the AI tools.
 - Default: `true`
 - Example: `true`
 
+### `programs.ai.llama.artifacts`
+
+Models of this machine, in addition to the inventory of Nacre. Preparation stores the files in
+`/var/lib/llama/models/<name>/`. Select a model with `llama.model.name` or `llama.models.<name>`,
+which also hold its runtime settings.
+
+- Type: `attribute set of (submodule)`
+- Default: `{ }`
+
+### `programs.ai.llama.artifacts.<name>.chatTemplateFile`
+
+Chat template that replaces the template of the model file.
+
+- Type: `null or absolute path`
+- Default: `null`
+
+### `programs.ai.llama.artifacts.<name>.file`
+
+File that llama.cpp loads. For a split model, this is the first part.
+
+- Type: `impossible (empty enum)`
+- Default: `the first name of files`
+
+### `programs.ai.llama.artifacts.<name>.files`
+
+Every GGUF file of the model: its path in the repository and its SHA-256 checksum.
+
+- Type: `attribute set of string matching the pattern [0-9a-f]{64}`
+- Default: `{ }`
+- Example:
+
+  ```nix
+  { "Qwen3.5-4B-Q4_K_M.gguf" = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"; }
+
+  ```
+
+### `programs.ai.llama.artifacts.<name>.id`
+
+Model ID that the API serves.
+
+- Type: `string matching the pattern [A-Za-z0-9][A-Za-z0-9._:-]*`
+- Default: `name`
+
+### `programs.ai.llama.artifacts.<name>.preserveThinkingSupported`
+
+Whether the chat template can keep the reasoning of earlier turns.
+
+- Type: `boolean`
+- Default: `false`
+
+### `programs.ai.llama.artifacts.<name>.repository`
+
+Hugging Face repository of the files.
+
+- Type: `string matching the pattern [A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*`
+- Default: none
+- Example: `"unsloth/Qwen3.5-4B-GGUF"`
+
+### `programs.ai.llama.artifacts.<name>.revision`
+
+Full commit of the repository.
+
+- Type: `string matching the pattern [0-9a-f]{40}`
+- Default: none
+
 ### `programs.ai.llama.concurrentModels`
 
 Whether selected models stay resident together, up to maxLoadedModels, instead of swapping on demand.
@@ -937,11 +1002,11 @@ Minimum token probability relative to the best token. Null inherits the inventor
 
 ### `programs.ai.llama.model.name`
 
-The default model, which the `llama.model` fields configure.
+The default model, which the `llama.model` fields configure. It is an inventory model or an entry in `llama.artifacts`.
 Without an inherited value, llama.cpp uses its own default.
 A set `llama.model.device` also applies to the other selected models.
 
-- Type: `one of "qwen2.5-coder-1.5b-q8-0", "qwen2.5-coder-3b-q4-k-m", "qwen3.5-4b-q4-k-m", "qwen3.5-9b-q4-k-m", "qwen3.6-35b-a3b-mxfp4-moe"`
+- Type: `string`
 - Default: `defaultModel`
 
 ### `programs.ai.llama.model.parallel`
@@ -1016,7 +1081,7 @@ Nucleus sampling probability. Null inherits the inventory value of the model.
 
 ### `programs.ai.llama.models`
 
-Per-model settings, keyed by inventory model name. A field overrides `llama.model` for the default model.
+Per-model settings, keyed by the name of an inventory model or of an entry in `llama.artifacts`. A field overrides `llama.model` for the default model.
 
 - Type: `attribute set of (submodule)`
 - Default: `{ }`
@@ -1214,7 +1279,7 @@ Minimum token probability relative to the best token. Null inherits the value of
 
 Selected model that this profile runs on. Null uses the default model.
 
-- Type: `null or one of "qwen2.5-coder-1.5b-q8-0", "qwen2.5-coder-3b-q4-k-m", "qwen3.5-4b-q4-k-m", "qwen3.5-9b-q4-k-m", "qwen3.6-35b-a3b-mxfp4-moe"`
+- Type: `null or string`
 - Default: `null`
 
 ### `programs.ai.llama.profiles.<name>.presencePenalty`

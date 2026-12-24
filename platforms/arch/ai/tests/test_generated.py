@@ -165,6 +165,31 @@ class GeneratedRoutingTests(unittest.TestCase):
                 max(r["started"] for r in responses), min(r["ended"] for r in responses)
             )
 
+    def test_declared_split_model_reaches_the_router_and_the_preparation(self):
+        harness, _ = self.start_generated_router(EXPECTED["declaredManifest"])
+        response = fixture.post(
+            f"http://127.0.0.1:{harness.router_port}/v1/chat/completions",
+            {
+                "model": "synthetic:Q4",
+                "messages": [{"role": "user", "content": "fixture"}],
+            },
+        )
+        harness.child_pids.add(response["pid"])
+        arguments = response["native_arguments"]
+        directory = "/var/lib/llama/models/synthetic/Q4"
+        self.assertEqual(
+            arguments[arguments.index("--model") + 1],
+            f"{directory}/synthetic-00001-of-00002.gguf",
+        )
+        prepared = json.loads(Path(EXPECTED["declaredPrepare"]).read_text())
+        self.assertEqual(
+            {file["path"]: file["sha256"] for file in prepared["models"]},
+            {
+                f"{directory}/synthetic-00001-of-00002.gguf": "b" * 64,
+                f"{directory}/synthetic-00002-of-00002.gguf": "c" * 64,
+            },
+        )
+
     def test_exclusive_routes_release_backends_and_use_target_presets(self):
         harness, _ = self.start_generated_router(EXPECTED["exclusiveManifest"])
 

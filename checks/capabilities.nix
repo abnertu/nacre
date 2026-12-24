@@ -179,6 +179,35 @@ let
     };
     llama.profiles.coding.preserveThinking = false;
   };
+  # A machine declares a split model that the inventory does not hold.
+  declaredArtifact = {
+    id = "synthetic:Q4";
+    repository = "example/synthetic-GGUF";
+    revision = lib.fixedWidthString 40 "a" "";
+    files = {
+      "Q4/synthetic-00001-of-00002.gguf" = lib.fixedWidthString 64 "b" "";
+      "Q4/synthetic-00002-of-00002.gguf" = lib.fixedWidthString 64 "c" "";
+    };
+  };
+  declaredRaw = {
+    llama.artifacts.synthetic = declaredArtifact;
+    llama.model.name = "synthetic";
+  };
+  declared = ai declaredRaw;
+  declaredArch = import ../platforms/arch/ai {
+    inherit lib pkgs;
+    config = import ../modules/ai/interface.nix {
+      inherit lib;
+      raw = lib.recursiveUpdate aiDefaults declaredRaw;
+    };
+    inherit (declared) artifacts;
+    tailscale = false;
+  };
+  declaredPrepare = import ../modules/ai/package.nix {
+    inherit lib pkgs;
+    inherit (declared) artifacts;
+  };
+  validArtifact = change: validAi (lib.recursiveUpdate declaredRaw change);
   disabled = ai { enable = false; };
   baseline = archFor { };
   v = virtualization {
@@ -319,6 +348,20 @@ assert !(validAi { llama.vramLimitsMiB.invalid = 173; });
 assert !(validAi { llama.model.microBatchSize = 4096; });
 assert !(validAi { llama.model.name = "unknown"; });
 assert !(validAi { llama.models.unknown.enable = true; });
+assert !(validAi { llama.profiles.coding.model = "unknown"; });
+assert validArtifact { };
+assert lib.all (change: !(validArtifact change)) [
+  { llama.model.name = "unknown"; }
+  { llama.artifacts.synthetic.revision = "main"; }
+  { llama.artifacts.synthetic.repository = "example"; }
+  { llama.artifacts.synthetic.files."Q4/extra.gguf" = "main"; }
+  { llama.artifacts.synthetic.files."/extra.gguf" = lib.fixedWidthString 64 "b" ""; }
+  { llama.artifacts.synthetic.files."Q4/../../extra.gguf" = lib.fixedWidthString 64 "b" ""; }
+  { llama.artifacts.synthetic.file = "absent.gguf"; }
+  { llama.artifacts."../../synthetic" = declaredArtifact; }
+  { llama.artifacts."a/b" = declaredArtifact; }
+  { llama.artifacts."qwen3.5-4b-q4-k-m" = declaredArtifact; }
+];
 assert
   !(validAi {
     llama.models."qwen3.5-4b-q4-k-m" = {
@@ -441,11 +484,14 @@ pkgs.runCommand "capabilities-check" { nativeBuildInputs = [ pkgs.python3 ]; } '
         microBatch = selectedModelsRaw.llama.models."qwen3.6-35b-a3b-mxfp4-moe".microBatchSize;
         concurrent = selectedModelsRaw.llama.concurrentModels;
         exclusiveManifest = exclusiveModelsArch.manifest;
+        declaredManifest = declaredArch.manifest;
+        declaredPrepare = "${declaredPrepare}/share/llama-prepare/config.json";
         exclusiveDefaultId = exclusiveModels.artifacts.models."qwen3.6-35b-a3b-mxfp4-moe".id;
         exclusiveTargetId = exclusiveModels.artifacts.models."qwen2.5-coder-1.5b-q8-0".id;
       }
     )}
   ${codexProbe "codex-default" codexProfile}
   ${codexProbe "codex-selected" selectedCodexProfile}
+  ${codexProbe "codex-declared" declared}
   touch $out
 ''

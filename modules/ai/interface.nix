@@ -12,12 +12,12 @@ let
         (
           { config, ... }:
           let
-            defaults = inventory.${config.llama.model.name}.profilePresets or { };
+            defaults = presets.${config.llama.model.name}.profilePresets or { };
             names = lib.unique (builtins.attrNames defaults ++ builtins.attrNames (raw.llama.profiles or { }));
             fields = lib.unique (
               lib.concatMap builtins.attrNames (
                 lib.concatMap (model: builtins.attrValues (model.profilePresets or { })) (
-                  builtins.attrValues inventory
+                  builtins.attrValues presets
                 )
               )
             );
@@ -32,7 +32,7 @@ let
                     target = config.llama.profiles.${name}.model;
                     selected = if target == null then config.llama.model.name else target;
                   in
-                  inventory.${selected}.profilePresets.${name}.${field} or null
+                  presets.${selected}.profilePresets.${name}.${field} or null
                 )
               )
             );
@@ -41,7 +41,21 @@ let
         raw
       ];
     }).config;
-  inventory = (import ./artifacts.nix).models;
+  # Only inventory models have presets. A machine declares its own profiles.
+  presets = (import ./artifacts.nix).models;
+  known = import ./inventory.nix {
+    inherit lib;
+    inherit (result) llama;
+  };
+  inventory = known.models;
+  usedNames = lib.unique (
+    [ effectiveDefaultModel ]
+    ++ resolvedModels.configuredNames
+    ++ lib.filter (name: name != null) (
+      map (profile: profile.model) (builtins.attrValues result.llama.profiles)
+    )
+  );
+  unknownNames = lib.filter (name: !(builtins.hasAttr name inventory)) usedNames;
   resolvedModels = import ./resolved-models.nix {
     inherit lib;
     inherit (result) llama;
@@ -50,6 +64,10 @@ let
   effectiveModels = builtins.attrValues resolvedModels.models;
   effectiveDefaultModel = result.llama.model.name;
 in
+assert lib.assertMsg (known.duplicates == [ ])
+  "programs.ai.llama.artifacts must not reuse an inventory model name: ${lib.concatStringsSep ", " known.duplicates}";
+assert lib.assertMsg (unknownNames == [ ])
+  "unknown llama.cpp model: ${lib.concatStringsSep ", " unknownNames}; declare it in programs.ai.llama.artifacts or select one of ${lib.concatStringsSep ", " (builtins.attrNames inventory)}";
 assert lib.assertMsg (
   result.llama.model.microBatchSize == null
   || result.llama.model.batchSize == null
@@ -58,11 +76,9 @@ assert lib.assertMsg (
 assert lib.assertMsg
   (
     let
-      known = lib.all (name: builtins.hasAttr name inventory) resolvedModels.configuredNames;
       selectedCount = builtins.length selectedModelNames;
     in
-    known
-    && selectedCount > 0
+    selectedCount > 0
     && builtins.elem result.llama.model.name selectedModelNames
     && (
       if result.llama.concurrentModels then
@@ -77,7 +93,7 @@ assert lib.assertMsg
       ) selectedModelNames
     ) (builtins.attrValues result.llama.profiles)
   )
-  "llama.cpp selections must be known; profiles must target selected models; maxLoadedModels must match the concurrency policy";
+  "llama.cpp selections must not be empty; profiles must target selected models; maxLoadedModels must match the concurrency policy";
 assert lib.assertMsg (lib.all (
   model: model.microBatchSize <= model.batchSize
 ) effectiveModels) "llama.cpp effective model micro-batch size must not exceed batch size";

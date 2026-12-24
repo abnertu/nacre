@@ -154,9 +154,14 @@ class AITests(unittest.TestCase):
                     "id": "agent",
                     "repository": "fixture/model",
                     "revision": "deadbeef",
-                    "file": "model.gguf",
                     "path": "/var/lib/llama/models/model.gguf",
-                    "sha256": hashlib.sha256(b"model").hexdigest(),
+                    "files": [
+                        {
+                            "file": "model.gguf",
+                            "path": "/var/lib/llama/models/model.gguf",
+                            "sha256": hashlib.sha256(b"model").hexdigest(),
+                        }
+                    ],
                 }
             },
             "switcher": {
@@ -214,8 +219,9 @@ class AITests(unittest.TestCase):
         self.generated = cast(dict[str, Any], self.desired["generated"])
         model = self.root / "var/lib/llama/models/model.gguf"
         receipt = self.root / "var/lib/llama/models/model.gguf.nix-config-receipt"
+        declaration = self.desired["models"]["qwen"]
         receipt.write_text(
-            runtime.AI.model_receipt(model, self.desired["models"]["qwen"])
+            runtime.AI.model_receipt(model, declaration, declaration["files"][0])
         )
 
     def ai(self):
@@ -446,23 +452,40 @@ class AITests(unittest.TestCase):
     def add_completion_model(self):
         models = cast(dict[str, dict[str, Any]], self.desired["models"])
         declaration = dict(models["qwen"])
-        declaration["path"] = "/var/lib/llama/models/completion.gguf"
-        declaration["file"] = "completion.gguf"
+        first = declaration["files"][0]
+        # A split model below a repository directory.
+        declaration["files"] = [
+            first
+            | {
+                "file": f"Q4/part-{part}.gguf",
+                "path": f"/var/lib/llama/models/completion/Q4/part-{part}.gguf",
+            }
+            for part in (1, 2)
+        ]
+        declaration["path"] = declaration["files"][0]["path"]
         models["completion"] = declaration
         return declaration
 
+    def prepare_part(self, declaration, part):
+        file = declaration["files"][part]
+        path = self.root / file["path"].lstrip("/")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("synthetic completion")
+        Path(str(path) + ".nix-config-receipt").write_text(
+            runtime.AI.model_receipt(path, declaration, file)
+        )
+        return path
+
     def test_second_model_must_exist_before_any_convergence(self):
-        self.add_completion_model()
+        self.prepare_part(self.add_completion_model(), 0)
         with self.assertRaisesRegex(runtime.Conflict, "assets are incomplete"):
             self.ai().converge()
         self.assertEqual(self.native.calls, [])
 
     def test_second_model_receipt_is_independently_verified(self):
         declaration = self.add_completion_model()
-        model = self.root / "var/lib/llama/models/completion.gguf"
-        model.write_text("synthetic completion")
-        receipt = Path(str(model) + ".nix-config-receipt")
-        receipt.write_text(runtime.AI.model_receipt(model, declaration))
+        self.prepare_part(declaration, 0)
+        model = self.prepare_part(declaration, 1)
         self.assertTrue(self.ai().preflight(installed=True))
         self.native.calls.clear()
         model.write_text("drift")

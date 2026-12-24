@@ -38,14 +38,12 @@ let
     config.enable && config.codex.enable && llama && config.codex.localProfile.enable;
   codexLocalProfile =
     let
-      selectedName = profiles.default.model;
-      model = inventory.models.${selectedName};
       contextSize = profiles.default.artifacts.contextSize;
       compactAt = builtins.div (contextSize * 3) 4;
       tomlString = value: builtins.toJSON value;
     in
     ''
-      model = ${tomlString model.artifact.id}
+      model = ${tomlString profiles.default.artifacts.id}
       model_context_window = ${toString contextSize}
       model_auto_compact_token_limit = ${toString compactAt}
       model_provider = "llama_cpp"

@@ -35,7 +35,8 @@ class PrepareTests(unittest.TestCase):
             '  echo "Cannot use both --local-dir and --cache-dir" >&2; exit 2\n'
             "fi\n"
             'file=$3; while [ "$1" != --local-dir ]; do shift; done\n'
-            "shift; printf 'pinned model\\n' >\"$1/$file\"\n"
+            'shift; mkdir -p "$(dirname "$1/$file")"\n'
+            "printf 'pinned model\\n' >\"$1/$file\"\n"
         )
         hf.chmod(0o755)
         digest = hashlib.sha256(self.payload).hexdigest()
@@ -100,6 +101,22 @@ class PrepareTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("[start] Download", result.stderr)
         self.assertIn("[done] Check model 1 of 2", result.stderr)
+
+    def test_nested_split_model_installs_beside_a_model_with_the_same_name(self):
+        first = self.config["models"][0]
+        directory = self.root / "models/declared"
+        parts = [directory / "Q4/model.gguf", directory / "Q4/part-2.gguf"]
+        self.config["models"] = [first] + [
+            first | {"file": str(part.relative_to(directory)), "path": str(part)}
+            for part in parts
+        ]
+        self.write_config()
+        result = self.invoke()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for path in (self.model, *parts):
+            self.assertEqual(path.read_bytes(), self.payload)
+            self.assertTrue(Path(f"{path}.nix-config-receipt").is_file())
+        self.assertEqual(list(self.root.rglob("*.download")), [])
 
     def test_resumes_matching_stage_from_failed_download(self):
         download_dir = self.model.parent / ".nix-config-model.gguf.download"

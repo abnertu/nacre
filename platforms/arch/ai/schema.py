@@ -9,12 +9,17 @@ from __future__ import annotations
 from typing import Any, Literal, TypedDict
 
 
-class Model(TypedDict):
-    repository: str
-    revision: str
+class ModelFile(TypedDict):
     file: str
     path: str
     sha256: str
+
+
+class Model(TypedDict):
+    repository: str
+    revision: str
+    path: str
+    files: list[ModelFile]
 
 
 class Source(TypedDict):

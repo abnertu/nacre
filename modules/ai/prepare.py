@@ -210,7 +210,7 @@ class Prepare:
             self.model(model, f"model {index} of {len(models)}")
 
     def model(self, model: Model, label: str) -> None:
-        """Download, verify and receipt one model; keep a verified existing file.
+        """Download, verify and receipt one model file; keep a verified existing file.
 
         Raise `Failure` on a symlinked path, a file with another checksum, a
         stale or foreign preparation stage, or a download that does not match.
@@ -234,7 +234,7 @@ class Prepare:
             if downloaded is not None:
                 downloaded.chmod(0o644)
                 downloaded.replace(path)
-                shutil.rmtree(downloaded.parent)
+                shutil.rmtree(self.download_path(path))
             self.publish_receipt(path, identity)
 
     @staticmethod
@@ -259,10 +259,10 @@ class Prepare:
         if path.parent.is_symlink():
             raise Failure("model directory must not be a symlink")
         self.directory(path.parent, 0o755)
-        stage = path.parent / f".nix-config-{model['file']}"
+        stage = path.parent / f".nix-config-{path.name}"
         if stage.exists() or stage.is_symlink():
             raise Failure("stale model preparation stage requires operator review")
-        download = path.parent / f".nix-config-{model['file']}.download"
+        download = self.download_path(path)
         self.download_stage(download, identity)
         self.run(
             "hf",
@@ -278,6 +278,10 @@ class Prepare:
         if not downloaded.is_file() or downloaded.is_symlink():
             raise Failure("Hugging Face download did not produce the declared file")
         return downloaded
+
+    @staticmethod
+    def download_path(path: Path) -> Path:
+        return path.parent / f".nix-config-{path.name}.download"
 
     def download_stage(self, download: Path, identity: str) -> None:
         """Create the download stage marked with `identity`, or check an existing one."""

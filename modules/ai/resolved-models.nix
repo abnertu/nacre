@@ -2,7 +2,7 @@
 # and generated configuration. Per-model fields win over default-model fields.
 { lib, llama }:
 let
-  inventory = (import ./artifacts.nix).models;
+  inventory = (import ./inventory.nix { inherit lib llama; }).models;
   clean = value: lib.filterAttrs (_: item: item != null) value;
   defaultName = llama.model.name;
   defaultOverrides = clean (builtins.removeAttrs llama.model [ "name" ]);

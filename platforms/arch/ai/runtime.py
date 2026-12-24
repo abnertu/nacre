@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from nix_adapter import AdapterContext, BaseAdapter, Change, Conflict, Files, Native
-from schema import AIManifest, Model, Unmanaged
+from schema import AIManifest, Model, ModelFile, Unmanaged
 
 STATE = "/var/lib/nix-config/arch"
 RECEIPT = f"{STATE}/receipts/ai.json"
@@ -207,8 +207,8 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         raise Conflict("AI services are not managed")
 
     @staticmethod
-    def model_receipt(model: Path, declaration: Model) -> str:
-        info = model.stat()
+    def model_receipt(path: Path, declaration: Model, file: ModelFile) -> str:
+        info = path.stat()
         fingerprint = ":".join(
             str(value)
             for value in (
@@ -223,8 +223,8 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
             [
                 declaration["repository"],
                 declaration["revision"],
-                declaration["file"],
-                declaration["sha256"],
+                file["file"],
+                file["sha256"],
                 fingerprint,
                 "",
             ]
@@ -258,7 +258,11 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
             return bool(self.records)
         d = self.managed()
         self.check_loopback(d)
-        if any(not Path(model["path"]).is_absolute() for model in d["models"].values()):
+        if any(
+            not Path(path).is_absolute()
+            for model in d["models"].values()
+            for path in (model["path"], *(file["path"] for file in model["files"]))
+        ):
             raise Conflict("model paths must be absolute")
         if not self.prepared(d, installed):
             return False
@@ -313,7 +317,11 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
         revision_prefix = install_prefix + "/" + desired_link
         executable = f.path(revision_prefix + "/bin/llama-server")
         receipt = f.read(revision_prefix + "/nix-config-build").strip()
-        models = [f.path(model["path"]) for model in d["models"].values()]
+        models = [
+            f.path(file["path"])
+            for model in d["models"].values()
+            for file in model["files"]
+        ]
         complete = executable.is_file() and all(model.is_file() for model in models)
         if not complete or not receipt:
             # The selector exists here, so the assets were prepared once.
@@ -334,12 +342,15 @@ class AI(BaseAdapter[AIManifest | Unmanaged]):
                 "prepared llama-server receipt does not match the declaration"
             )
         for declaration in d["models"].values():
-            model = f.path(declaration["path"])
-            receipt_path = declaration["path"] + ".nix-config-receipt"
-            if not f.metadata_matches(receipt_path) or f.read(
-                receipt_path
-            ) != self.model_receipt(model, declaration):
-                raise Conflict("prepared model receipt does not match the declaration")
+            for file in declaration["files"]:
+                receipt_path = file["path"] + ".nix-config-receipt"
+                if not f.metadata_matches(receipt_path) or f.read(
+                    receipt_path
+                ) != self.model_receipt(f.path(file["path"]), declaration, file):
+                    raise Conflict(
+                        "prepared model receipt does not match the declaration: "
+                        + file["path"]
+                    )
 
     def check_owned_files(self, d: AIManifest) -> None:
         """Read the router and proxy files and their pending markers."""

@@ -241,6 +241,76 @@ in
       default = false;
       description = "Whether selected models stay resident together, up to maxLoadedModels, instead of swapping on demand.";
     };
+    artifacts = lib.mkOption {
+      type =
+        let
+          paths = builtins.match "[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*";
+          files = lib.types.addCheck (lib.types.attrsOf (lib.types.strMatching "[0-9a-f]{64}")) (
+            value: value != { } && lib.all (path: paths path != null) (builtins.attrNames value)
+          );
+        in
+        lib.types.attrsOf (
+          lib.types.submodule (
+            { name, config, ... }:
+            {
+              options = {
+                # The name of the model directory, so it must be one path component.
+                name = lib.mkOption {
+                  type = lib.types.strMatching "[A-Za-z0-9][A-Za-z0-9._-]*";
+                  default = name;
+                  readOnly = true;
+                  internal = true;
+                  description = "Name of the artifact.";
+                };
+                id = lib.mkOption {
+                  type = lib.types.strMatching "[A-Za-z0-9][A-Za-z0-9._:-]*";
+                  default = name;
+                  defaultText = lib.literalExpression "name";
+                  description = "Model ID that the API serves.";
+                };
+                repository = lib.mkOption {
+                  type = lib.types.strMatching "[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*";
+                  example = "unsloth/Qwen3.5-4B-GGUF";
+                  description = "Hugging Face repository of the files.";
+                };
+                revision = lib.mkOption {
+                  type = lib.types.strMatching "[0-9a-f]{40}";
+                  description = "Full commit of the repository.";
+                };
+                files = lib.mkOption {
+                  type = files;
+                  example = lib.literalExpression ''
+                    { "Qwen3.5-4B-Q4_K_M.gguf" = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"; }
+                  '';
+                  description = "Every GGUF file of the model: its path in the repository and its SHA-256 checksum.";
+                };
+                file = lib.mkOption {
+                  type = lib.types.enum (builtins.attrNames config.files);
+                  default = builtins.head (builtins.attrNames config.files);
+                  defaultText = lib.literalExpression "the first name of files";
+                  description = "File that llama.cpp loads. For a split model, this is the first part.";
+                };
+                chatTemplateFile = lib.mkOption {
+                  type = lib.types.nullOr lib.types.path;
+                  default = null;
+                  description = "Chat template that replaces the template of the model file.";
+                };
+                preserveThinkingSupported = lib.mkOption {
+                  type = lib.types.bool;
+                  default = false;
+                  description = "Whether the chat template can keep the reasoning of earlier turns.";
+                };
+              };
+            }
+          )
+        );
+      default = { };
+      description = ''
+        Models of this machine, in addition to the inventory of Nacre. Preparation stores the files in
+        `/var/lib/llama/models/<name>/`. Select a model with `llama.model.name` or `llama.models.<name>`,
+        which also hold its runtime settings.
+      '';
+    };
     models = lib.mkOption {
       type = lib.types.attrsOf (
         lib.types.submodule (
@@ -270,16 +340,16 @@ in
       );
       default = { };
       description = ''
-        Per-model settings, keyed by inventory model name. A field overrides `llama.model` for the default model.
+        Per-model settings, keyed by the name of an inventory model or of an entry in `llama.artifacts`. A field overrides `llama.model` for the default model.
       '';
     };
     model = {
       name = lib.mkOption {
-        type = lib.types.enum (builtins.attrNames inventory.models);
+        type = lib.types.str;
         default = inventory.defaultModel;
         defaultText = lib.literalExpression "defaultModel";
         description = ''
-          The default model, which the `llama.model` fields configure.
+          The default model, which the `llama.model` fields configure. It is an inventory model or an entry in `llama.artifacts`.
           Without an inherited value, llama.cpp uses its own default.
           A set `llama.model.device` also applies to the other selected models.
         '';
@@ -292,7 +362,7 @@ in
         lib.types.submodule {
           options = {
             model = lib.mkOption {
-              type = lib.types.nullOr (lib.types.enum (builtins.attrNames inventory.models));
+              type = lib.types.nullOr lib.types.str;
               default = null;
               description = "Selected model that this profile runs on. Null uses the default model.";
             };
