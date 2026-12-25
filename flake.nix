@@ -159,6 +159,15 @@
           { arch.extensions.fixture.purge = true; }
         ];
       };
+      # The AI group of the fixture with `llama` in place of its own settings.
+      aiGroup =
+        llama:
+        (mkFlake {
+          modules = [
+            fixture
+            { programs.ai = { inherit llama; }; }
+          ];
+        }).packages.${system}.arch-switch.manifests.ai;
       # The checks, by the job that runs them: CI reads these groups.
       vmChecks = {
         runner-native = import ./modules/gitlab-runner/tests/native-vm.nix { inherit inputs; };
@@ -228,6 +237,12 @@
           llama-prepare
           hotspot-prepare
           ;
+        aiChanged = aiGroup {
+          hostCacheMiB = 173;
+          proxy.httpsPort = 8443;
+        };
+        aiWithoutProxy = aiGroup { proxy.enable = false; };
+        aiUndeclared = aiGroup { enable = false; };
         extensionPurgeSwitch = extensionPurge.packages.${system}.arch-switch;
         runnerManifest = runnerFixture.enabled.packages.${system}.arch-switch.manifests.gitlab-runner;
         etcPaths = pkgs.writeText "etc-paths.json" (

@@ -1,5 +1,6 @@
-# Arch realization of the AI module: llama.cpp, llama-swap, Caddy and
-# Tailscale Serve units and the AI adapter's manifest.
+# Arch realization of the AI module: the resource group of llama-swap, Caddy
+# and Tailscale Serve, and the prepared assets that it needs. Without llama.cpp
+# the group is empty, so the engine withdraws what an earlier one left.
 {
   lib,
   pkgs,
@@ -10,8 +11,8 @@
 }:
 let
   paths = import ./paths.nix;
-  llama = config.enable && config.llama.enable;
-  proxy = llama && config.llama.proxy.enable && tailscale;
+  inherit (import ./scope.nix { inherit config tailscale; }) llama proxy;
+  etcName = lib.removePrefix "/etc/";
   modelProfiles =
     modelName:
     let
@@ -128,7 +129,7 @@ let
       models
       ;
   };
-  switcherUnit = ''
+  unitText = ''
     [Unit]
     Description=Nix-config llama-swap model router
     After=network-online.target
@@ -139,7 +140,7 @@ let
       config.llama.vramLimitsMiB != { }
     ) "ExecStartPre=${pkgs.python3}/bin/python ${./dmem_guard.py} ${guardPolicy}"}
     Environment=LD_LIBRARY_PATH=${prefix}/lib:${prefix}/lib64
-    ExecStart=${lib.optionalString llama "${llamaSwap}/bin/llama-swap"} --config ${paths.switcherConfig} --listen ${artifacts.server.host}:${toString artifacts.server.port}
+    ExecStart=${llamaSwap}/bin/llama-swap --config ${paths.switcherConfig} --listen ${artifacts.server.host}:${toString artifacts.server.port}
     Restart=on-failure
     RestartSec=3
 
@@ -153,7 +154,6 @@ let
 
     import ${dirOf paths.caddySite}/*
   '';
-  packageCaddy = builtins.readFile ./package-caddy.Caddyfile;
   caddySite = ''
     :${toString artifacts.proxy.localPort} {
         bind ${artifacts.server.host}
@@ -168,36 +168,121 @@ let
         respond 404
     }
   '';
+  file =
+    {
+      content,
+      replaces ? [ ],
+    }:
+    {
+      enable = true;
+      kind = "text";
+      inherit content replaces;
+      sourcePath = null;
+      mode = "0644";
+      group = "root";
+      adopt = false;
+    };
+  unit =
+    values:
+    {
+      enable = true;
+      text = null;
+      package = null;
+      overrideStrategy = "asDropinIfExists";
+      wantedBy = [ "multi-user.target" ];
+      restartTriggers = [ ];
+      reloadTriggers = [ ];
+      restartIfChanged = true;
+      adopt = false;
+    }
+    // values;
+  resources = import ../resources.nix { inherit lib; } {
+    files =
+      lib.optionalAttrs llama {
+        ${etcName paths.switcherConfig} = file { content = switcherConfig; };
+      }
+      // lib.optionalAttrs proxy {
+        ${etcName paths.caddyMain} = file {
+          content = caddyMain;
+          # The Caddyfile of the package and an empty one hold no operator choice.
+          replaces = [
+            (builtins.hashFile "sha256" ./package-caddy.Caddyfile)
+            (builtins.hashString "sha256" "")
+          ];
+        };
+        ${etcName paths.caddySite} = file { content = caddySite; };
+      };
+    units =
+      lib.optionalAttrs llama {
+        ${baseNameOf paths.switcherUnit} = unit {
+          text = unitText;
+          restartTriggers = [ switcherConfig ];
+        };
+      }
+      // lib.optionalAttrs proxy {
+        "caddy.service" = unit {
+          reloadTriggers = [
+            caddyMain
+            caddySite
+          ];
+        };
+      };
+  };
+  inherit (artifacts) source;
+  revision = "revisions/${source.revision}-${toString source.grammarRepetitionThreshold}";
+  assets = {
+    selector = {
+      path = prefix;
+      target = revision;
+    };
+    files = [
+      {
+        path = "${source.installPrefix}/${revision}/bin/llama-server";
+        text = null;
+      }
+      {
+        path = "${source.installPrefix}/${revision}/nix-config-build";
+        text = "${source.revision} ${toString source.grammarRepetitionThreshold}\n";
+      }
+    ];
+    # modules/ai/prepare.py writes each receipt after it verified the checksum.
+    stamped = lib.concatMap (
+      model:
+      map (part: {
+        inherit (part) path;
+        receipt = "${part.path}.nix-config-receipt";
+        lines = [
+          model.repository
+          model.revision
+          part.file
+          part.sha256
+        ];
+      }) model.files
+    ) (builtins.attrValues artifacts.models);
+  };
+  endpoint = port: "http://${artifacts.server.host}:${toString port}";
+  check = name: port: {
+    inherit name;
+    url = "${endpoint port}/v1/models";
+  };
 in
 {
   inherit llama proxy;
   manifest = pkgs.writeText "arch-ai.json" (
-    builtins.toJSON {
-      inherit llama proxy;
-      inherit (artifacts)
-        source
-        server
-        profiles
-        ;
-      switcher = {
-        binary = lib.optionalString llama "${llamaSwap}/bin/llama-swap";
-        listen = "${artifacts.server.host}:${toString artifacts.server.port}";
+    builtins.toJSON (
+      resources
+      // {
+        group = "ai";
+        label = "AI services";
+        assets = if llama then assets else null;
+        checks =
+          lib.optional llama (check "llama-swap" artifacts.server.port)
+          ++ lib.optional proxy (check "Caddy" artifacts.proxy.localPort);
+        serve = lib.optional proxy {
+          port = config.llama.proxy.httpsPort;
+          target = endpoint artifacts.proxy.localPort;
+        };
       }
-      // switcher;
-      inherit (artifacts) models;
-      inherit (artifacts) model;
-      localPort = artifacts.proxy.localPort;
-      inherit (config.llama.proxy) httpsPort;
-      inherit paths;
-      generated = {
-        inherit
-          switcherConfig
-          switcherUnit
-          caddyMain
-          caddySite
-          packageCaddy
-          ;
-      };
-    }
+    )
   );
 }

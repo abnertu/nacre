@@ -148,7 +148,7 @@ let
     inherit lib pkgs llamaSwap;
     config = selectedModelsConfig;
     inherit (selectedModels) artifacts;
-    tailscale = false;
+    tailscale = true;
   };
   exclusiveModelsRaw = {
     llama.models."qwen4-35b-a3b-ud-iq2-s" = {

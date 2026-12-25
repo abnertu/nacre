@@ -4,6 +4,10 @@
   pkgs,
   inputs,
   arch-switch,
+  # The AI group with other settings, without its proxy, and empty.
+  aiChanged,
+  aiWithoutProxy,
+  aiUndeclared,
   extensionPurgeSwitch,
   runnerManifest,
   # The fixture's arch.etcReserved and arch.textPaths.
@@ -52,7 +56,7 @@ in
         for directory, schema, manifest in (
             ("${./.}/core", "CoreRequest", "${arch-switch.manifests.core}"),
             ("${./system}", "SystemRequest", "${arch-switch.manifests.system}"),
-            ("${./ai}", "AIManifest", "${arch-switch.manifests.ai}"),
+            ("${./engine}", "GroupRequest", "${arch-switch.manifests.ai}"),
             ("${../../modules/gitlab-runner}", "Manifest", "${runnerManifest}"),
             ("${./.}", "Config", "${arch-switch}/share/arch-switch/config.json"),
         ):
@@ -61,13 +65,21 @@ in
             sys.path[0] = "${./.}"
             entry = {"Manifest": "/adapter.py", "Config": "/switch.py"}.get(schema, "/schema.py")
             module = load(directory + entry, schema)
-            if schema == "AIManifest" and not data["llama"]:
-                schema = "Unmanaged"
             validate(getattr(module, schema), data, manifest)
             # Nested entries that a typed list carries; validate checks top-level keys.
             if schema == "Config":
                 for entry in data["patched"]:
                     validate(module.Patched, entry, manifest + " patched")
+                for entry in data["groups"]:
+                    validate(module.Group, entry, manifest + " groups")
+            if schema == "GroupRequest":
+                validate(module.Assets, data["assets"], manifest + " assets")
+                for key, kind in (
+                    ("etc", module.EtcEntry), ("units", module.UnitEntry),
+                    ("checks", module.Check), ("serve", module.Route),
+                ):
+                    for entry in data[key]:
+                        validate(kind, entry, f"{manifest} {key}")
 
         # Each /etc file that the core and system adapters write is reserved,
         # and each drop-in directory that they read is a text path.
@@ -112,13 +124,6 @@ in
             for block in blocks
         ):
             failed.append(f"core manifest settings block is not at {receipts.NIX_CONF}")
-        # The AI adapter enables the unit file that its manifest writes.
-        sys.path[0] = "${./ai}"
-        sys.modules.pop("schema", None)
-        ai = load("${./ai}/runtime.py", "ai_runtime")
-        unit = json.loads('${builtins.toJSON (import ./ai/paths.nix).switcherUnit}')
-        if unit.rpartition("/")[2] != ai.SWITCHER_UNIT:
-            failed.append(f"ai/paths.nix switcherUnit is not {ai.SWITCHER_UNIT}")
         if failed:
             sys.exit("\n".join(failed))
         PY
@@ -167,8 +172,8 @@ in
   ai-services-tests =
     pkgs.runCommand "ai-services-tests" { nativeBuildInputs = [ adapterPython ]; }
       ''
-        COMMON_SOURCE=${commonSource} \
-          python ${./ai}/tests/test_ai.py ${./ai/package-caddy.Caddyfile} ${./ai}/runtime.py
+        python ${./ai}/tests/test_ai.py ${./.}/engine ${arch-switch.manifests.ai} \
+          ${aiChanged} ${aiWithoutProxy} ${aiUndeclared} ${./ai/package-caddy.Caddyfile}
         python ${./ai}/tests/test_dmem_guard.py ${./ai}/dmem_guard.py
         touch "$out"
       '';

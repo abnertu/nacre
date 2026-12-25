@@ -2,7 +2,6 @@
 """The rules of a resource group on a temporary root with a fake host."""
 
 import contextlib
-import copy
 import hashlib
 import io
 import os
@@ -15,10 +14,9 @@ from unittest.mock import patch
 sys.path[:0] = [str(Path(__file__).resolve().parents[2])]
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
 
-from engine.assets import fingerprint  # noqa: E402
 from engine.group import GroupAdapter  # noqa: E402
-from fakes import Host  # noqa: E402
-from nix_adapter import Conflict, Files  # noqa: E402
+from fakes import Machine  # noqa: E402
+from nix_adapter import Conflict  # noqa: E402
 
 STATE = "var/lib/nix-config/arch"
 UNIT = "systemd/system/demo.service"
@@ -108,67 +106,6 @@ class Stop(BaseException):
     """The process ended here."""
 
 
-class Machine:
-    """One temporary host with prepared assets."""
-
-    def __init__(self, root: Path):
-        self.root = root
-        for name in ("etc/proxy", "opt/demo/revisions/one", "var/lib/demo"):
-            (root / name).mkdir(parents=True)
-        (root / "etc/group").write_text(f"root:x:{os.getgid()}:\n")
-        (root / "etc/proxy/main").write_text(DEFAULT)
-        (root / "opt/demo/revisions/one/server").write_text("binary")
-        (root / "opt/demo/revisions/one/build").write_text("one\n")
-        (root / "opt/demo/current").symlink_to("revisions/one")
-        model = root / "var/lib/demo/model"
-        model.write_text("model")
-        receipt = root / "var/lib/demo/model.receipt"
-        receipt.write_text(f"repository\nrevision\n{fingerprint(model)}\n")
-        receipt.chmod(0o644)
-        self.host = Host(
-            root,
-            {
-                "demo.service": ["/etc/demo/config"],
-                "proxy.service": ["/etc/proxy/main", "/etc/proxy/site"],
-            },
-        )
-
-    def adapter(self, manifest):
-        files = Files(self.root, (os.getuid(), os.getgid()))
-        return GroupAdapter(copy.deepcopy(manifest), files, self.host)
-
-    def deploy(self, manifest):
-        """The phases of one deployment; False when the group is not ready."""
-        if not self.adapter(manifest).preflight():
-            return False
-
-        self.adapter(manifest).withdraw_undeclared()
-        if manifest["units"]:
-            self.adapter(manifest).converge()
-
-        return True
-
-    def uninstall(self, manifest):
-        self.adapter(manifest).purge_check()
-        self.adapter(manifest).purge()
-
-    def native_state(self):
-        """What the host runs and holds, without the records of Nacre."""
-        etc = self.root / "etc"
-        return {
-            "files": {
-                str(p.relative_to(etc)): p.read_text()
-                for p in etc.rglob("*")
-                if p.is_file()
-            },
-            "running": copy.deepcopy(self.host.running),
-            "loaded": dict(self.host.loaded),
-            "enabled": set(self.host.enabled),
-            "serve": dict(self.host.serve),
-            "pending": sorted(p.name for p in (self.root / STATE).glob("*.pending")),
-        }
-
-
 class Harness(unittest.TestCase):
     def setUp(self):
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
@@ -177,7 +114,18 @@ class Harness(unittest.TestCase):
         self.host = self.machine.host
 
     def new_machine(self):
-        return Machine(Path(self.enterContext(tempfile.TemporaryDirectory())))
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        machine = Machine(
+            root,
+            group(),
+            {
+                "demo.service": ["/etc/demo/config"],
+                "proxy.service": ["/etc/proxy/main", "/etc/proxy/site"],
+            },
+        )
+        (root / "etc/proxy").mkdir()
+        (root / "etc/proxy/main").write_text(DEFAULT)
+        return machine
 
     def path(self, name):
         return self.machine.root / name
@@ -241,6 +189,10 @@ class GroupTests(Harness):
             self.machine.deploy(group())
         self.assertEqual(self.host.serve, {})
 
+    def test_missing_unit_stops_the_run_before_its_first_change(self):
+        self.host.absent.add("proxy.service")
+        self.assert_stops(group(), "proxy.service")
+
     def test_unmanaged_file_is_replaced_only_when_the_group_names_its_content(self):
         for text, accepted in (
             (None, True),
@@ -255,7 +207,7 @@ class GroupTests(Harness):
                 main = self.path("etc/proxy/main")
                 main.unlink() if text is None else main.write_text(text)
                 if not accepted:
-                    self.assert_stops(group(), "/etc/proxy/main exists")
+                    self.assert_stops(group(), "/etc/proxy/main exists.*move it away")
                     continue
 
                 self.machine.deploy(group())
@@ -290,6 +242,13 @@ class GroupTests(Harness):
         moved = group()
         moved["serve"] = [{"port": 10443, "target": TARGET}]
         self.assert_stops(moved, "requires explicit adoption")
+
+    def test_routes_of_services_and_foreground_sessions_are_foreign(self):
+        handler = {"TCP": {"443": {"HTTPS": True}}}
+        for part in ("Services", "Foreground"):
+            with self.subTest(part=part):
+                self.host.other_serve = {part: {"other": handler}}
+                self.assert_stops(group(), "requires explicit adoption")
 
     def test_moved_route_replaces_the_recorded_one(self):
         self.machine.deploy(group())
@@ -429,8 +388,20 @@ class InterruptedTests(Harness):
     def test_withdrawal_beside_a_proxy_that_ran_before(self):
         self.assert_recovers([start_proxy, install], withdraw, withdraw)
 
+    def test_return_after_an_interrupted_withdrawal_beside_a_proxy(self):
+        self.assert_recovers([start_proxy, install], withdraw, install)
+
     def test_uninstall(self):
         self.assert_recovers([install], uninstall, uninstall)
+
+    def test_withdrawal_after_an_interrupted_install(self):
+        self.assert_recovers([], install, withdraw)
+
+    def test_withdrawal_after_an_interrupted_install_beside_a_proxy(self):
+        self.assert_recovers([start_proxy], install, withdraw)
+
+    def test_return_to_the_old_version_after_an_interrupted_change(self):
+        self.assert_recovers([install], change, install)
 
     def test_withdrawal_after_an_interrupted_change(self):
         self.assert_recovers([install], change, withdraw)

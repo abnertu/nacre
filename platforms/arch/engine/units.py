@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import os
 from typing import Any, Literal, cast
 
 from nix_adapter import Change, Conflict
 
 from engine.etc import Etc
-from engine.receipts import STATE
+from engine.receipts import STATE, load_receipt
 from engine.schema import EtcEntry, Resources, UnitEntry
 from engine.store import reload_action, restart_action, upgrade_action
 
@@ -61,6 +62,9 @@ class Units[R: Resources](Etc[R]):
                 self.actions += 1
                 continue
             elif (reload or self.pending(reload_action(name))) and running:
+                # Before the reload: a run that stops after it leaves a unit whose
+                # loaded files are unknown, so the next run reloads it again.
+                self.mark(reload_action(name))
                 self.systemd.reload(name)
                 self.actions += 1
             self.settle(unit)
@@ -199,6 +203,10 @@ class Units[R: Resources](Etc[R]):
         if authored is not None and self.state(authored["path"]) is None:
             # systemd cannot know a unit whose file convergence writes first.
             return [Change("+", f"enable and start {name}")] if unit["start"] else []
+
+        if takeover := self.plan_takeover(unit):
+            return takeover
+
         if (
             unit["start"]
             and (package := unit["package"])
@@ -220,6 +228,49 @@ class Units[R: Resources](Etc[R]):
             changes.append(Change("~", f"reload {name} ({reason})"))
 
         return changes
+
+    def plan_takeover(self, unit: UnitEntry) -> list[Change]:
+        """The start of a packaged unit that its earlier owner stops first.
+
+        Core and each group converge apart, and one owner declares a unit at a
+        time. So another owner that still has a record of it withdraws the unit
+        in the same deployment, before this owner converges.
+        """
+        name = unit["name"]
+        if not unit["start"] or not self.packaged(name):
+            return []
+
+        directory = os.path.dirname(self.receipt_path)
+        groups = self.files.path(directory).glob("group-*.json")
+        others = ["core.json", *sorted(path.name for path in groups)]
+        for other in others:
+            path = f"{directory}/{other}"
+            receipt = load_receipt(self.files, path)
+            if receipt is None or path == self.receipt_path:
+                continue
+
+            # An authored unit file stops its unit before it goes away.
+            authored = any(
+                record["unit"] == name and not record["dropin"]
+                for record in receipt["records"].values()
+            )
+            before = {"enabled": False, "active": False}
+            before = before if authored else receipt["state"].get(f"unit:{name}")
+            if before is None or (before["enabled"] and before["active"]):
+                continue
+
+            enabled = before["enabled"] and self.systemctl_ok(
+                "is-enabled", "--quiet", name
+            )
+            active = before["active"] and self.systemctl_ok(
+                "is-active", "--quiet", name
+            )
+            verbs = ["enable"] * (not enabled) + ["start"] * (not active)
+            return [
+                Change("~", f"{' and '.join(verbs)} {name} after its earlier owner")
+            ]
+
+        return []
 
     def restart_reason(self, unit: UnitEntry, authored: EtcEntry | None) -> str | None:
         """Why convergence restarts a running unit, or None."""
@@ -339,7 +390,7 @@ class Units[R: Resources](Etc[R]):
         """The withdrawn packaged units with reload triggers that keep running."""
         return [
             name
-            for name in sorted(self.receipt["reloads"])
+            for name in sorted(self.receipt["reloads"].keys() | self.reload_markers())
             if name not in declared
             # An authored unit file stops before it goes away.
             and not any(
@@ -353,6 +404,14 @@ class Units[R: Resources](Etc[R]):
             )
         ]
 
+    def reload_markers(self) -> set[str]:
+        """The units with a pending reload."""
+        prefix = f"{self.marker_prefix}{reload_action('')}"
+        return {
+            marker.name.removeprefix(prefix).removesuffix(".pending")
+            for marker in self.files.path(STATE).glob(f"{prefix}*.pending")
+        }
+
     def reload_withdrawn(self, declared: set[str]) -> None:
         """Reload each withdrawn unit that keeps running, after its files went.
 
@@ -360,6 +419,8 @@ class Units[R: Resources](Etc[R]):
         reload triggers is never reloaded.
         """
         for name in self.reloads_withdrawn(declared):
+            # As in restart_units: a run that stops here can declare it again.
+            self.mark(reload_action(name))
             self.systemd.reload(name)
             self.actions += 1
             print(f"reloaded {name}, as before Nacre")

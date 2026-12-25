@@ -159,10 +159,23 @@ if command == "python":
                 marker.unlink()
     elif adapter == "/fixture/system-adapter":
         assert phase in ("preflight", "plan", "converge", "purge", "purgecheck"), args
+    elif adapter == "/fixture/ai-adapter":
+        assert phase in (
+            "preflight",
+            "plan",
+            "withdraw",
+            "converge",
+            "purge",
+            "purgecheck",
+        ), args
     else:
         assert phase in ("preflight", "plan", "converge", "purge"), args
     optional = ADAPTERS[adapter][1]
-    if optional and phase != "purge" and state.get(f"{optional}_not_ready"):
+    if (
+        optional
+        and phase not in ("purge", "purgecheck")
+        and state.get(f"{optional}_not_ready")
+    ):
         sys.exit(20)
     if (
         optional == "extension"

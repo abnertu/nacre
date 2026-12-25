@@ -1352,6 +1352,39 @@ class EtcTests(EtcHarness):
         self.deploy()
         self.assertEqual(state("group-demo"), demo)
 
+    def test_plan_lists_the_start_of_a_unit_that_changes_its_owner(self):
+        empty = {
+            "group": "demo",
+            "label": "Demo",
+            "assets": None,
+            "checks": [],
+            "serve": [],
+            "etc": [],
+            "units": [],
+        }
+        owned = {**empty, "units": [unit("proxy.service", reloads="r-1")]}
+        takeover = "~ enable and start proxy.service after its earlier owner"
+
+        def deploy(core, group):
+            """Plan and deploy both; return the lines about the unit."""
+            self.manifest["units"] = core
+            adapter = GroupAdapter(group, self.files, self.native)
+            changes = [f"{change.kind} {change.text}" for change in adapter.plan()]
+            lines = [line for line in self.plan() + changes if "proxy.service" in line]
+            GroupAdapter(group, self.files, self.native).withdraw_undeclared()
+            self.deploy()
+            GroupAdapter(group, self.files, self.native).converge()
+            return [line for line in lines if "start" in line or "reload" in line]
+
+        deploy([], owned)
+        self.assertEqual(deploy([unit("proxy.service")], empty), [takeover])
+        self.assertTrue(self.native.unit("proxy.service")["active"])
+        self.assertEqual(deploy([], owned), [takeover])
+        self.assertTrue(self.native.unit("proxy.service")["active"])
+        # A unit that someone stopped has one start in the plan, not two.
+        self.native.unit("proxy.service")["active"] = False
+        self.assertEqual(deploy([unit("proxy.service")], empty), [takeover])
+
     def test_plan_lists_what_a_changed_unit_file_does_to_its_running_unit(self):
         name = "systemd/system/demo.service"
         restart = "~ restart demo.service (unit file changed)"

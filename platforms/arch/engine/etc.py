@@ -48,6 +48,9 @@ def original_content(original: Original) -> Content:
 
 # environment.etc: the receipt is the only proof that Nacre owns a file.
 class Etc[R: Resources](Store[R]):
+    # What an operator can do about an unmanaged file that stops the deployment.
+    unmanaged_hint = "set adopt = true to replace it (Nacre saves the original)"
+
     def entry_files(self, entry: EtcEntry) -> Files:
         """Files that write `entry` as the adapter's user and the entry's group.
 
@@ -185,9 +188,8 @@ class Etc[R: Resources](Store[R]):
 
         if not converging:
             raise Conflict(
-                f"{entry['path']} exists, differs from environment.etc."
-                f'"{entry["name"]}" and Nacre does not manage it; set adopt = true '
-                "to replace it (Nacre saves the original)"
+                f"{entry['path']} exists, differs from the declaration and Nacre "
+                f"does not manage it; {self.unmanaged_hint}"
             )
 
         # Preflight passed, so the file appeared or changed since then. A

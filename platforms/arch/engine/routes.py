@@ -20,6 +20,8 @@ class ServeStatus(TypedDict, total=False):
 
     TCP: dict[str, object] | None
     Web: dict[str, Site] | None
+    Services: dict[str, object] | None
+    Foreground: dict[str, object] | None
 
 
 # A port and what it serves; the target is empty unless it is one local proxy.
@@ -30,7 +32,10 @@ def parse_routes(text: str) -> set[Served]:
     """The routes in the output of `tailscale serve status --json`."""
     try:
         status = cast(ServeStatus, json.loads(text or "{}") or {})
-        served: set[Served] = set()
+        # Port 0 stands for the routes of a service or a foreground session,
+        # which are never Nacre's.
+        other = status.get("Services") or status.get("Foreground")
+        served: set[Served] = {(0, "")} if other else set()
         for port in status.get("TCP") or {}:
             handlers = [
                 handler

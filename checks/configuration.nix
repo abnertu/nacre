@@ -979,6 +979,41 @@ assert
   etcFailed { systemd.services.llama-swap.serviceConfig.ExecStart = "/usr/bin/true"; } == [
     "systemd.units.\"llama-swap.service\" renders a path that another Nacre owner writes"
   ];
+# The AI module owns its units; Caddy only while the proxy is on, and a drop-in
+# for it stays allowed.
+assert lib.all ({ module, message }: etcFailed module == [ message ]) [
+  {
+    module.systemd.units."llama-swap.service".package = "pacman-contrib";
+    message = "systemd.units.\"llama-swap.service\" is a unit that the AI module manages";
+  }
+  {
+    module.systemd.units."llama-swap.service" = {
+      text = "[Service]\n";
+      overrideStrategy = "asDropin";
+    };
+    message = "systemd.units.\"llama-swap.service\" renders a path that another Nacre owner writes";
+  }
+  {
+    module.systemd.units."caddy.service".package = "pacman-contrib";
+    message = "systemd.units.\"caddy.service\" is a unit that the AI module manages";
+  }
+  {
+    module.systemd.units."caddy.service".text = "[Service]\n";
+    message = "systemd.units.\"caddy.service\" renders a path that another Nacre owner writes";
+  }
+];
+assert lib.all (module: etcFailed module == [ ]) [
+  {
+    systemd.units."caddy.service" = {
+      text = "[Service]\n";
+      overrideStrategy = "asDropin";
+    };
+  }
+  {
+    programs.ai.llama.enable = false;
+    systemd.units."caddy.service".text = "[Service]\n";
+  }
+];
 assert (settingsOf hotspotOff).hotspot == null;
 assert (settingsOf hotspotParentOff).hotspot == null;
 # The system settings' cross-field rules apply only while a setting is managed.

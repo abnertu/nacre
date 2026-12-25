@@ -22,9 +22,13 @@ let
       --render ${adapterPython}/bin/python3 >"$out/download-agents.conf"
   '';
   baseline = (import ../../lib/baseline.nix lib).value;
-  # The files that the AI adapter writes, relative to /etc.
+  # The files of the AI group, relative to /etc.
   etcName = lib.removePrefix "/etc/";
   aiPaths = lib.mapAttrs (_: etcName) (import ./ai/paths.nix);
+  aiScope = import ./ai/scope.nix {
+    config = config.programs.ai;
+    tailscale = config.services.tailscale.enable;
+  };
   # The drop-ins of the system adapter, and the GRUB drop-in of core.
   dropins = import ./system/dropins.nix;
   dropinDir = name: "systemd/${name}.conf.d";
@@ -86,7 +90,10 @@ let
     aiPaths.caddySite
     "${dirOf aiPaths.switcherConfig}/"
     aiPaths.switcherUnit
+    "${aiPaths.switcherUnit}.d/"
   ]
+  # A drop-in for Caddy stays allowed.
+  ++ optionals aiScope.proxy [ "systemd/system/caddy.service" ]
   ++ optionals (config.boot.grub.kernelParams != [ ]) [
     "default/grub"
     "default/grub.d/"

@@ -27,6 +27,9 @@ CHECK_TIMEOUT = 10
 
 
 class GroupAdapter(Routes, AssetChecks[Group]):
+    # The path of a group file is reserved, so no declaration can adopt it.
+    unmanaged_hint = "move it away, then deploy again"
+
     def __init__(
         self,
         desired: Mapping[str, Any],

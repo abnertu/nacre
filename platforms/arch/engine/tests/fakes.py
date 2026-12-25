@@ -1,10 +1,16 @@
 # pyright: standard
 """A fake host for group tests: systemd, Tailscale Serve, curl and pacman."""
 
+import copy
 import json
+import os
 from pathlib import Path
 
-from nix_adapter import Conflict, FakeNative, FakeProcess
+from engine.assets import fingerprint
+from engine.group import GroupAdapter
+from nix_adapter import Conflict, FakeNative, FakeProcess, Files
+
+STATE = "var/lib/nix-config/arch"
 
 
 class Host(FakeNative):
@@ -21,6 +27,8 @@ class Host(FakeNative):
         self.loaded: dict[str, str | None] = {}
         self.absent: set[str] = set()
         self.serve: dict[int, str] = {}
+        # Parts of the Serve status beside the routes of this node.
+        self.other_serve: dict[str, object] = {}
         self.tailscale_down = False
         self.silent: set[str] = set()
         self.owners: dict[str, str] = {}
@@ -90,7 +98,9 @@ class Host(FakeNative):
                 for port, target in self.serve.items()
             }
             tcp = {str(port): {"HTTPS": True} for port in self.serve}
-            return 0, json.dumps({"TCP": tcp, "Web": web} if tcp else {})
+            return 0, json.dumps(
+                {**({"TCP": tcp, "Web": web} if tcp else {}), **self.other_serve}
+            )
 
         port = int(next(a for a in args if a.startswith("--https=")).split("=")[1])
         if args[-1] == "off":
@@ -107,3 +117,65 @@ class Host(FakeNative):
         if query == "-Qqo":
             return (0, owner) if owner else (1, "")
         return 0, f"{name} 1.0"
+
+
+class Machine:
+    """A temporary host with the prepared assets of `manifest`."""
+
+    def __init__(self, root: Path, manifest: dict, reads: dict[str, list[str]]):
+        self.root = root
+        (root / "etc").mkdir()
+        (root / "etc/group").write_text(f"root:x:{os.getgid()}:\n")
+        assets = manifest["assets"]
+        for file in assets["files"]:
+            self.prepare(file["path"], file["text"] or "binary")
+
+        for file in assets["stamped"]:
+            stamp = fingerprint(self.prepare(file["path"], "model"))
+            text = "".join(f"{line}\n" for line in [*file["lines"], stamp])
+            self.prepare(file["receipt"], text).chmod(0o644)
+
+        selector = root / assets["selector"]["path"].lstrip("/")
+        selector.symlink_to(assets["selector"]["target"])
+        self.host = Host(root, reads)
+
+    def prepare(self, name: str, text: str) -> Path:
+        path = self.root / name.lstrip("/")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def adapter(self, manifest):
+        files = Files(self.root, (os.getuid(), os.getgid()))
+        return GroupAdapter(copy.deepcopy(manifest), files, self.host)
+
+    def deploy(self, manifest):
+        """The phases of one deployment; False when the group is not ready."""
+        if not self.adapter(manifest).preflight():
+            return False
+
+        self.adapter(manifest).withdraw_undeclared()
+        if manifest["units"]:
+            self.adapter(manifest).converge()
+
+        return True
+
+    def uninstall(self, manifest):
+        self.adapter(manifest).purge_check()
+        self.adapter(manifest).purge()
+
+    def native_state(self):
+        """What the host runs and holds, without the records of Nacre."""
+        etc = self.root / "etc"
+        return {
+            "files": {
+                str(p.relative_to(etc)): p.read_text()
+                for p in etc.rglob("*")
+                if p.is_file()
+            },
+            "running": copy.deepcopy(self.host.running),
+            "loaded": dict(self.host.loaded),
+            "enabled": set(self.host.enabled),
+            "serve": dict(self.host.serve),
+            "pending": sorted(p.name for p in (self.root / STATE).glob("*.pending")),
+        }

@@ -5,6 +5,7 @@ import concurrent.futures
 import configparser
 import importlib.util
 import json
+import re
 import shlex
 import subprocess
 import sys
@@ -23,6 +24,11 @@ fixture = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(fixture)
 
 
+def text_of(manifest, path):
+    """The content of the file `path` in a generated group."""
+    return next(entry["text"] for entry in manifest["etc"] if entry["path"] == path)
+
+
 def running(pid):
     try:
         state = Path(f"/proc/{pid}/stat").read_text().split(") ", 1)[1]
@@ -35,7 +41,7 @@ class GeneratedRoutingTests(unittest.TestCase):
     def test_generated_startup_command_enforces_fixture_policy(self):
         manifest = json.loads(MANIFEST.read_text())
         unit = configparser.RawConfigParser()
-        unit.read_string(manifest["generated"]["switcherUnit"])
+        unit.read_string(text_of(manifest, "/etc/systemd/system/llama-swap.service"))
         command = shlex.split(unit["Service"]["ExecStartPre"])
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -61,12 +67,24 @@ class GeneratedRoutingTests(unittest.TestCase):
                 (group / "dmem.max").read_text(), f"{region} {173 * 1024**2}\n"
             )
 
+    def test_router_proxy_and_model_servers_listen_only_on_this_host(self):
+        manifest = json.loads(MANIFEST.read_text())
+        router = text_of(manifest, "/etc/systemd/system/llama-swap.service")
+        models = json.loads(text_of(manifest, "/etc/llama-swap/config.yaml"))["models"]
+        site = text_of(manifest, "/etc/caddy/conf.d/nix-config-llama.caddy")
+        self.assertGreater(len(models), 1)
+        for model in models.values():
+            self.assertEqual(re.findall(r"--host (\S+)", model["cmd"]), ["127.0.0.1"])
+
+        self.assertEqual(re.findall(r"--listen (\S+):\d+", router), ["127.0.0.1"])
+        self.assertEqual(re.findall(r"^\s*bind (.+)$", site, re.M), ["127.0.0.1"])
+
     def start_generated_router(self, manifest_path):
         harness = fixture.RouterIntegrationTests(methodName="runTest")
         harness.setUp()
         self.addCleanup(harness.doCleanups)
         manifest = json.loads(Path(manifest_path).read_text())
-        config = json.loads(manifest["generated"]["switcherConfig"])
+        config = json.loads(text_of(manifest, "/etc/llama-swap/config.yaml"))
         count = len(config["models"])
         config["startPort"] = fixture.unused_port_range(count)
         while config["startPort"] <= harness.router_port < config["startPort"] + count:

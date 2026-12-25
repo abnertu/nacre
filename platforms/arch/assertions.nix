@@ -65,12 +65,31 @@ let
             unit.enable && unit.text == null && unit.overrideStrategy != "asDropin" && unit.package != null
           ) config.systemd.units
         );
+  aiScope = import ./ai/scope.nix {
+    config = config.programs.ai;
+    tailscale = config.services.tailscale.enable;
+  };
+  # Definitions of a packaged unit write no file, so no path is reserved.
+  groupUnitAssertions =
+    map
+      (name: {
+        assertion =
+          let
+            unit = config.systemd.units.${name} or null;
+          in
+          unit == null || !unit.enable || unit.text != null;
+        message = "systemd.units.\"${name}\" is a unit that the AI module manages";
+      })
+      (
+        [ (baseNameOf (import ./ai/paths.nix).switcherUnit) ] ++ lib.optional aiScope.proxy "caddy.service"
+      );
 in
 {
   config = lib.mkIf (config.deployment.platform == "arch") {
     assertions =
       etcAssertions
       ++ unitAssertions
+      ++ groupUnitAssertions
       ++ [
         {
           assertion = config.hardware.initramfs.images != [ ];

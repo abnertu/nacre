@@ -109,6 +109,15 @@ class Adapter(TypedDict):
     manifest: str
 
 
+class Group(TypedDict):
+    """A resource group of the engine; `declared` is false when it is empty."""
+
+    name: str
+    label: str
+    declared: bool
+    notReady: str
+
+
 class Extension(TypedDict):
     """A feature or machine adapter: platforms/arch/module.nix."""
 
@@ -144,6 +153,7 @@ class Config(TypedDict):
     nativeBin: str
     adapterPython: str
     adapters: dict[str, Adapter]
+    groups: list[Group]
     extensions: list[Extension]
     lizardbyteConf: str
     curl: str
@@ -389,6 +399,29 @@ class Switch:
             raise Failure(f"{description} changed after preflight; deployment stopped")
         if status != 0:
             raise Failure("", status)
+
+    def groups_preflight(self) -> dict[str, bool]:
+        """Preflight each group; return whether each is declared and prepared.
+
+        An undeclared group is checked too: its withdrawal can meet a conflict.
+        """
+        ready: dict[str, bool] = {}
+        for group in self.config["groups"]:
+            name = group["name"]
+            ready[name] = (
+                self.optional_preflight(name, name, group["notReady"])
+                and group["declared"]
+            )
+
+        return ready
+
+    def active_groups(self, ready: dict[str, bool]) -> list[Group]:
+        """The groups that have work: all but a declared one that is not prepared."""
+        return [
+            group
+            for group in self.config["groups"]
+            if ready[group["name"]] or not group["declared"]
+        ]
 
     def extensions_preflight(self, ready: dict[str, bool]) -> list[str]:
         """Preflight each extension whose requirements are ready; return the ready ones."""
@@ -677,14 +710,10 @@ class Switch:
                 )
             self.require("core", "plan")
             self.require("system", "plan")
-            ai_ready = self.optional_preflight(
-                "ai",
-                "ai",
-                "llama.cpp build/model is not prepared; run 'nacre ai prepare'",
-            )
-            if ai_ready:
-                self.require("ai", "plan")
-            for name in self.extensions_preflight({"ai": ai_ready}):
+            ready = self.groups_preflight()
+            for group in self.active_groups(ready):
+                self.require(group["name"], "plan")
+            for name in self.extensions_preflight(ready):
                 self.require(name, "plan")
             for service in self.config["userServices"]:
                 if not self.user_service_enabled(service):
@@ -694,11 +723,12 @@ class Switch:
     def forget(self, record: str) -> None:
         """Drop one receipt record; the native state stays.
 
-        Core owns its CORE_KINDS records, the AI adapter its `ai:` records,
-        and the system adapter the others.
+        Core owns its CORE_KINDS records, a group the records with its name in
+        front, and the system adapter the others.
         """
         kind = record.partition(":")[0]
-        name = "core" if kind in CORE_KINDS else "ai" if kind == "ai" else "system"
+        groups = {group["name"] for group in self.config["groups"]}
+        name = "core" if kind in CORE_KINDS else kind if kind in groups else "system"
         packaged = Path(self.config["adapters"][name]["manifest"])
         manifest = json.loads(packaged.read_text())
         manifest["forget"] = record
@@ -716,14 +746,17 @@ class Switch:
             # Every record is checked before any change, so drift stops uninstall first.
             self.require("core", "purgecheck")
             self.require("system", "purgecheck")
+            for group in self.config["groups"]:
+                self.require(group["name"], "purgecheck")
             # Uninstall is explicit: readiness cannot skip an opted-in hook.
             for extension in self.config["extensions"]:
                 if extension["purge"]:
                     self.require(extension["name"], "purge")
             # Removed extensions run their recorded purge phase, before built-ins.
             self.require("core", "extensions")
-            # Optional services first, then system drop-ins; core removes pending state.
-            self.require("ai", "purge")
+            # Groups first, then system drop-ins; core removes pending state.
+            for group in self.config["groups"]:
+                self.require(group["name"], "purge")
             self.require("system", "purge")
             self.require("core", "purge")
             task.update(1)
@@ -749,13 +782,13 @@ class Switch:
             with step("Preflight core and optional modules"):
                 self.require("core", "preflight")
                 self.require("system", "preflight")
-                ai_ready = self.optional_preflight(
-                    "ai",
-                    "ai",
-                    "llama.cpp build/model is not prepared; run 'nacre ai prepare'",
-                )
-                extensions = self.extensions_preflight({"ai": ai_ready})
+                ready = self.groups_preflight()
+                extensions = self.extensions_preflight(ready)
             self.validate_sudo()
+            # Before packages and core: a withdrawal can need a package that
+            # goes away, and core can take over a unit that a group releases.
+            for group in self.active_groups(ready):
+                self.require(group["name"], "withdraw")
             if update:
                 with step("Resolve and update native packages"):
                     self.update_packages()
@@ -765,7 +798,7 @@ class Switch:
                 self.require("system", "converge")
                 self.require("core", "converge")
             with step("Converge optional modules"):
-                self.converge_optional(ai_ready, extensions)
+                self.converge_optional(ready, extensions)
             with step("Finish runtime convergence"):
                 self.require("core", "finish")
                 self.converge_user_services()
@@ -1250,10 +1283,12 @@ class Switch:
         finally:
             remove_tree(work)
 
-    def converge_optional(self, ai_ready: bool, extensions: list[str]) -> None:
+    def converge_optional(self, ready: dict[str, bool], extensions: list[str]) -> None:
         """Converge the optional modules whose preflight found them ready."""
-        if ai_ready:
-            self.optional_converge("ai", "AI preparation")
+        for group in self.config["groups"]:
+            if ready[group["name"]]:
+                self.optional_converge(group["name"], f"{group['label']} preparation")
+
         labels = {e["name"]: e["label"] for e in self.config["extensions"]}
         for name in extensions:
             self.optional_converge(name, labels[name])

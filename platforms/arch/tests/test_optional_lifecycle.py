@@ -167,6 +167,7 @@ class OptionalLifecycleTests(unittest.TestCase):
             [
                 ("/fixture/core-adapter", ["purgecheck", "--verbose"]),
                 ("/fixture/system-adapter", ["purgecheck", "--verbose"]),
+                ("/fixture/ai-adapter", ["purgecheck", "--verbose"]),
                 ("/fixture/extension-adapter", ["purge", "--verbose"]),
                 ("/fixture/second-adapter", ["purge", "--verbose"]),
                 ("/fixture/core-adapter", ["extensions", "--verbose"]),
@@ -208,6 +209,12 @@ class OptionalLifecycleTests(unittest.TestCase):
                             "python",
                             "/fixture/system-adapter",
                             "/fixture/system-manifest",
+                            "purgecheck",
+                        ],
+                        [
+                            "python",
+                            "/fixture/ai-adapter",
+                            "/fixture/ai-manifest",
                             "purgecheck",
                         ],
                         [

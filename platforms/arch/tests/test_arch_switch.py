@@ -69,6 +69,7 @@ with out.open("r+b" if offset else "wb") as target:
 """
 CORE = ["python", "/fixture/core-adapter", "/fixture/core-manifest"]
 SYSTEM = ["python", "/fixture/system-adapter", "/fixture/system-manifest"]
+AI = ["python", "/fixture/ai-adapter", "/fixture/ai-manifest"]
 
 
 def core_kinds() -> tuple[str, ...]:
@@ -237,6 +238,14 @@ class ArchSwitchTests(unittest.TestCase):
             "aur": ["extra"],
             "hold": [],
             "patched": [],
+            "groups": [
+                {
+                    "name": "ai",
+                    "label": "AI",
+                    "declared": True,
+                    "notReady": "fixture model is not prepared",
+                }
+            ],
             "extensions": [
                 {
                     "name": "extension",
@@ -352,7 +361,8 @@ class ArchSwitchTests(unittest.TestCase):
         self.assertFalse(any(call[0] == "curl" for call in self.commands()))
 
     def test_preflight_failure_precedes_packages_and_writes(self):
-        for adapter in ("/fixture/core-adapter", "/fixture/system-adapter"):
+        for name in ("core", "system", "ai"):
+            adapter = f"/fixture/{name}-adapter"
             with self.subTest(adapter=adapter):
                 (self.root / "commands.jsonl").unlink(missing_ok=True)
                 self.state["fail"] = ["python", adapter]
@@ -1713,10 +1723,10 @@ class ArchSwitchTests(unittest.TestCase):
                 self.invoke("--forget", f"{kind}:fixture")
                 self.assertEqual(self.state["forget_adapter"], "/fixture/core-adapter")
         ai = self.root / "ai-manifest.json"
-        ai.write_text(json.dumps({"llama": False}))
+        ai.write_text(json.dumps({"group": "ai"}))
         self.config["adapters"]["ai"]["manifest"] = str(ai)
         self.write_config()
-        self.invoke("--forget", "ai:serve")
+        self.invoke("--forget", "ai:serve:443")
         self.assertEqual(self.state["forget_adapter"], "/fixture/ai-adapter")
         system = self.root / "system-manifest.json"
         system.write_text(json.dumps({"files": {}}))
@@ -1740,7 +1750,8 @@ class ArchSwitchTests(unittest.TestCase):
     def test_uninstall_stops_on_a_failed_check_before_any_hook_or_withdrawal(self):
         self.config["extensions"][0]["purge"] = True
         self.write_config()
-        for adapter in ("/fixture/core-adapter", "/fixture/system-adapter"):
+        for name in ("core", "system", "ai"):
+            adapter = f"/fixture/{name}-adapter"
             with self.subTest(adapter):
                 (self.root / "commands.jsonl").unlink(missing_ok=True)
                 self.state["fail_phase"] = [adapter, "purgecheck"]
@@ -1757,14 +1768,49 @@ class ArchSwitchTests(unittest.TestCase):
             [
                 [*CORE, "purgecheck"],
                 [*SYSTEM, "purgecheck"],
+                [*AI, "purgecheck"],
                 [*CORE, "extensions"],
-                ["python", "/fixture/ai-adapter", "/fixture/ai-manifest", "purge"],
+                [*AI, "purge"],
                 [*SYSTEM, "purge"],
                 [*CORE, "purge"],
             ],
         )
         self.assertFalse(
             any(call[0] in ("pacman", "git", "makepkg") for call in self.commands())
+        )
+
+    def test_group_withdraws_after_the_preflights_and_before_packages_and_core(self):
+        for arguments in ([], ["--update"]):
+            with self.subTest(arguments):
+                (self.root / "commands.jsonl").unlink(missing_ok=True)
+                self.invoke(*arguments)
+                calls = self.commands()
+                withdraw = calls.index([*AI, "withdraw"])
+                preflights = [
+                    i for i, call in enumerate(calls) if call[3:4] == ["preflight"]
+                ]
+                self.assertEqual(len(preflights), 4)
+                self.assertLess(max(preflights), withdraw)
+                later = [
+                    i
+                    for i, call in enumerate(calls)
+                    if call[:2] in (["pacman", "--sync"], ["pacman", "--upgrade"])
+                    or call == [*CORE, "repositories"]
+                ]
+                self.assertLess(withdraw, min(later))
+                self.assertLess(withdraw, calls.index([*SYSTEM, "converge"]))
+
+    def test_undeclared_group_only_withdraws_and_its_extension_is_skipped(self):
+        self.config["groups"][0]["declared"] = False
+        self.write_config()
+        result = self.invoke()
+        self.assertEqual(self.adapter_phases(AI), ["preflight", "withdraw"])
+        self.assertIn("ai is not ready", result.stderr)
+        (self.root / "commands.jsonl").unlink()
+        self.invoke("--plan")
+        self.assertEqual(self.adapter_phases(AI), ["preflight", "plan"])
+        self.assertFalse(
+            any(call[1:2] == ["/fixture/extension-adapter"] for call in self.commands())
         )
 
     def test_plan_reads_without_changing_anything(self):

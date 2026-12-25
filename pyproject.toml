@@ -14,7 +14,7 @@ executionEnvironments = [
   { root = "platforms/arch/core", extraPaths = ["platforms/arch/core", "platforms/arch"] },
   { root = "platforms/arch/engine", extraPaths = ["platforms/arch", "platforms/arch/engine/tests"] },
   { root = "platforms/arch/system", extraPaths = ["platforms/arch/system"] },
-  { root = "platforms/arch/ai", extraPaths = ["platforms/arch/ai"] },
+  { root = "platforms/arch/ai", extraPaths = ["platforms/arch", "platforms/arch/engine/tests"] },
 ]
 # Production code is strict. Tests drive it through fakes and opt down with a
 # "# pyright: standard" first line.

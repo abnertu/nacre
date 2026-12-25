@@ -1,4 +1,4 @@
-# The files that the AI adapter writes; its manifest passes them as `paths`.
+# The files of the AI group.
 {
   switcherConfig = "/etc/llama-swap/config.yaml";
   switcherUnit = "/etc/systemd/system/llama-swap.service";

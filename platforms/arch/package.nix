@@ -6,9 +6,9 @@
   # The checked configuration; `arch` holds the merged native contributions.
   config,
   systemSettings,
-  aiConfig ? null,
-  aiArtifacts ? null,
-  llamaSwap ? null,
+  aiConfig,
+  aiArtifacts,
+  llamaSwap,
   adapterPython ? pkgs.python3,
 }:
 let
@@ -17,14 +17,22 @@ let
   # The adapters and the engine that they share, without tests.
   source = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.difference (lib.fileset.unions (
-      map (lib.fileset.fileFilter (file: file.hasExt "py")) [
-        ./ai
-        ./core
-        ./engine
-        ./system
-      ]
-    )) (lib.fileset.fileFilter (file: lib.hasPrefix "test_" file.name) ./.);
+    fileset =
+      lib.fileset.difference
+        (lib.fileset.unions (
+          map (lib.fileset.fileFilter (file: file.hasExt "py")) [
+            ./core
+            ./engine
+            ./system
+          ]
+        ))
+        (
+          lib.fileset.unions [
+            ./core/tests
+            ./engine/tests
+            ./system/tests
+          ]
+        );
   };
   core = import ./core {
     inherit lib pkgs config;
@@ -37,26 +45,17 @@ let
       python = "${adapterPython}/bin/python3";
     }) arch.extensions;
   };
-  # Without llama.cpp the AI adapter manages nothing; it gets the unmanaged manifest.
-  ai =
-    if aiConfig == null || !(aiConfig.enable && aiConfig.llama.enable) then
-      null
-    else
-      import ./ai {
-        inherit lib pkgs llamaSwap;
-        config = aiConfig;
-        artifacts = aiArtifacts;
-        tailscale = config.services.tailscale.enable;
-      };
+  ai = import ./ai {
+    inherit lib pkgs llamaSwap;
+    config = aiConfig;
+    artifacts = aiArtifacts;
+    tailscale = config.services.tailscale.enable;
+  };
   # One manifest per adapter; checks validate them against the Python schemas.
   manifests = {
     core = core.manifestFile;
     system = systemSettings.manifest;
-    ai =
-      if ai == null then
-        pkgs.writeText "unmanaged-ai.json" (builtins.toJSON { llama = false; })
-      else
-        ai.manifest;
+    ai = ai.manifest;
   }
   // lib.mapAttrs (
     name: extension: pkgs.writeText "arch-${name}.json" (builtins.toJSON extension.manifest)
@@ -80,7 +79,7 @@ in
           manifest = manifests.system;
         };
         ai = {
-          adapter = "${source}/ai/adapter.py";
+          adapter = "${source}/engine/adapter.py";
           manifest = manifests.ai;
         };
       }
@@ -88,6 +87,16 @@ in
         adapter = "${extension.adapter}";
         manifest = manifests.${name};
       }) arch.extensions;
+      # Resource groups, each with an adapter of its name. An undeclared one is
+      # empty: it only withdraws what an earlier deployment left.
+      groups = [
+        {
+          name = "ai";
+          label = "AI";
+          declared = ai.llama;
+          notReady = "llama.cpp build/model is not prepared; run 'nacre ai prepare'";
+        }
+      ];
       # Feature and machine adapters converge after built-in optional modules.
       extensions = lib.mapAttrsToList (name: extension: {
         inherit name;
