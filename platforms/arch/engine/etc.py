@@ -146,13 +146,27 @@ class Etc[R: Resources](Store[R]):
 
     def check_withdrawn(self, record: FileRecord) -> None:
         """Raise `Conflict` if a withdrawn file changed since Nacre wrote it."""
+        key = file_key(record["name"])
         current = self.state(record["path"])
-        if current is not None and not self.recorded(record, current):
-            key = file_key(record["name"])
+        if (
+            current is not None
+            and not self.recorded(record, current)
+            and not self.interrupted_write(key, current)
+        ):
             raise Conflict(
                 f"{record['path']} changed since Nacre wrote it; restore or delete it, "
                 f"or run `nacre forget {self.forget_prefix}{key}` to leave it unmanaged"
             )
+
+    def interrupted_write(self, key: str, current: FileState) -> bool:
+        """Whether an earlier run wrote `current` and stopped before its record."""
+        intent = self.intent()
+        return (
+            intent is not None
+            and intent["key"] == key
+            and "record" in intent
+            and self.recorded(intent["record"], current)
+        )
 
     def check_declared(self, entry: EtcEntry, converging: bool) -> None:
         """Raise `Conflict` if an unrecorded existing file may not be replaced."""
@@ -164,16 +178,21 @@ class Etc[R: Resources](Store[R]):
             current is None
             or current[0] == self.desired_content(entry)
             or entry["adopt"]
+            or content_digest(current[0]) in entry["replaces"]
+            or self.interrupted_write(file_key(entry["name"]), current)
         ):
             return
+
         if not converging:
             raise Conflict(
                 f"{entry['path']} exists, differs from environment.etc."
                 f'"{entry["name"]}" and Nacre does not manage it; set adopt = true '
                 "to replace it (Nacre saves the original)"
             )
-        # Preflight passed, so the file appeared or changed since then.
-        if self.package_owner(entry["path"]) is None:
+
+        # Preflight passed, so the file appeared or changed since then. A
+        # package can bring it, unless the entry names what it may replace.
+        if entry["replaces"] or self.package_owner(entry["path"]) is None:
             raise Conflict(
                 f"{entry['path']} changed after preflight; deployment stopped"
             )
@@ -217,6 +236,10 @@ class Etc[R: Resources](Store[R]):
                 original and current[0] == original_content(original)
             ):
                 self.drop(key)
+        else:
+            # The record went away, but the run stopped before its original did.
+            self.remove(original_name(f"/etc/{key.removeprefix(file_key(''))}"))
+
         self.clear_intent()
 
     def saved_original(self, record: FileRecord) -> Original | None:
@@ -253,9 +276,10 @@ class Etc[R: Resources](Store[R]):
 
     def drop(self, key: str) -> None:
         record = self.records.pop(key)
+        # The receipt first: a record without its original cannot be withdrawn.
+        self.save_receipt()
         if record["original"] is not None:
             self.remove(record["original"])
-        self.save_receipt()
 
     def nacre_created(self, entry: EtcEntry, current: FileState) -> bool:
         """Whether an unrecorded file is Nacre's own, so withdrawal removes it.
@@ -298,21 +322,34 @@ class Etc[R: Resources](Store[R]):
             self.files, self.intent_path, {"op": "write", "key": key, "record": new}
         )
         self.before_change(entry["path"])
-        if self.write_content(entry, files):
-            if entry["unit"] is not None:
-                self.mark("units")
-                # A new unit starts with its file; a changed one restarts,
-                # or reloads when it has reload triggers and must not restart.
-                if record is not None and not entry["dropin"]:
-                    if entry["restartIfChanged"]:
-                        self.mark(restart_action(entry["unit"]))
-                    elif self.reloadable(entry["unit"]):
-                        self.mark(reload_action(entry["unit"]))
+        if not self.matches(entry, files):
+            # Before the write, so an interrupted run still reloads and restarts.
+            self.mark_unit_work(entry, new=record is None)
+            self.write_content(entry, files)
             self.updates += 1
             print(f"{'overwrote drifted' if drifted else 'updated'} {entry['path']}")
         self.records[key] = new
         self.save_receipt()
         self.clear_intent()
+
+    def mark_unit_work(self, entry: EtcEntry, *, new: bool) -> None:
+        """Mark what a changed unit file or drop-in needs.
+
+        A new unit starts with its file. A changed one restarts, or reloads
+        when it has reload triggers and must not restart.
+        """
+        unit = entry["unit"]
+        if unit is None:
+            return
+
+        self.mark("units")
+        if new or entry["dropin"]:
+            return
+
+        if entry["restartIfChanged"]:
+            self.mark(restart_action(unit))
+        elif self.reloadable(unit):
+            self.mark(reload_action(unit))
 
     def reloadable(self, name: str) -> bool:
         return any(
@@ -338,13 +375,14 @@ class Etc[R: Resources](Store[R]):
             self.systemd.disable(unit, now=True)
             self.actions += 1
         if self.state(record["path"]) is not None:
+            if unit is not None:
+                # Before the removal, so an interrupted run still reloads systemd.
+                self.mark("units")
             if record["original"] is None:
                 self.remove(record["path"])
                 print(f"removed {record['path']}")
             else:
                 self.restore(record)
-            if unit is not None:
-                self.mark("units")
             self.updates += 1
         self.drop(key)
         self.clear_intent()

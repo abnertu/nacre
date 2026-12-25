@@ -28,6 +28,7 @@ runtime = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runtime)
 import accounts  # noqa: E402
 import receipts  # noqa: E402
+from engine.group import GroupAdapter  # noqa: E402
 
 GRUB_POLICY = json.loads(Path(sys.argv.pop()).read_text())
 
@@ -67,6 +68,7 @@ def entry(name, text, mode="0644", group="root", adopt=True, unit=None, **option
         "mode": mode,
         "group": group,
         "adopt": adopt,
+        "replaces": [],
         "unit": unit,
         "dropin": options.get("dropin", False),
         "restartIfChanged": options.get("restartIfChanged", True),
@@ -1300,6 +1302,55 @@ class EtcTests(EtcHarness):
                     ),
                     expected,
                 )
+
+    def test_core_and_a_group_keep_their_records_and_pending_work_apart(self):
+        def declare(name):
+            path = f"systemd/system/{name}"
+            return {
+                "etc": [entry(path, "[Service]\n", unit=name)],
+                "units": [unit(name, triggers="t-1", reloads="r-1")],
+            }
+
+        self.manifest.update(declare("core.service"))
+        group = {
+            "group": "demo",
+            "label": "Demo",
+            "assets": None,
+            "checks": [],
+            "serve": [],
+            **declare("group.service"),
+        }
+
+        def converge_group():
+            adapter = GroupAdapter(group, self.files, self.native)
+            adapter.withdraw_undeclared()
+            adapter.converge()
+
+        def state(owner):
+            directory = self.root / STATE
+            markers = [
+                path
+                for path in directory.glob("*.pending")
+                if path.name.startswith("demo-") == (owner == "group-demo")
+            ]
+            receipt = directory / f"receipts/{owner}.json"
+            return {path.name: path.read_text() for path in [receipt, *markers]}
+
+        self.deploy()
+        converge_group()
+        for prefix in ("", "demo-"):
+            unit_name = "group.service" if prefix else "core.service"
+            for action in ("restart", "reload", "upgrade"):
+                self.marker(f"{prefix}{action}-{unit_name}").write_text("")
+            self.marker(f"{prefix}units").write_text("")
+
+        core, demo = state("core"), state("group-demo")
+        converge_group()
+        self.assertEqual(state("core"), core)
+        self.marker("demo-restart-group.service").write_text("")
+        demo = state("group-demo")
+        self.deploy()
+        self.assertEqual(state("group-demo"), demo)
 
     def test_plan_lists_what_a_changed_unit_file_does_to_its_running_unit(self):
         name = "systemd/system/demo.service"

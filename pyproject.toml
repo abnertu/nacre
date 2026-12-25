@@ -12,7 +12,7 @@ useLibraryCodeForTypes = true
 executionEnvironments = [
   { root = "scripts", extraPaths = ["scripts", "lib/cli/nacre/nacre"] },
   { root = "platforms/arch/core", extraPaths = ["platforms/arch/core", "platforms/arch"] },
-  { root = "platforms/arch/engine", extraPaths = ["platforms/arch"] },
+  { root = "platforms/arch/engine", extraPaths = ["platforms/arch", "platforms/arch/engine/tests"] },
   { root = "platforms/arch/system", extraPaths = ["platforms/arch/system"] },
   { root = "platforms/arch/ai", extraPaths = ["platforms/arch/ai"] },
 ]

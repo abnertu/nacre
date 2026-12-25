@@ -236,17 +236,7 @@ class Core(Boot, Repositories, Accounts, Packages, HostState, Extensions):
             changes.append(
                 Change("~", f"unload kernel module {self.state_records[key]['name']}")
             )
-        started = {unit["name"] for unit in d["units"] if unit["start"]}
-        for key in self.state_withdrawn("unit", started, purge=False):
-            name = self.state_records[key]["name"]
-            changes += [
-                Change("~", f"{verb} {name}, as before Nacre")
-                for verb in self.unit_changes(key)
-            ]
-        changes += [
-            Change("~", f"reload {name}, as before Nacre")
-            for name in self.reloads_withdrawn({unit["name"] for unit in d["units"]})
-        ]
+        changes += self.plan_withdrawn_units()
         declared_extensions = {extension["name"] for extension in d["extensions"]}
         for key in self.state_withdrawn("extension", declared_extensions, purge=False):
             record = self.state_records[key]

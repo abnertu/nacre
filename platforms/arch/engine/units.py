@@ -321,6 +321,20 @@ class Units[R: Resources](Etc[R]):
         for key in self.state_withdrawn("unit", declared, purge=False):
             self.restore_unit(key)
 
+    def plan_withdrawn_units(self) -> list[Change]:
+        """The changes of `withdraw_units` and `reload_withdrawn`."""
+        units = self.desired["units"]
+        started = {unit["name"] for unit in units if unit["start"]}
+        changes = [
+            Change("~", f"{verb} {self.state_records[key]['name']}, as before Nacre")
+            for key in self.state_withdrawn("unit", started, purge=False)
+            for verb in self.unit_changes(key)
+        ]
+        return changes + [
+            Change("~", f"reload {name}, as before Nacre")
+            for name in self.reloads_withdrawn({unit["name"] for unit in units})
+        ]
+
     def reloads_withdrawn(self, declared: set[str]) -> list[str]:
         """The withdrawn packaged units with reload triggers that keep running."""
         return [

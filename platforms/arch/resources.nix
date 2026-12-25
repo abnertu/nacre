@@ -13,6 +13,7 @@ let
     name = unitPath name unit;
     path = "/etc/${unitPath name unit}";
     inherit (unit) text adopt restartIfChanged;
+    replaces = [ ];
     source = null;
     target = null;
     mode = "0644";
@@ -27,6 +28,7 @@ let
     source = entry.sourcePath;
     target = if entry.kind == "target" then entry.target else null;
     inherit (entry) mode group adopt;
+    replaces = entry.replaces or [ ];
     unit = null;
     dropin = false;
     restartIfChanged = false;

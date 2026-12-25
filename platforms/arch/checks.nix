@@ -135,6 +135,12 @@ in
       python ${./.}/core/tests/test_core.py ${grubPolicy}
     touch "$out"
   '';
+  # The interruption tests repeat a deployment for each point where it can stop.
+  engine-tests = pkgs.runCommand "engine-tests" { nativeBuildInputs = [ adapterPython ]; } ''
+    python ${./.}/engine/tests/test_group.py GroupTests
+    python ${./.}/engine/tests/test_group.py InterruptedTests
+    touch "$out"
+  '';
   system-settings-tests =
     pkgs.runCommand "system-settings-tests" { nativeBuildInputs = [ adapterPython ]; }
       ''
