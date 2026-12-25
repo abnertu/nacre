@@ -11,24 +11,20 @@ from collections.abc import Callable
 
 from accounts import SYSUSERS, Accounts
 from boot import Boot
-from etc import PACMAN_CONF
+from engine.receipts import STATE
 from extensions import Extensions
 from hoststate import HostState
 from nix_adapter import Change, Conflict
 from packages import Packages
-from receipts import (
-    KINDS,
-    STATE,
-    load_receipt,
-)
+from receipts import KINDS
 from repositories import Repositories
-from units import Units
+from store import PACMAN_CONF
 
 # The profile whose generations are the deployments (platforms/arch/deployment/package.nix).
 SYSTEM_PROFILE = "nix-config-system"
 
 
-class Core(Boot, Repositories, Units, Accounts, Packages, HostState, Extensions):
+class Core(Boot, Repositories, Accounts, Packages, HostState, Extensions):
     @property
     def phases(self) -> dict[str, Callable[[], None]]:
         """The extra phases arch-switch runs around package installation."""
@@ -122,7 +118,7 @@ class Core(Boot, Repositories, Units, Accounts, Packages, HostState, Extensions)
         self.recover_intent()
         self.check_etc(converging=True)
         self.check_grub()
-        if load_receipt(self.files) is None:
+        if self.load_receipt() is None:
             # Before any other change: an interrupted first run is then a
             # lost-receipt host, never a fresh one.
             self.save_receipt()

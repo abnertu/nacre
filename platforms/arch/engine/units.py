@@ -5,19 +5,18 @@ from __future__ import annotations
 import json
 from typing import Any, Literal, cast
 
-from etc import Etc
 from nix_adapter import Change, Conflict
-from receipts import (
-    STATE,
-)
-from schema import EtcEntry, UnitEntry
-from store import reload_action, restart_action, upgrade_action
+
+from engine.etc import Etc
+from engine.receipts import STATE
+from engine.schema import EtcEntry, Resources, UnitEntry
+from engine.store import reload_action, restart_action, upgrade_action
 
 # Units that carry the deploying session; purge stops them last.
 NETWORK_UNITS = frozenset({"NetworkManager.service", "tailscaled.service"})
 
 
-class Units(Etc):
+class Units[R: Resources](Etc[R]):
     def start_unit(self, unit: UnitEntry) -> None:
         """Enable and start a unit; a unit started now needs no trigger restart."""
         name = unit["name"]
@@ -100,7 +99,8 @@ class Units(Etc):
             if name not in declared:
                 self.apply("triggers", name, None)
                 self.apply("reloads", name, None)
-        for prefix in ("restart-", "reload-", "upgrade-"):
+        for action in ("restart-", "reload-", "upgrade-"):
+            prefix = f"{self.marker_prefix}{action}"
             for marker in self.files.path(STATE).glob(f"{prefix}*.pending"):
                 unit = marker.name.removeprefix(prefix).removesuffix(".pending")
                 if unit not in declared:

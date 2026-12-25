@@ -14,15 +14,18 @@
 let
   inherit (config) arch;
   inherit (config.deployment) username;
-  source =
-    name:
-    lib.fileset.toSource {
-      root = ./. + "/${name}";
-      # Every module beside the adapter, without its tests.
-      fileset = lib.fileset.difference (lib.fileset.fileFilter (file: file.hasExt "py") (
-        ./. + "/${name}"
-      )) (lib.fileset.maybeMissing (./. + "/${name}/tests"));
-    };
+  # The adapters and the engine that they share, without tests.
+  source = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.difference (lib.fileset.unions (
+      map (lib.fileset.fileFilter (file: file.hasExt "py")) [
+        ./ai
+        ./core
+        ./engine
+        ./system
+      ]
+    )) (lib.fileset.fileFilter (file: lib.hasPrefix "test_" file.name) ./.);
+  };
   core = import ./core {
     inherit lib pkgs config;
     # What each extension ran with, so core can run its purge phase after it goes away.
@@ -69,15 +72,15 @@ in
       adapterPython = "${adapterPython}/bin/python3";
       adapters = {
         core = {
-          adapter = "${source "core"}/adapter.py";
+          adapter = "${source}/core/adapter.py";
           manifest = manifests.core;
         };
         system = {
-          adapter = "${source "system"}/adapter.py";
+          adapter = "${source}/system/adapter.py";
           manifest = manifests.system;
         };
         ai = {
-          adapter = "${source "ai"}/adapter.py";
+          adapter = "${source}/ai/adapter.py";
           manifest = manifests.ai;
         };
       }

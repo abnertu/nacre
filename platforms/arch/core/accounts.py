@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from nix_adapter import Change, Conflict
-from store import NOLOGIN, Store
+from store import NOLOGIN, CoreStore
 
 # Nacre's systemd-sysusers file: its nix-config name makes it Nacre's.
 SYSUSERS = "/etc/sysusers.d/60-nix-config.conf"
@@ -18,7 +18,7 @@ NOBODY = 65534
 
 # System accounts and groups: systemd-sysusers creates them from Nacre's
 # own file; withdrawal keeps them.
-class Accounts(Store):
+class Accounts(CoreStore):
     def system_limits(self) -> tuple[int, int]:
         """SYS_UID_MAX and SYS_GID_MAX from /etc/login.defs, 999 by default."""
         limits = {"SYS_UID_MAX": 999, "SYS_GID_MAX": 999}

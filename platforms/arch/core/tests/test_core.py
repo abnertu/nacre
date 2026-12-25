@@ -21,7 +21,7 @@ from unittest.mock import patch
 from nix_adapter import Conflict, FakeNative, FakeProcess, Files
 
 RUNTIME_PATH = Path(__file__).resolve().parents[1] / "runtime.py"
-sys.path.insert(0, str(RUNTIME_PATH.parent))
+sys.path[:0] = [str(RUNTIME_PATH.parent), str(RUNTIME_PATH.parents[1])]
 spec = importlib.util.spec_from_file_location("core_runtime", RUNTIME_PATH)
 assert spec is not None and spec.loader is not None
 runtime = importlib.util.module_from_spec(spec)
@@ -1944,7 +1944,7 @@ class BinaryAndLinkTests(EtcHarness):
         receipt = self.receipt()
         record = receipt["records"].pop("file:zone")
         (self.root / STATE / "receipts/core.json").write_text(json.dumps(receipt))
-        (self.root / receipts.INTENT.lstrip("/")).write_text(
+        (self.root / STATE / "receipts/core.intent").write_text(
             json.dumps({"op": "write", "key": "file:zone", "record": record})
         )
         self.core().preflight()

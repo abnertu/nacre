@@ -91,45 +91,10 @@ let
     "default/grub"
     "default/grub.d/"
   ];
-  units = lib.filterAttrs (_: unit: unit.enable) config.systemd.units;
-  dropin = unit: unit.overrideStrategy == "asDropin";
-  unitPath =
-    name: unit:
-    if dropin unit then "systemd/system/${name}.d/overrides.conf" else "systemd/system/${name}";
-  # Authored units and drop-ins become files beside environment.etc.
-  unitFiles = lib.mapAttrsToList (name: unit: {
-    name = unitPath name unit;
-    path = "/etc/${unitPath name unit}";
-    inherit (unit) text adopt restartIfChanged;
-    source = null;
-    target = null;
-    mode = "0644";
-    group = "root";
-    unit = name;
-    dropin = dropin unit;
-  }) (lib.filterAttrs (_: unit: unit.text != null) units);
-  etcFiles = lib.mapAttrsToList (name: entry: {
-    inherit name;
-    path = "/etc/${name}";
-    text = entry.content;
-    source = entry.sourcePath;
-    target = if entry.kind == "target" then entry.target else null;
-    inherit (entry) mode group adopt;
-    unit = null;
-    dropin = false;
-    restartIfChanged = false;
-  }) (lib.filterAttrs (_: entry: entry.enable && entry.kind != null) config.environment.etc);
-  hash =
-    values: if values == [ ] then null else builtins.hashString "sha256" (builtins.toJSON values);
-  managedUnits = lib.mapAttrsToList (name: unit: {
-    inherit name;
-    package = if unit.text == null then unit.package else null;
-    # A packaged unit always runs; an authored one only when a target wants it.
-    start = unit.text == null || unit.wantedBy != [ ];
-    triggers = hash unit.restartTriggers;
-    reloads = hash unit.reloadTriggers;
-    inherit (unit) restartIfChanged;
-  }) (lib.filterAttrs (_: unit: !dropin unit) units);
+  resources = import ./resources.nix { inherit lib; } {
+    files = config.environment.etc;
+    inherit (config.systemd) units;
+  };
 in
 {
   imports = [ ./assertions.nix ];
@@ -383,9 +348,8 @@ in
         # Nacre's own builds skip it by this name.
         dropin = "60-nix-config.conf";
       };
-      etc = etcFiles ++ unitFiles;
-      units = managedUnits;
-      systemUnits = map (unit: unit.name) (lib.filter (unit: unit.start) managedUnits);
+      inherit (resources) etc units;
+      systemUnits = map (unit: unit.name) (lib.filter (unit: unit.start) resources.units);
       systemUsers = lib.mapAttrsToList (name: user: {
         inherit name;
         inherit (user) group description home;

@@ -6,15 +6,13 @@ import tempfile
 from pathlib import Path
 
 import grub
-from etc import Etc
+from engine.receipts import file_key
 from nix_adapter import Conflict, Files
-from receipts import (
-    file_key,
-)
 from schema import Block
+from store import CoreStore
 
 
-class Boot(Etc):
+class Boot(CoreStore):
     def initramfs(self) -> None:
         images = self.desired["initramfsImages"]
         if not images:

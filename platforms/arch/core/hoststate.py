@@ -9,12 +9,12 @@ from nix_adapter import Change, Conflict
 from receipts import (
     SYSCTL_DIRS,
 )
-from store import Store
+from store import CoreStore
 
 
 # Runtime state: groups, capabilities, sysctl keys, modules and the
 # repository, recorded when Nacre changes them.
-class HostState(Store):
+class HostState(CoreStore):
     def check_runtime(self, purge: bool = False) -> None:
         """Raise `Conflict` if withdrawn runtime state changed since Nacre set it."""
         d = self.desired

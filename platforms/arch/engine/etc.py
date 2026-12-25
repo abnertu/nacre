@@ -1,4 +1,4 @@
-"""Converge /etc entries and managed blocks."""
+"""Converge /etc entries."""
 
 from __future__ import annotations
 
@@ -9,23 +9,18 @@ import stat
 from pathlib import Path
 from typing import cast
 
-import grub
 from nix_adapter import Change, Conflict, Files
-from receipts import (
-    INSTALL_LINE,
-    INTENT,
-    NIX_CONF,
-    RECEIPT_LINE,
+
+from engine.receipts import (
     FileRecord,
     Original,
     file_key,
     load_json,
-    load_receipt,
     original_name,
     save_json,
 )
-from schema import Block, EtcEntry
-from store import (
+from engine.schema import EtcEntry, Resources
+from engine.store import (
     LINK_MODE,
     STORE,
     Content,
@@ -35,9 +30,6 @@ from store import (
     reload_action,
     restart_action,
 )
-
-# The pacman configuration that a repository Include goes into.
-PACMAN_CONF = "/etc/pacman.conf"
 
 
 def original_content(original: Original) -> Content:
@@ -55,7 +47,7 @@ def original_content(original: Original) -> Content:
 
 
 # environment.etc: the receipt is the only proof that Nacre owns a file.
-class Etc(Store):
+class Etc[R: Resources](Store[R]):
     def entry_files(self, entry: EtcEntry) -> Files:
         """Files that write `entry` as the adapter's user and the entry's group.
 
@@ -159,7 +151,7 @@ class Etc(Store):
             key = file_key(record["name"])
             raise Conflict(
                 f"{record['path']} changed since Nacre wrote it; restore or delete it, "
-                f"or run `nacre forget {key}` to leave it unmanaged"
+                f"or run `nacre forget {self.forget_prefix}{key}` to leave it unmanaged"
             )
 
     def check_declared(self, entry: EtcEntry, converging: bool) -> None:
@@ -187,19 +179,10 @@ class Etc(Store):
             )
 
     def check_host(self) -> None:
-        """Refuse a host that a Nacre version without receipts deployed."""
-        if load_receipt(self.files) is not None:
-            return
-        lines = self.files.read(NIX_CONF).splitlines()
-        if (
-            "# BEGIN nix-config settings" in lines
-            and RECEIPT_LINE not in lines
-            and INSTALL_LINE not in lines
-        ):
-            raise Conflict(
-                "this host was deployed by an older Nacre without receipts; "
-                "run `nacre uninstall` with that version, then deploy this one"
-            )
+        """Raise `Conflict` on a host that this owner must not change."""
+
+    def before_change(self, path: str) -> None:
+        """Mark the work that a change of `path` needs, before the change."""
 
     def check_etc(self, converging: bool, purge: bool = False) -> None:
         self.check_host()
@@ -213,7 +196,7 @@ class Etc(Store):
                 self.check_declared(entry, converging)
 
     def clear_intent(self) -> None:
-        self.remove(INTENT)
+        self.remove(self.intent_path)
 
     def recover_intent(self) -> None:
         """Complete the record of a change that an earlier run interrupted."""
@@ -277,12 +260,9 @@ class Etc(Store):
     def nacre_created(self, entry: EtcEntry, current: FileState) -> bool:
         """Whether an unrecorded file is Nacre's own, so withdrawal removes it.
 
-        A nix-config file is Nacre's by name. On a lost-receipt host, a file
-        identical to its declaration is Nacre's too.
+        A nix-config file is Nacre's by name.
         """
-        return "nix-config" in Path(entry["path"]).name or (
-            self.lost_receipt and current[0] == self.desired_content(entry)
-        )
+        return "nix-config" in Path(entry["path"]).name
 
     def write_entry(self, entry: EtcEntry) -> None:
         key = file_key(entry["name"])
@@ -314,9 +294,10 @@ class Etc(Store):
             "dropin": entry["dropin"],
             "original": original,
         }
-        save_json(self.files, INTENT, {"op": "write", "key": key, "record": new})
-        if entry["path"] == grub.DROPIN:
-            self.mark("grub")
+        save_json(
+            self.files, self.intent_path, {"op": "write", "key": key, "record": new}
+        )
+        self.before_change(entry["path"])
         if self.write_content(entry, files):
             if entry["unit"] is not None:
                 self.mark("units")
@@ -342,9 +323,8 @@ class Etc(Store):
     def withdraw(self, record: FileRecord) -> None:
         """Restore the adopted original of a withdrawn file, or remove the file."""
         key = file_key(record["name"])
-        save_json(self.files, INTENT, {"op": "withdraw", "key": key})
-        if record["path"] == grub.DROPIN:
-            self.mark("grub")
+        save_json(self.files, self.intent_path, {"op": "withdraw", "key": key})
+        self.before_change(record["path"])
         unit = record["unit"]
         if (
             unit is not None
@@ -437,51 +417,3 @@ class Etc(Store):
         else:
             note = "content differs"
         return Change("~", f"{path} ({note})")
-
-    def plan_files(self) -> list[Change]:
-        """The managed file, managed block and repository changes."""
-        d = self.desired
-        changes = self.plan_etc()
-        changes += [
-            self.plan_file(block["path"], self.with_block(block))
-            for block in d["blocks"]
-        ]
-        if repository := d["repository"]:
-            changes.append(self.plan_file(repository["path"], repository["text"]))
-            if repository["include"] not in self.files.read(PACMAN_CONF).splitlines():
-                changes.append(Change("~", "/etc/pacman.conf (add repository Include)"))
-        return changes
-
-    @staticmethod
-    def block_lines(name: str) -> tuple[str, str]:
-        return f"# BEGIN nix-config {name}", f"# END nix-config {name}"
-
-    def without_block(self, block: Block) -> str | None:
-        """Return the file without its managed block, or None if it is absent."""
-        path = self.files.path(block["path"])
-        if not path.exists():
-            if block["create"]:
-                return None
-            raise Conflict(f"required configuration is missing: {block['path']}")
-        begin, end = self.block_lines(block["name"])
-        kept: list[str] = []
-        inside = False
-        for line in self.files.read(block["path"]).splitlines(keepends=True):
-            stripped = line.rstrip("\n")
-            if stripped == begin:
-                if inside:
-                    raise Conflict(f"nested managed block in {block['path']}")
-                inside = True
-            elif stripped == end:
-                if not inside:
-                    raise Conflict(f"unmatched managed block end in {block['path']}")
-                inside = False
-            elif not inside:
-                kept.append(line)
-        if inside:
-            raise Conflict(f"unterminated managed block in {block['path']}")
-        return "".join(kept)
-
-    def with_block(self, block: Block) -> str:
-        begin, end = self.block_lines(block["name"])
-        return (self.without_block(block) or "") + f"{begin}\n{block['text']}{end}\n"

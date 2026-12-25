@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from engine.receipts import STATE
+from engine.store import upgrade_action
 from nix_adapter import Change, Conflict
-from receipts import STATE
-from store import NOLOGIN, Store, upgrade_action
+from store import NOLOGIN, CoreStore
 
 # The pending action of an AUR build; arch-switch reads its marker
 # (switch.py AUR_MARKER).
@@ -18,7 +19,7 @@ def aur_action(name: str) -> str:
 
 # Packages: `nacre upgrade system` records each declared package before
 # its transaction, and withdraws the packages that Nacre installed after it.
-class Packages(Store):
+class Packages(CoreStore):
     def package_dependency(self, name: str) -> bool:
         """Whether `name` is installed as a dependency of another package."""
         return self.run("pacman", "-Qqd", name, check=False).returncode == 0

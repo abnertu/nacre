@@ -4,18 +4,16 @@ from __future__ import annotations
 
 from typing import cast
 
-from etc import PACMAN_CONF, Etc
+from engine.receipts import file_key
 from nix_adapter import Conflict
-from receipts import (
-    file_key,
-)
 from schema import Repository
+from store import PACMAN_CONF, CoreStore
 
 # The mirrorlist that a locked Arch Linux Archive date replaces.
 MIRRORLIST = "/etc/pacman.d/mirrorlist"
 
 
-class Repositories(Etc):
+class Repositories(CoreStore):
     def repository_server(self, *config: str) -> str | None:
         repository = self.desired["repository"]
         if repository is None:

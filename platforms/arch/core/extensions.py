@@ -9,12 +9,12 @@ from nix_adapter import Conflict
 from receipts import (
     GCROOTS,
 )
-from store import Store
+from store import CoreStore
 
 
 # Extensions: each deployment records the adapter, manifest and Python
 # that ran, under GC roots, so a removed extension can still run its purge phase.
-class Extensions(Store):
+class Extensions(CoreStore):
     def gc_root(self, name: str, part: str) -> Path:
         return self.files.path(f"{GCROOTS}/{name}-{part}", symlink_leaf=True)
 

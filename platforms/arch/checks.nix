@@ -50,13 +50,15 @@ in
         from nix_adapter import validate
 
         for directory, schema, manifest in (
-            ("${./core}", "CoreRequest", "${arch-switch.manifests.core}"),
+            ("${./.}/core", "CoreRequest", "${arch-switch.manifests.core}"),
             ("${./system}", "SystemRequest", "${arch-switch.manifests.system}"),
             ("${./ai}", "AIManifest", "${arch-switch.manifests.ai}"),
             ("${../../modules/gitlab-runner}", "Manifest", "${runnerManifest}"),
             ("${./.}", "Config", "${arch-switch}/share/arch-switch/config.json"),
         ):
             data = json.load(open(manifest))
+            # A schema can import the engine beside its directory.
+            sys.path[0] = "${./.}"
             entry = {"Manifest": "/adapter.py", "Config": "/switch.py"}.get(schema, "/schema.py")
             module = load(directory + entry, schema)
             if schema == "AIManifest" and not data["llama"]:
@@ -70,11 +72,11 @@ in
         # Each /etc file that the core and system adapters write is reserved,
         # and each drop-in directory that they read is a text path.
         # Each adapter imports its own sibling modules, such as schema.
-        sys.path.insert(0, "${./core}")
-        accounts = load("${./core}/accounts.py", "accounts")
-        grub = load("${./core}/grub.py", "grub")
-        etc = load("${./core}/etc.py", "etc")
-        receipts = load("${./core}/receipts.py", "receipts")
+        sys.path.insert(0, "${./.}/core")
+        accounts = load("${./.}/core/accounts.py", "accounts")
+        grub = load("${./.}/core/grub.py", "grub")
+        store = load("${./.}/core/store.py", "store")
+        receipts = load("${./.}/core/receipts.py", "receipts")
         sys.path[0] = "${./system}"
         sys.modules.pop("schema", None)
         system = load("${./system}/runtime.py", "system_runtime")
@@ -92,7 +94,7 @@ in
         failed = [
             f"arch.etcReserved lacks {path}"
             for path in (
-                etc.PACMAN_CONF, receipts.NIX_CONF,
+                store.PACMAN_CONF, receipts.NIX_CONF,
                 accounts.SYSUSERS, grub.DROPIN, system.TRIM_DROPIN, system.VCONSOLE,
                 system.LOCALE_GEN, system.LOCALE_CONF, system.LOCALTIME,
                 system.HOSTNAME, *drop,
@@ -130,7 +132,7 @@ in
     pkgs.writeText "system-settings-interface" "passed";
   core-tests = pkgs.runCommand "core-tests" { nativeBuildInputs = [ adapterPython ]; } ''
     SWITCH_SOURCE=${./switch.py} COMMON_SOURCE=${commonSource} \
-      python ${./core}/tests/test_core.py ${grubPolicy}
+      python ${./.}/core/tests/test_core.py ${grubPolicy}
     touch "$out"
   '';
   system-settings-tests =
