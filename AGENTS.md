@@ -100,6 +100,8 @@ Assign one owner to each resource. Feature modules state requirements through pl
 - Use `lib.mkDefault` for baselines. Ordinary user definitions override them. Never use import order for precedence.
 - Keep registries explicit. Package and service inventories live in their owning Nix source.
 - Declare each Arch adapter manifest as a `TypedDict` in `schema.py` or in the single-file adapter.
+- Describe the native resources of a feature in Nix, and let `platforms/arch/engine/` converge them. Add a resource type to the engine before you write an adapter for one feature.
+- Keep feature names out of the engine. Its input states results, never steps, conditions or commands.
 - Validate manifest keys at the adapter entry point. The `adapter-manifests` check validates generated manifests to prevent drift between Nix and Python.
 - Use pyright strict for production Python. Add `# pyright: standard` to each test file.
 - Nix generates static, public policy.
@@ -149,6 +151,7 @@ One configuration gives the same effect on Arch and NixOS. These rules apply on 
 - `aur.lock` moves only after an operator review or `--yes`.
 - `--update` removes a withdrawn package that Nacre installed. A package that existed before Nacre stays. A package that another package needs stays as a dependency.
 - A declared package that existed as a dependency is explicit while declared. Its withdrawal marks it as a dependency again.
+- A resource group withdraws after all preflights and before packages and core change.
 - Record the intent and each receipt record before its native change, and clear the intent after success. A crash in between then leaves a record that withdrawal can revert.
 - A withdrawn file that changed since Nacre wrote it stops the deployment, so an operator edit is never lost. `nacre forget` leaves it unmanaged.
 - `--uninstall` runs the withdrawal path and skips Home Manager. It removes the packages that Nacre installed. It keeps accounts, registrations and mutable data.

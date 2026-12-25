@@ -136,7 +136,7 @@ A module can skip as `not ready` only before its preparation has ever completed.
 
 `nacre uninstall` stops Nacre from managing this Arch machine. Use it to leave Nacre, or before you adopt a breaking release. For day-to-day changes, set an option to `false` or remove its declaration instead.
 
-Uninstall leaves no system generation to roll back to. The core and system adapters check every record for drift before any extension hook or withdrawal runs. Then uninstall withdraws everything that a deployment would withdraw when all declarations go away:
+Uninstall leaves no system generation to roll back to. The core, system and AI records are all checked for drift before any extension hook or withdrawal runs. Then uninstall withdraws everything that a deployment would withdraw when all declarations go away:
 
 - Policy that opted-in extension adapters withdraw in their purge phase.
 - The AI Tailscale route, Caddy site and llama-swap configuration.
@@ -195,7 +195,7 @@ Adapter failures report the command, exit code, stdout, stderr and partial timeo
 
 Managed mutations first write a pending marker under `/var/lib/nix-config/arch/`. They clear it after success. Keep markers during recovery. Healthy reruns keep identical files and healthy services. Uninstall is not a recovery shortcut. Run `nacre --verbose switch` for native diagnostics.
 
-The receipt at `/var/lib/nix-config/arch/receipts/core.json` records each file that Nacre writes. Saved originals stay under `/var/lib/nix-config/arch/adopted/`, readable only by root. Never edit or copy them by hand. An interrupted run completes its record on the next run. A corrupt receipt stops the deployment. Without a receipt, an existing file identical to its declaration counts as Nacre's own, and withdrawal removes it.
+The receipt at `/var/lib/nix-config/arch/receipts/core.json` records each file that Nacre writes. The [AI resources](ai.md#withdrawal) have a receipt of their own. Saved originals stay under `/var/lib/nix-config/arch/adopted/`, readable only by root. Never edit or copy them by hand. An interrupted run completes its record on the next run. A corrupt receipt stops the deployment. Without a receipt, an existing file identical to its declaration counts as Nacre's own, and withdrawal removes it.
 
 When a run stops with `deployed by an older Nacre`, run `nacre uninstall` with the installed older Nacre. Then switch again.
 

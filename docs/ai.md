@@ -356,6 +356,32 @@ sudo tailscale serve status --json
 systemctl status llama-swap.service caddy.service
 ```
 
-Before a build selector exists, deployment reports AI as unprepared and does not touch it. After preparation, these conditions stop convergence: missing models, invalid receipts, checksum drift, unmanaged Caddy state, service failures and post-preflight changes.
+Before a build selector exists, deployment reports AI as unprepared and does not touch it. Each extension that requires AI is skipped too.
 
-When you disable AI, or only its proxy, the next deployment withdraws what Nacre set. The AI receipt `/var/lib/nix-config/arch/receipts/ai.json` records it. The Tailscale Serve route and the Caddy site go away. The Caddyfile returns to its content before Nacre. Caddy stops when Nacre started it. llama-swap stops, and its unit and configuration go away. Uninstall withdraws the same way. Prepared binaries, models and their receipts stay.
+After preparation, these conditions stop a deployment:
+
+- A missing or changed build or model, or an invalid receipt.
+- A Caddyfile that is not empty and that neither Nacre nor the `caddy` package wrote.
+- Another Tailscale Serve configuration.
+- A service that fails or that does not answer.
+
+Nacre owns `llama-swap.service` and, while the proxy is on, `caddy.service`. To change Caddy, declare a drop-in for `caddy.service`.
+
+### Withdrawal
+
+When you disable AI, or only its proxy, the next deployment withdraws what Nacre set:
+
+- The Tailscale Serve route and the Caddy site go away.
+- The Caddyfile returns to its content before Nacre.
+- Caddy stops when Nacre started it.
+- Without AI, llama-swap stops, and its unit and configuration go away.
+
+Uninstall withdraws the same way. Prepared binaries, models and their receipts stay.
+
+The receipt `/var/lib/nix-config/arch/receipts/group-ai.json` records these resources. To leave one unmanaged, run `nacre forget` with its record:
+
+```bash
+nacre forget ai:file:caddy/Caddyfile
+nacre forget ai:unit:caddy.service
+nacre forget ai:serve:443
+```

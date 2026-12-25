@@ -29,6 +29,8 @@ Role definitions at priority 1100 yield to machine `lib.mkDefault` baselines at 
 
 Nix generates home files, units, drop-ins, routing and Caddy configuration. Native adapters handle ownership, safe file adoption, accounts, locks, pending markers, package operations, service state and recovery. Machine-owned adapters join through `arch.extensions`.
 
+`platforms/arch/engine/` converges typed resources that Nix describes as JSON: files, units, address checks, Tailscale Serve routes and prepared assets. Core uses it for files and units. A **group** is a set of these resources that becomes ready, converges and goes away together, with its own receipt. AI is a group, so its module holds no convergence code.
+
 The [Runner feature](docs/gitlab-runner.md) also contributes through `arch.extensions`.
 Its configured controller owns native instance state. Operator outputs remain available independently of deployment enablement.
 
