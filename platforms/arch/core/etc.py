@@ -98,6 +98,12 @@ class Etc(Store):
             *files.identity,
         )
 
+    def rewritten(self, entry: EtcEntry) -> bool:
+        """Whether convergence changes a file that Nacre wrote before."""
+        return file_key(entry["name"]) in self.records and not self.matches(
+            entry, self.entry_files(entry)
+        )
+
     def write_content(self, entry: EtcEntry, files: Files) -> bool:
         kind, value = self.desired_content(entry)
         if kind == "link":

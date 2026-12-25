@@ -5,18 +5,19 @@ from __future__ import annotations
 import json
 from typing import Any, Literal, cast
 
+from etc import Etc
 from nix_adapter import Change, Conflict
 from receipts import (
     STATE,
 )
-from schema import UnitEntry
-from store import Store, reload_action, restart_action, upgrade_action
+from schema import EtcEntry, UnitEntry
+from store import reload_action, restart_action, upgrade_action
 
 # Units that carry the deploying session; purge stops them last.
 NETWORK_UNITS = frozenset({"NetworkManager.service", "tailscaled.service"})
 
 
-class Units(Store):
+class Units(Etc):
     def start_unit(self, unit: UnitEntry) -> None:
         """Enable and start a unit; a unit started now needs no trigger restart."""
         name = unit["name"]
@@ -194,12 +195,8 @@ class Units(Store):
     def plan_restart(self, unit: UnitEntry) -> list[Change]:
         """The start, enable and restart changes of one unit."""
         name = unit["name"]
-        authored = {
-            entry["unit"]: entry["path"]
-            for entry in self.desired["etc"]
-            if entry["unit"] is not None and not entry["dropin"]
-        }
-        if name in authored and self.state(authored[name]) is None:
+        authored = self.unit_file(name)
+        if authored is not None and self.state(authored["path"]) is None:
             # systemd cannot know a unit whose file convergence writes first.
             return [Change("+", f"enable and start {name}")] if unit["start"] else []
         if (
@@ -217,24 +214,43 @@ class Units(Store):
         changes = self.plan_unit(name) if unit["start"] else []
         if not self.systemctl_ok("is-active", "--quiet", name):
             return changes
-        if self.pending(restart_action(name)):
-            changes.append(Change("~", f"{self.restart_label(name)} (pending)"))
-        elif self.changed("triggers", name, unit["triggers"]):
-            changes.append(
-                Change("~", f"{self.restart_label(name)} (triggers changed)")
-            )
-        elif self.upgraded(unit):
-            changes.append(
-                Change(
-                    "~",
-                    f"{self.restart_label(name)} (after the upgrade of {unit['package']})",
-                )
-            )
-        elif self.pending(reload_action(name)):
-            changes.append(Change("~", f"reload {name} (pending)"))
-        elif self.changed("reloads", name, unit["reloads"]):
-            changes.append(Change("~", f"reload {name} (reload triggers changed)"))
+        if reason := self.restart_reason(unit, authored):
+            changes.append(Change("~", f"{self.restart_label(name)} ({reason})"))
+        elif reason := self.reload_reason(unit, authored):
+            changes.append(Change("~", f"reload {name} ({reason})"))
+
         return changes
+
+    def restart_reason(self, unit: UnitEntry, authored: EtcEntry | None) -> str | None:
+        """Why convergence restarts a running unit, or None."""
+        name = unit["name"]
+        if self.pending(restart_action(name)):
+            return "pending"
+
+        if self.changed("triggers", name, unit["triggers"]):
+            return "triggers changed"
+
+        if authored and authored["restartIfChanged"] and self.rewritten(authored):
+            return "unit file changed"
+
+        if self.upgraded(unit):
+            return f"after the upgrade of {unit['package']}"
+
+        return None
+
+    def reload_reason(self, unit: UnitEntry, authored: EtcEntry | None) -> str | None:
+        """Why convergence reloads a running unit that it does not restart, or None."""
+        name = unit["name"]
+        if self.pending(reload_action(name)):
+            return "pending"
+
+        if self.changed("reloads", name, unit["reloads"]):
+            return "reload triggers changed"
+
+        if authored and unit["reloads"] is not None and self.rewritten(authored):
+            return "unit file changed"
+
+        return None
 
     def restart_label(self, name: str) -> str:
         triggered = self.stopping_triggers(name) or []
@@ -258,12 +274,20 @@ class Units(Store):
             if (self.state_records[key]["name"] in NETWORK_UNITS) == network:
                 self.restore_unit(key)
 
+    def unit_file(self, name: str) -> EtcEntry | None:
+        """The declared entry of the whole unit file of `name`, or None."""
+        return next(
+            (
+                entry
+                for entry in self.desired["etc"]
+                if entry["unit"] == name and not entry["dropin"]
+            ),
+            None,
+        )
+
     def packaged(self, name: str) -> bool:
         """Whether a package supplies the whole unit file of `name`."""
-        return not any(
-            entry["unit"] == name and not entry["dropin"]
-            for entry in self.desired["etc"]
-        )
+        return self.unit_file(name) is None
 
     def unit_changes(self, key: str) -> list[str]:
         """The systemctl verbs that return a packaged unit to its state before Nacre."""

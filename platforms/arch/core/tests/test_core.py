@@ -1301,6 +1301,39 @@ class EtcTests(EtcHarness):
                     expected,
                 )
 
+    def test_plan_lists_what_a_changed_unit_file_does_to_its_running_unit(self):
+        name = "systemd/system/demo.service"
+        restart = "~ restart demo.service (unit file changed)"
+        reload = "~ reload demo.service (unit file changed)"
+        cases = (
+            ("restart", True, None, True, [restart]),
+            ("reload", False, "r-1", True, [reload]),
+            ("opted out", False, None, True, []),
+            ("stopped", True, None, False, []),
+        )
+        for case, restarts, reloads, running, expected in cases:
+            with self.subTest(case=case):
+                self.manifest["units"] = [
+                    unit("demo.service", start=False, reloads=reloads)
+                ]
+                self.manifest["etc"] = [
+                    entry(
+                        name,
+                        "[Service]\n",
+                        unit="demo.service",
+                        restartIfChanged=restarts,
+                    )
+                ]
+                self.deploy()
+                self.native.unit("demo.service")["active"] = running
+                self.manifest["etc"][0]["text"] += f"# {case}\n"
+                listed = [
+                    line
+                    for line in self.plan()
+                    if line.startswith(("~ restart demo", "~ reload demo"))
+                ]
+                self.assertEqual(listed, expected)
+
     def test_reload_triggers_reload_a_running_unit_and_never_restart_it(self):
         name = "systemd/system/demo.service"
         self.manifest["units"] = [unit("demo.service", reloads="r-1")]
