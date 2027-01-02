@@ -1032,6 +1032,11 @@ assert
     packages.hyprlock.enable = false;
     desktop.sessionLock.enable = true;
   } == [ "packages.hyprlock withdraws hyprlock, which session-lock requires" ];
+# modules/assistant: a panel without a socket can answer nothing.
+assert
+  etcFailed { desktop.assistant.socket = null; } == [
+    "desktop.assistant.enable needs desktop.assistant.socket, which the module of Premura sets"
+  ];
 # modules/cifra: one provider of the secrets, which only the session lock opens.
 assert cifraFailed "fixture" { } == [ ];
 assert

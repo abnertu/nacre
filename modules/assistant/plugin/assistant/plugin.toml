@@ -1,0 +1,13 @@
+id = "forma/assistant"
+name = "Assistant"
+version = "1.0.0"
+plugin_api = 63
+author = "forma"
+license = "GPL-3.0-or-later"
+icon = "sparkles"
+description = "A button that opens and closes the panel of the assistant."
+tags = ["bar", "hyprland"]
+
+[[widget]]
+id = "button"
+entry = "button.luau"

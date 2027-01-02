@@ -10,6 +10,15 @@
     module = ./ai/module.nix;
     home = [ { always = ./ai/home.nix; } ];
   };
+  assistant = {
+    module = ./assistant/module.nix;
+    home = [
+      {
+        switch = "graphical-session";
+        module = ./assistant/home.nix;
+      }
+    ];
+  };
   bluetooth.module = ./bluetooth/module.nix;
   cifra = {
     module = ./cifra/module.nix;

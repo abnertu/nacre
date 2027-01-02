@@ -83,7 +83,7 @@ The other keys depend on the layout:
 
 A red dot marks a window that asks for attention, and its workspace. The opening of a window alone gives no dot. A frame marks the part of a scrolling workspace that is on the screen. A number at each side counts the columns that are not shown.
 
-The colors follow Noctalia. Noctalia writes them to `~/.local/state/nix-config/overview-theme.json` at each change of the theme. The overview also takes the corner radius, the border width and the scale of the interface from Noctalia.
+The colors follow Noctalia, also in the [assistant](#assistant). Noctalia writes them to `~/.local/state/nix-config/overview-theme.json` at each change of the theme. The overview also takes the corner radius, the border width and the scale of the interface from Noctalia.
 
 Limits:
 
@@ -99,6 +99,56 @@ To open the overview from a script:
 ```bash
 hyprctl dispatch 'hl.dsp.global("nix-config:overview")'
 ```
+
+## Assistant
+
+SUPER + C opens and closes a panel for questions to [Premura](https://github.com/abnertu/premura). Premura answers in the panel and can use its tools. The panel is off by default.
+
+![The panel: a question, the tool that ran, and the reply](assets/assistant.png)
+
+```nix
+desktop.assistant.enable = true;
+```
+
+`desktop.assistant.socket` names the Unix socket of Premura. The Premura module for Forma sets it when its transport `local` is on. Without a socket, the configuration does not evaluate.
+
+| Key | Result |
+| --- | --- |
+| Enter | Sends the question. During a turn, the text stays in the field |
+| Shift + Enter | Makes a new line |
+| Escape | Cancels the open turn. Without one, or after the cancel, closes the panel |
+| Tab, Shift + Tab | Walk the text field and the buttons |
+| Enter or Space on a button | Presses the button |
+| Page Up, Page Down | Scroll the conversation |
+| Page Up, Page Down, Home, End, arrows | Scroll the arguments while a request for approval is open |
+
+- A turn goes on while the panel is closed. Open the panel to read the reply.
+- Some tools need your approval. The panel then shows the name of the tool and all of its arguments. `Allow once` runs the tool one time. `Reject` ends the turn. The buttons do nothing for the first 0.7 seconds, so a click for something else decides nothing. When the arguments do not fit, `Allow once` needs a look at their end first. Without an answer, the turn ends at the time limit of Premura, and the tool does not run.
+- The panel shows characters that are hidden, that look like a space, or that turn the order of the text around, as codes such as `\u202e` in an approval.
+- When Premura asks a question, your next text is the answer. `Drop it` ends that question.
+- A reply shows no image and no HTML. A link opens with a click, and only for `http` and `https`. The last line of the panel shows the address while the pointer is on the link.
+- After a lost connection, the panel shows an error for the open turn and does not send the question again. Completed actions stay. The next question connects again and starts a new conversation.
+
+To open the panel from the bar, add the widget `forma/assistant:button` in the settings of Noctalia, or in the [snapshot](#noctalia-preferences). Forma does not place it.
+
+```toml
+[widget.assistant]
+type = "forma/assistant:button"
+```
+
+To remove the panel, first take this widget out of the snapshot, because `forma noctalia deploy` refuses a widget without its plugin. Then set `desktop.assistant.enable = false;`. SUPER + C then does nothing.
+
+Limits:
+
+- Premura identifies the account, not the panel. Each program of your account can connect to the socket, ask questions and approve tools.
+- The panel cuts a reply at 50000 characters and says so.
+- The panel keeps the last 200 messages. A restart of `quickshell-assistant.service` or of Premura starts a new conversation.
+- The panel uses the software renderer of Qt Quick, which needs no graphics memory.
+- If you changed the plugins in the settings of Noctalia before, its own list of enabled plugins wins. Then run `noctalia msg plugins enable forma/assistant` once.
+
+The panel speaks a subset of version 1 of the [Agent Client Protocol](https://agentclientprotocol.com/) in JSON lines on the socket: `initialize`, `session/new`, `session/prompt`, `session/update`, `session/request_permission`, `session/cancel` and `$/cancel_request`. It offers no file access and no terminal. Two keys in `_meta` are extensions: `premura/timeoutSeconds` is the time limit of an approval, and `premura/awaitsInput` marks a question to you.
+
+`journalctl --user -u quickshell-assistant.service` shows the errors of the panel.
 
 ## Taskbar and workspaces
 

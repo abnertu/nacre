@@ -3,9 +3,9 @@
 { lib, formaConfig, ... }:
 let
   baseline = import ../../lib/baseline.nix lib;
-  inherit (formaConfig.desktop) overview;
+  inherit (formaConfig.desktop) assistant overview;
 in
-lib.mkIf overview.enable {
+lib.mkIf (assistant.enable || overview.enable) {
   # Noctalia renders the file at each change of the theme.
   xdg.configFile."noctalia/nix-config-overview.toml" = baseline.tree {
     text = ''

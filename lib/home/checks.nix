@@ -22,7 +22,7 @@ let
     ) home.config.systemd.user.services
   );
   # A minimal session home; the full variant adds OpenRazer, Noctalia storage and
-  # the taskbar plugin.
+  # the plugins of Noctalia.
   fixture =
     full:
     let
@@ -32,6 +32,10 @@ let
       {
         hardware.openrazer.enable = full;
         desktop.taskbar.enable = full;
+        desktop.assistant = {
+          enable = full;
+          socket = if full then "/run/fixture/acp.sock" else null;
+        };
         users.users.${username} = fixtures.login {
           homeDirectory = if full then "/home/tester" else "/home/team/second";
           modules = [ "graphical-session" ] ++ lib.optional full "noctalia-storage";
@@ -79,7 +83,7 @@ let
         units = "${(fixture full).activationPackage}/home-files/.config/systemd/user";
         storage = full;
         openrazer = full;
-        taskbar = full;
+        plugins = full;
         noctalia = map toString noctaliaUnits;
       };
     };
@@ -110,6 +114,18 @@ in
     taskbar
     taskbar-scene
     taskbar-strip
+    ;
+  inherit
+    (import ../../modules/assistant/checks.nix {
+      inherit pkgs pythonTest;
+      inherit (inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system})
+        noctalia
+        quickshell
+        ;
+    })
+    assistant
+    assistant-panel
+    assistant-plugin
     ;
   herdr-focus = import ../../modules/herdr/checks.nix { inherit pkgs pythonTest; };
   noctalia-config = import ../../modules/noctalia/preferences/checks.nix {

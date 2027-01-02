@@ -117,6 +117,34 @@ in
         Install.WantedBy = [ "graphical-session.target" ];
       };
 
+      quickshell-assistant = when formaConfig.desktop.assistant.enable {
+        # A unit of its own: the overview can exit during a capture, which would
+        # cancel the open question.
+        Unit = graphicalUnit // {
+          Description = "Quickshell panel of the assistant";
+          X-Restart-Triggers = [ "${config.xdg.configFile."quickshell/assistant".source}" ];
+        };
+        Service = restartableService // {
+          # The panel holds 110 MiB with this renderer and 210 MiB with the
+          # default one, which also takes graphics memory from the local model.
+          #
+          # Qt turns on the stem darkening of FreeType for CFF fonts, such as Noto
+          # Sans CJK. This renderer shows it, so normal text looked bold. Qt also
+          # overrides `no-stem-darkening`, so each amount of the curve is 0 here.
+          Environment = [
+            "QT_QUICK_BACKEND=software"
+            "FREETYPE_PROPERTIES=cff:darkening-parameters=500,0,1000,0,1667,0,2333,0"
+          ];
+          ExecStartPre = "${bin "mkdir"} -p %S/nix-config";
+          ExecStart = "${bin "quickshell"} -c assistant";
+          # The panel needs about 110 MiB. A fault in it must not take the memory
+          # of the session.
+          MemoryMax = "512M";
+          Slice = "session-graphical.slice";
+        };
+        Install.WantedBy = [ "graphical-session.target" ];
+      };
+
       polychromatic-tray = when formaConfig.hardware.openrazer.active {
         Unit = trayConsumerUnit // {
           Description = "Polychromatic tray applet";

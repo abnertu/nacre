@@ -76,8 +76,13 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds("su - fixture -c '${session} noctalia msg plugins list' | grep -E '^forma/taskbar .* enabled$'", timeout=60)
         machine.wait_until_succeeds("pgrep -u fixture -f '^/nix/store/.*-scene.py$'", timeout=60)
 
-    with subtest("SUPER+A opens the overview"):
+    with subtest("SUPER+C opens the assistant"):
         # A key before Quickshell has registered its shortcut does nothing.
+        machine.wait_until_succeeds("su - fixture -c '${session} hyprctl globalshortcuts' | grep -q assistant", timeout=60)
+        machine.send_key("meta_l-c")
+        machine.wait_until_succeeds("su - fixture -c '${session} hyprctl -j layers' | grep -q nix-config-assistant", timeout=10)
+
+    with subtest("SUPER+A opens the overview"):
         machine.wait_until_succeeds("su - fixture -c '${session} hyprctl globalshortcuts' | grep -q overview", timeout=60)
         machine.send_key("meta_l-a")
         machine.wait_until_succeeds("su - fixture -c '${session} hyprctl -j layers' | grep -q nix-config-overview", timeout=10)

@@ -279,6 +279,11 @@ local layer_rules = {
     ignore_alpha = 0,
     no_anim = true,
   },
+  {
+    name = "assistant",
+    match = { namespace = "^nix-config-assistant$" },
+    no_anim = true,
+  },
 }
 
 ---@type HL.WorkspaceRuleSpec[]

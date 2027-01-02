@@ -375,6 +375,10 @@ in
         message = "initramfs images must stay under /boot";
       }
       {
+        assertion = !config.desktop.assistant.enable || config.desktop.assistant.socket != null;
+        message = "desktop.assistant.enable needs desktop.assistant.socket, which the module of Premura sets";
+      }
+      {
         assertion = !cifra.active || !config.services.gnomeKeyring.enable;
         message = "services.cifra.enable needs services.gnomeKeyring.enable = false";
       }

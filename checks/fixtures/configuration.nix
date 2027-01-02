@@ -19,6 +19,11 @@
   services.powerpanel.enable = lib.mkDefault true;
   hardware.openrazer.enable = lib.mkDefault true;
   services.gnomeKeyring.patch = lib.mkDefault true;
+  # The module of an assistant sets the socket on a real machine.
+  desktop.assistant = {
+    enable = lib.mkDefault true;
+    socket = lib.mkDefault "/run/fixture/acp.sock";
+  };
   # A machine-provided adapter, as machine flakes add through arch.extensions.
   arch.extensions.fixture = {
     label = "fixture-extension";

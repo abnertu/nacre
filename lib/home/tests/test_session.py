@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -70,17 +71,31 @@ class SessionTests(unittest.TestCase):
         self.assertTrue((UNITS / "quickshell-overview.service").exists())
         self.assertTrue((UNITS / "../../quickshell/overview/shell.qml").exists())
 
-    def test_taskbar_plugin_follows_its_option(self):
-        plugin = UNITS / "../../../.local/share/noctalia/plugins/taskbar"
-        enabled = UNITS / "../../noctalia/nix-config-plugins.toml"
-        for path in (plugin, enabled):
-            self.assertEqual(path.exists(), INPUTS["taskbar"])
+    def test_assistant_unit_and_its_configuration_follow_the_option(self):
+        for path in (
+            UNITS / "quickshell-assistant.service",
+            UNITS / "../../quickshell/assistant/shell.qml",
+        ):
+            self.assertEqual(path.exists(), INPUTS["plugins"])
 
-        if INPUTS["taskbar"]:
-            # Home Manager makes each link again at every activation. Noctalia
-            # sees that for a link to a file, and not for a link to a directory.
-            self.assertTrue(plugin.is_symlink())
-            self.assertTrue((plugin / "paths.luau").exists())
+    def test_plugins_follow_their_options(self):
+        enabled = UNITS / "../../noctalia/nix-config-plugins.toml"
+        self.assertEqual(enabled.exists(), INPUTS["plugins"])
+        for name in ("assistant", "taskbar"):
+            plugin = UNITS / "../../../.local/share/noctalia/plugins" / name
+            self.assertEqual(plugin.exists(), INPUTS["plugins"])
+            if INPUTS["plugins"]:
+                # Home Manager makes each link again at every activation. Noctalia
+                # sees that for a link to a file, not for a link to a directory.
+                self.assertTrue(plugin.is_symlink())
+                self.assertTrue((plugin / "paths.luau").exists())
+
+        if INPUTS["plugins"]:
+            # Noctalia takes the last list of its files, not all of them.
+            self.assertEqual(
+                tomllib.loads(enabled.read_text())["plugins"]["enabled"],
+                ["forma/assistant", "forma/taskbar"],
+            )
 
     def test_noctalia_restarts_for_a_change_of_the_plugin_only(self):
         unit, other, changed, off = (

@@ -241,6 +241,22 @@ Administrator account that runs the deployment. On Arch it must exist before dep
 
 ## `desktop`
 
+### `desktop.assistant.enable`
+
+Whether to enable the panel of the assistant that SUPER + C opens, and its Noctalia bar widget.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
+### `desktop.assistant.socket`
+
+Unix socket of the assistant, which speaks a subset of ACP v1. The module of Premura sets it. The panel needs a value.
+
+- Type: `null or string matching the pattern /.+`
+- Default: `null`
+- Example: `"/run/premura/acp.sock"`
+
 ### `desktop.enable`
 
 Whether to enable the graphical home composition.
