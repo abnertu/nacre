@@ -122,6 +122,7 @@ desktop.assistant.enable = true;
 | Page Up, Page Down | Scroll the conversation |
 | Page Up, Page Down, Home, End, arrows | Scroll the arguments while a request for approval is open |
 
+- While Premura works, a moving sign stands below the last message. Beside it are the status and the time: `Thinks`, the tool that runs, or `Cancels`.
 - A turn goes on while the panel is closed. Open the panel to read the reply.
 - Some tools need your approval. The panel then shows the name of the tool and all of its arguments. `Allow once` runs the tool one time. `Reject` ends the turn. The buttons do nothing for the first 0.7 seconds, so a click for something else decides nothing. When the arguments do not fit, `Allow once` needs a look at their end first. Without an answer, the turn ends at the time limit of Premura, and the tool does not run.
 - The panel shows characters that are hidden, that look like a space, or that turn the order of the text around, as codes such as `\u202e` in an approval.

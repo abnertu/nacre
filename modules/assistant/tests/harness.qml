@@ -8,7 +8,11 @@ import Quickshell
 ShellRoot {
     id: shell
 
+    readonly property var footer: panel.view.footerItem
+    readonly property string sign: footer?.active ? footer.status : ""
     property var questions: JSON.parse(Quickshell.env("QUESTIONS"))
+
+    onSignChanged: console.log(`SIGN ${sign || (conversation.busy ? "hidden" : "ended")};`)
 
     // The steps after a request opens, one for each `pause`.
     property var steps: []
@@ -73,6 +77,13 @@ ShellRoot {
     }
 
     Timer {
+        id: up
+
+        interval: 100
+        onTriggered: shell.press(Qt.Key_PageUp)
+    }
+
+    Timer {
         id: early
 
         interval: 400
@@ -98,8 +109,14 @@ ShellRoot {
             return;
 
         if (questions.length > 0) {
-            panel.draft = questions.shift();
+            const question = questions.shift();
+            if (question === "work, closed")
+                panel.shown = false;
+
+            panel.draft = question;
             panel.send();
+            if (question === "work, read above")
+                up.start();
 
             return;
         }
@@ -113,7 +130,8 @@ ShellRoot {
         console.log(`RESULT ${JSON.stringify({
             messages,
             draft: panel.draft,
-            height: panel.view.contentHeight
+            height: panel.view.contentHeight,
+            end: panel.view.atYEnd
         })}`);
         Qt.quit();
     }

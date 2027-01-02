@@ -82,6 +82,17 @@ function visible(text) {
   return result;
 }
 
+// `notion_list_tasks` as "Notion: list tasks". The first word of a name is the
+// plugin of the tool.
+function toolName(name) {
+  const [plugin, ...action] = visible(name).split("_").filter(Boolean);
+  if (plugin === undefined) return "Tool";
+
+  const title = plugin[0].toUpperCase() + plugin.slice(1);
+
+  return action.length > 0 ? `${title}: ${action.join(" ")}` : title;
+}
+
 function link(url, label, color) {
   return `<a href="${escaped(url)}" style="color:${color}">${label}</a>`;
 }

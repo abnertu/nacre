@@ -12,6 +12,12 @@ function html(source) {
   ).join("");
 }
 
+assert.equal(reply.toolName("notion_list_tasks"), "Notion: list tasks");
+assert.equal(reply.toolName("search"), "Search");
+// The name is untrusted too.
+assert.equal(reply.toolName("a\u202eb_c"), "A\\u202eb: c");
+assert.equal(reply.toolName("_"), "Tool");
+
 // The tags that Reply.js writes itself.
 const OWN =
   /<\/?(?:p|b|i|span)(?: style="[a-z0-9:;. -]*")?>|<br>|<a href="https?:\/\/[^"<>]*" style="color:#112233">|<\/a>/g;

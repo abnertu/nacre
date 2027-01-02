@@ -8,6 +8,7 @@ prove that the panel runs.
 import contextlib
 import json
 import os
+import re
 import shutil
 import socketserver
 import subprocess
@@ -104,8 +105,19 @@ class Assistant(socketserver.StreamRequestHandler):
 
             return
 
+        if text.startswith("work"):
+            call = {"toolCallId": "w", "title": "notion_list_tasks"}
+            time.sleep(0.3)
+            self.update("tool_call", status="in_progress", **call)
+            time.sleep(0.3)
+            self.update("tool_call_update", toolCallId="w", status="completed")
+            time.sleep(0.3)
+
         content = {"type": "text", "text": "*a" * 50000 if kind == "long" else REPLY}
         self.update("agent_message_chunk", messageId="m", content=content)
+        if text.startswith("work"):
+            time.sleep(0.3)
+
         self.send(id=self.prompt, result={"stopReason": "end_turn"})
 
 
@@ -197,6 +209,20 @@ class PanelTests(unittest.TestCase):
             (self.root / "states").read_text().split(),
             ["[idle]", "[waits]", "[idle]", "[waits]", "[idle]"],
         )
+
+    def signs(self):
+        return re.findall(r"SIGN (.*);", self.output)
+
+    def test_the_sign_follows_the_open_turn(self):
+        self.serve()
+        self.ask("work", "delete Report", "work, closed")
+        work = ["Thinks", "Notion: list tasks", "Thinks", "hidden"]
+        # No sign while a request is open, and none in a closed panel.
+        self.assertEqual(self.signs(), [*work, "Thinks", "hidden", "Thinks", "ended"])
+
+    def test_a_reply_does_not_move_what_a_person_reads(self):
+        self.serve()
+        self.assertFalse(self.ask("long", "work, read above")["end"])
 
     def test_long_arguments_need_a_look_at_their_end(self):
         server = self.serve()

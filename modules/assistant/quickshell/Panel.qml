@@ -12,6 +12,8 @@ Rectangle {
     // Whether the window is open.
     property bool shown: true
     property real now: Date.now()
+    // Another sign can take the place of the one that the assistant works.
+    property bool showsWork: true
     property string link: ""
     property alias draft: field.text
     readonly property alias view: list
@@ -32,15 +34,10 @@ Rectangle {
         conversation.ask(text);
     }
 
-    function clock(milliseconds) {
-        const seconds = Math.max(0, Math.floor(milliseconds / 1000));
-
-        return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-    }
-
     function scroll(part) {
         const last = Math.max(list.originY, list.originY + list.contentHeight - list.height);
         list.contentY = Math.max(list.originY, Math.min(last, list.contentY + part * list.height));
+        list.follow = list.atYEnd;
     }
 
     // While a request is open, the keys that scroll belong to its arguments.
@@ -119,7 +116,17 @@ Rectangle {
             onLinkHovered: url => panel.link = url
             onLinkActivated: url => panel.linkActivated(url)
         }
-        onCountChanged: follow = true
+        footer: Working {
+            width: list.width - 10
+            theme: panel.theme
+            conversation: panel.conversation
+            shown: panel.shown && panel.showsWork
+            now: panel.now
+        }
+        onCountChanged: {
+            if (count > 0 && model.get(count - 1).kind === "question")
+                follow = true;
+        }
         onMovementEnded: follow = atYEnd
         onContentHeightChanged: Qt.callLater(stay)
         onHeightChanged: Qt.callLater(stay)
@@ -155,14 +162,6 @@ Rectangle {
             margins: 16
         }
         spacing: 8
-
-        Text {
-            visible: panel.conversation.busy && panel.conversation.approval === null
-            textFormat: Text.PlainText
-            font.pixelSize: 12
-            color: panel.theme.colors.primary
-            text: `${panel.conversation.cancels ? "Cancels" : "Works"}  ·  ${panel.clock(panel.now - panel.conversation.started)}`
-        }
 
         Approval {
             id: request
