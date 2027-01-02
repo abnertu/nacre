@@ -20,7 +20,6 @@ from typing import Any, cast
 
 from policy import (
     SECTIONS,
-    TASKBAR,
     Settings,
     difference,
     encode,
@@ -222,6 +221,7 @@ class Sync:
         verbose: bool = False,
         switch_report: Path | None = None,
         selection: dict[str, Any] | None = None,
+        plugins: Sequence[str] = (),
     ):
         require(bool(re.fullmatch(r"[a-z_][a-z0-9_-]*", user)), "Invalid login user")
         self.repo, self.run = repo, run
@@ -244,6 +244,8 @@ class Sync:
         self.verbose = verbose
         # On NixOS, where to name the deployment right after it switched.
         self.switch_report = switch_report
+        # The IDs of the plugins that Forma installed in this home.
+        self.plugins = list(plugins)
         # What `preferences` evaluates, when the caller evaluated it for this home.
         own = selection is not None and selection["home"] == home_configuration
         self.selection = selection if own else None
@@ -256,7 +258,7 @@ class Sync:
             candidate = Path(directory) / "config.toml"
             # Noctalia knows the widgets and the settings of a plugin only when
             # the same configuration enables it.
-            candidate.write_bytes(encode(data | {"plugins": {"enabled": [TASKBAR]}}))
+            candidate.write_bytes(encode(data | {"plugins": {"enabled": self.plugins}}))
             result = self.run(
                 [self.program("noctalia"), "config", "validate", str(candidate)]
             )
@@ -767,6 +769,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="capture only: exit 3 when live preferences differ from the snapshot",
     )
     parser.add_argument("--switch-report", type=Path, help=argparse.SUPPRESS)
+    parser.add_argument("--plugin", action="append", default=[], help=argparse.SUPPRESS)
     parser.add_argument("--selection", type=json.loads, help=argparse.SUPPRESS)
     parser.add_argument("--replace-overrides", action="store_true")
     parser.add_argument("--recover", action="store_true")
@@ -843,6 +846,7 @@ def main() -> int:
         verbose=args.verbose,
         switch_report=args.switch_report,
         selection=args.selection,
+        plugins=args.plugin,
     )
     try:
         return run(args, sync, roots)

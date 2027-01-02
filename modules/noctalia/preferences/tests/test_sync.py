@@ -65,6 +65,7 @@ class Fixture(unittest.TestCase):
             self.state,
             self.control,
             self.run_fake,
+            plugins=["forma/assistant", "forma/taskbar"],
         )
         self.instance.stopped = self.stopped
         self.instance.show = self.run_fake
@@ -86,7 +87,12 @@ class Fixture(unittest.TestCase):
             if len(argv) > 2 and argv[2] == "validate":
                 candidate = sync.parse(Path(argv[3]).read_bytes())
                 enabled = candidate.get("plugins", {}).get("enabled", [])
-                is_unknown = set(candidate.get("plugin_settings", {})) - set(enabled)
+                used = set(candidate.get("plugin_settings", {})) | {
+                    widget["type"].partition(":")[0]
+                    for widget in candidate.get("widget", {}).values()
+                    if "/" in widget["type"]
+                }
+                is_unknown = used - set(enabled)
                 is_bad = self.validation_warning or is_unknown
                 fallback = b"WARN fixture" if is_bad else b"valid"
 
@@ -296,6 +302,21 @@ class SyncTests(Fixture):
             {"forma/taskbar": {"pinned": ["thunar"]}},
         )
         self.assertTrue(self.instance.check())
+
+    def test_capture_takes_a_widget_of_an_installed_plugin_only(self):
+        widget = {"widget": {"ask": {"type": "forma/assistant:button"}}}
+        self.exported |= widget
+        self.instance.capture()
+        self.assertEqual(
+            sync.parse(self.target.read_bytes())["widget"], widget["widget"]
+        )
+
+        before = self.target.read_bytes()
+        self.exported["widget"]["ask"]["type"] = "forma/absent:button"
+        with self.assertRaises(RuntimeError):
+            self.instance.capture()
+
+        self.assertEqual(self.target.read_bytes(), before)
 
     def test_capture_leaves_out_the_templates_that_follow_the_theme(self):
         self.exported = {

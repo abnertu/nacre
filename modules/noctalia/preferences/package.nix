@@ -6,6 +6,8 @@
   homeConfiguration,
   systemBin,
   platform,
+  # workstation.noctalia.pluginIds
+  plugins,
 }:
 pkgs.writeShellApplication {
   name = "noctalia-config";
@@ -17,6 +19,7 @@ pkgs.writeShellApplication {
       --user ${pkgs.lib.escapeShellArg username} \
       --home-configuration ${pkgs.lib.escapeShellArg homeConfiguration} \
       --system-bin ${pkgs.lib.escapeShellArg systemBin} \
-      --platform ${pkgs.lib.escapeShellArg platform} "$@"
+      --platform ${pkgs.lib.escapeShellArg platform} \
+      ${pkgs.lib.concatMapStringsSep " " (id: "--plugin ${id}") plugins} "$@"
   '';
 }

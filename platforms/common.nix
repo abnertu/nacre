@@ -37,6 +37,7 @@ let
     homeConfiguration = homeConfigurationName;
     systemBin = config.desktop.paths.bin;
     inherit (config.deployment) platform;
+    plugins = homeConfigurations.${homeConfigurationName}.config.workstation.noctalia.pluginIds;
   };
   app = package: description: {
     type = "app";

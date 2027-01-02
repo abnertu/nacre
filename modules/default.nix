@@ -68,6 +68,7 @@
     home = [
       # Machine homes set its options; its config applies with noctalia-config.
       { always = ./noctalia/preferences; }
+      { always = ./noctalia/plugins.nix; }
       {
         switch = "noctalia-storage";
         module = ./noctalia/storage.nix;

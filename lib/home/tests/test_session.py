@@ -72,7 +72,7 @@ class SessionTests(unittest.TestCase):
 
     def test_taskbar_plugin_follows_its_option(self):
         plugin = UNITS / "../../../.local/share/noctalia/plugins/taskbar"
-        enabled = UNITS / "../../noctalia/nix-config-taskbar.toml"
+        enabled = UNITS / "../../noctalia/nix-config-plugins.toml"
         for path in (plugin, enabled):
             self.assertEqual(path.exists(), INPUTS["taskbar"])
 

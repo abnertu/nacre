@@ -42,6 +42,7 @@ in
         homeConfiguration = "${config.home.username}@${formaConfig.networking.hostname.name}";
         systemBin = formaConfig.desktop.paths.bin;
         inherit (formaConfig.deployment) platform;
+        plugins = cfg.pluginIds;
       })
     ];
   };
