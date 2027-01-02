@@ -15,7 +15,7 @@ lib.mkIf assistant.enable {
     import ./configuration.nix {
       inherit pkgs;
       inherit (paths) bin;
-      inherit (assistant) socket language;
+      inherit (assistant) socket language voice;
     }
   );
   workstation.noctalia.plugins.assistant = pkgs.runCommand "noctalia-assistant" { } ''

@@ -61,6 +61,28 @@ ShellRoot {
         path: shell.configuration.socket ?? ""
     }
 
+    Speech {
+        id: speech
+
+        path: shell.configuration.voice ? `${Quickshell.env("XDG_RUNTIME_DIR")}/nix-config/assistant-speech.sock` : ""
+        conversation: conversation
+    }
+
+    LazyLoader {
+        active: shell.configuration.voice?.gpu ?? false
+
+        CloudProcess {
+            quickshell: shell.configuration.quickshell
+            shown: shell.open
+            voice: panel.voice
+            loudness: speech.loudness
+            colors: style.colors
+            screen: window.screen?.name ?? ""
+            // The compositor centers the panel on its screen.
+            top: Math.round(((window.screen?.height ?? 0) - window.height) / 2 + panel.cloudTop)
+        }
+    }
+
     Mark {
         conversation: conversation
         shown: shell.open
@@ -72,6 +94,23 @@ ShellRoot {
         name: "assistant"
         description: "Assistant"
         onPressed: shell.open ? shell.open = false : shell.show()
+    }
+
+    LazyLoader {
+        active: Boolean(shell.configuration.voice)
+
+        GlobalShortcut { // qmllint disable unresolved-type
+            appid: "nix-config"
+            name: "assistant-talk"
+            description: "Talk to the assistant"
+            onPressed: {
+                if (!shell.open)
+                    shell.show();
+
+                speech.pressed();
+            }
+            onReleased: speech.released()
+        }
     }
 
     PanelWindow {
@@ -93,6 +132,9 @@ ShellRoot {
             anchors.fill: parent
             theme: style
             conversation: conversation
+            speech: speech
+            // Without speech, no cloud needs its pictures.
+            overlaid: shell.configuration.voice?.gpu ?? true
             shown: shell.open
             onClosed: shell.open = false
             onLinkActivated: url => shell.openLink(url)

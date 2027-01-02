@@ -220,6 +220,14 @@ LANGUAGES = (
         ),
     ),
     Language(
+        # The shaders of Qt Quick.
+        "GLSL",
+        ("*.frag",),
+        formatters=(on_files("clang-format", "-i"),),
+        checks=(on_files("clang-format", "--dry-run", "--Werror"),),
+        linters=(on_files("glslang", "--quiet"),),
+    ),
+    Language(
         "QML",
         ("*.qml",),
         formatters=(on_files(*QMLFORMAT, "--inplace"),),
@@ -317,6 +325,7 @@ WITHOUT_TOOL = (
     "*.patch",
     # Text and data.
     "LICENSE",
+    "*/qmldir",
     "VERSION",
     "*.jinja",
     "*.tape",

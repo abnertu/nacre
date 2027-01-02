@@ -1,5 +1,6 @@
 # Tests of the assistant: its pure parts, the panel in Quickshell against a
-# scripted assistant, the speech program with a fake microphone, and the plugin against the lint of Noctalia.
+# scripted assistant and a scripted speech program, the speech program with a fake
+# microphone, and the plugin against the lint of Noctalia.
 {
   pkgs,
   pythonTest,
@@ -20,11 +21,17 @@
     packages = [ quickshell ];
     inputs = {
       harness = ./tests/harness.qml;
+      standIn = ./tests/stand-in;
       configuration = import ./configuration.nix {
         inherit pkgs;
         bin = "/run/fixture/bin";
         socket = "/run/fixture/acp.sock";
         language = "en";
+        # The cloud of the processor, which this test draws.
+        voice = {
+          input.enable = true;
+          gpu = false;
+        };
       };
     };
   };

@@ -265,6 +265,13 @@ Unix socket of the assistant, which speaks a subset of ACP v1. The module of Pre
 - Default: `null`
 - Example: `"/run/premura/acp.sock"`
 
+### `desktop.assistant.voice.gpu`
+
+Whether the graphics card draws the cloud that moves while the assistant listens and thinks, in a second process that lives only as long as the cloud shows. Without it, the panel draws a simpler cloud on the processor.
+
+- Type: `boolean`
+- Default: `true`
+
 ### `desktop.assistant.voice.input.enable`
 
 Whether to enable speech for the assistant: hold SUPER + V, speak, and release it to send the text.

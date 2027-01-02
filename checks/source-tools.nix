@@ -21,6 +21,7 @@ rec {
     pkgs.biome
     pkgs.cppcheck
     pkgs.deadnix
+    pkgs.glslang
     pkgs.luajitPackages.luacheck
     pkgs.luau
     pkgs.lychee

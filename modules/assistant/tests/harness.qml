@@ -1,6 +1,6 @@
-// Asks each question of the environment in the real panel, in place of shell.qml:
-// a layer surface needs a compositor. It answers each request with real clicks
-// and keys. Then it prints the messages.
+// Asks each question of the environment in the real panel, in place of shell.qml. It answers each request with real clicks
+// and keys. Then it prints the messages. A question can also be a step of speech,
+// such as ["press"]; see `act`.
 import QtQuick
 import QtTest
 import Quickshell
@@ -16,6 +16,10 @@ ShellRoot {
 
     // The steps after a request opens, one for each `pause`.
     property var steps: []
+
+    // What the panel showed after each step of speech, and each look of its cloud.
+    property var seen: []
+    property var looks: []
 
     function button(item, label) {
         if (item.text === label && item.tone !== undefined)
@@ -104,7 +108,61 @@ ShellRoot {
         }
     }
 
+    // Whether the panel draws this text.
+    function drawn(item, text) {
+        if (!item.visible || item.opacity === 0)
+            return false;
+
+        return item.text === text || Array.from(item.children).some(child => drawn(child, text));
+    }
+
+    // Do a step, or return false to try it again.
+    function act(name, value) {
+        switch (name) {
+        case "press":
+            speech.pressed();
+            break;
+        case "release":
+            speech.released();
+            break;
+        case "escape":
+            press(Qt.Key_Escape);
+            break;
+        case "shown":
+            panel.shown = value;
+            break;
+        case "draft":
+            panel.draft = value;
+            break;
+        case "ask":
+            conversation.ask(value);
+            break;
+        // The others wait.
+        case "microphone":
+            return speech.microphone && speech.loudness > 0;
+        case "done":
+            return speech.phase === "";
+        case "request":
+            return conversation.approval !== null;
+        case "idle":
+            return !conversation.busy;
+        case "pause":
+            return questions[0][1]-- === 0;
+        }
+
+        return true;
+    }
+
     function next() {
+        if (Array.isArray(questions[0])) {
+            if (act(...questions[0])) {
+                const [name] = questions.shift();
+                seen.push([name, panel.voice, speech.notice, conversation.approval !== null, drawn(panel, "Microphone on")]);
+            }
+
+            return;
+        }
+
         if (conversation.busy)
             return;
 
@@ -130,6 +188,9 @@ ShellRoot {
         console.log(`RESULT ${JSON.stringify({
             messages,
             draft: panel.draft,
+            notice: speech.notice,
+            seen,
+            looks,
             height: panel.view.contentHeight,
             end: panel.view.atYEnd
         })}`);
@@ -155,6 +216,26 @@ ShellRoot {
         }
     }
 
+    Speech {
+        id: speech
+
+        path: Quickshell.env("SPEECH")
+        conversation: conversation
+    }
+
+    CloudProcess {
+        quickshell: Quickshell.env("CLOUD")
+        shown: panel.shown && quickshell !== ""
+        voice: panel.voice
+        loudness: speech.loudness
+        colors: style.colors
+        screen: "fixture"
+        top: panel.cloudTop
+    }
+
+    readonly property string look: `${panel.voice} ${speech.microphone ? "open" : "closed"}`
+    onLookChanged: looks.push(look)
+
     Window {
         visible: true
         width: 760
@@ -166,6 +247,8 @@ ShellRoot {
             anchors.fill: parent
             theme: style
             conversation: conversation
+            speech: speech
+            overlaid: Quickshell.env("CLOUD") !== ""
         }
     }
 

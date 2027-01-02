@@ -1,0 +1,3 @@
+singleton Hyprland 1.0 Hyprland.qml
+GlobalShortcut 1.0 GlobalShortcut.qml
+PanelWindow 1.0 PanelWindow.qml

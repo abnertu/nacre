@@ -25,6 +25,18 @@ let
     echo "no fcitx5 Qt input context in QT_PLUGIN_PATH=$QT_PLUGIN_PATH" >&2
     exit 1
   '';
+  # speech.py with a stand-in for the recognizer: the microphone opens only with a
+  # model. The arguments are speech.py and settings with a model.
+  speech = pkgs.writeText "speech-with-a-stand-in.py" ''
+    import json, runpy, sys, types
+
+    program, settings = sys.argv[1:]
+    runtime = types.ModuleType("sherpa_onnx")
+    runtime.OfflineRecognizer = type("Recognizer", (), {"from_fixture": lambda num_threads: None})
+    sys.modules["sherpa_onnx"] = runtime
+    sys.argv = [program, settings]
+    runpy.run_path(program, run_name="__main__")
+  '';
 in
 pkgs.testers.runNixOSTest {
   name = "nixos-desktop";
@@ -37,6 +49,19 @@ pkgs.testers.runNixOSTest {
       services.timesyncd.enable = lib.mkForce true;
       # The test VM boots its kernel directly; it has no boot loader to install.
       boot.loader.grub.enable = lib.mkForce false;
+      # The VM has no sound device, and `pw-record` ends without a source.
+      services.pipewire.extraConfig.pipewire."90-microphone"."context.objects" = [
+        {
+          factory = "adapter";
+          args = {
+            "factory.name" = "support.null-audio-sink";
+            "node.name" = "fixture-microphone";
+            "media.class" = "Audio/Source/Virtual";
+            "audio.position" = [ "MONO" ];
+            "object.linger" = true;
+          };
+        }
+      ];
       virtualisation.memorySize = 4096;
       virtualisation.cores = 4;
       virtualisation.diskSize = 4096;
@@ -45,10 +70,25 @@ pkgs.testers.runNixOSTest {
     };
   testScript = ''
     import json
+    import shlex
+    import time
+    from typing import Any
 
 
     def user(command):
         return machine.succeed(f"su - fixture -c '${session} {command}'")
+
+    def hold(down, *keys):
+        # `sendkey` cannot hold V alone: it waits its time after each event, so V
+        # goes down only that time after SUPER.
+        arguments: Any = {
+            "events": [
+                {"type": "key", "data": {"down": down, "key": {"type": "qcode", "data": key}}}
+                for key in keys
+            ]
+        }
+        assert machine.qmp_client is not None
+        machine.qmp_client.send("input-send-event", arguments)
 
     machine.wait_for_unit("multi-user.target")
 
@@ -76,9 +116,48 @@ pkgs.testers.runNixOSTest {
         machine.wait_until_succeeds("su - fixture -c '${session} noctalia msg plugins list' | grep -E '^forma/taskbar .* enabled$'", timeout=60)
         machine.wait_until_succeeds("pgrep -u fixture -f '^/nix/store/.*-scene.py$'", timeout=60)
 
+    with subtest("SUPER+V opens the assistant and starts its speech program"):
+        machine.wait_until_succeeds("su - fixture -c '${session} hyprctl globalshortcuts' | grep -q assistant-talk", timeout=60)
+        machine.fail("su - fixture -c '${session} systemctl --user is-active assistant-speech.service'")
+        # The machine has no model, so the microphone stays closed.
+        machine.send_key("meta_l-v")
+        machine.wait_until_succeeds("su - fixture -c '${session} hyprctl -j layers' | grep -q nix-config-assistant", timeout=10)
+        # The account itself may not read this journal.
+        machine.wait_until_succeeds("journalctl _SYSTEMD_USER_UNIT=assistant-speech.service | grep -q 'error: no-model'", timeout=30)
+        machine.fail("pgrep -x pw-record")
+
+    with subtest("SUPER+V holds the microphone open until its release"):
+        start = machine.succeed("systemctl --user --machine=fixture@ show -P ExecStart assistant-speech.service | sed 's/.*argv\\[\\]=//; s/ ;.*//'").split()
+        settings = json.loads(machine.succeed(f"cat {start[-1]}"))
+        settings["model"] = {"kind": "fixture", "files": {}, "options": {}}
+        unit = f"[Service]\nExecStart=\nExecStart={start[0]} -I -B ${speech} {start[-2]} /run/speech.json\n"
+        directory = "/run/systemd/user/assistant-speech.service.d"
+        machine.succeed(
+            f"mkdir -p {directory}",
+            f"echo {shlex.quote(unit)} > {directory}/stand-in.conf",
+            f"echo {shlex.quote(json.dumps(settings))} > /run/speech.json",
+            "systemctl --user --machine=fixture@ daemon-reload",
+            "systemctl --user --machine=fixture@ stop assistant-speech.service",
+        )
+        try:
+            hold(True, "meta_l", "v")
+            machine.wait_until_succeeds("pgrep -x pw-record", timeout=20)
+            time.sleep(2)
+            machine.succeed("pgrep -x pw-record")
+            hold(False, "v", "meta_l")
+            # Well before the limit of 28 s, which also closes the microphone.
+            machine.wait_until_fails("pgrep -x pw-record", timeout=10)
+            machine.wait_until_succeeds("journalctl _SYSTEMD_USER_UNIT=assistant-speech.service | grep -q 'recorded '", timeout=10)
+        except Exception:
+            print(machine.execute("journalctl _SYSTEMD_USER_UNIT=assistant-speech.service + USER_UNIT=assistant-speech.service")[1])
+            raise
+
+        machine.send_key("meta_l-c")
+        machine.wait_until_fails("su - fixture -c '${session} hyprctl -j layers' | grep -q nix-config-assistant", timeout=10)
+
     with subtest("SUPER+C opens the assistant"):
         # A key before Quickshell has registered its shortcut does nothing.
-        machine.wait_until_succeeds("su - fixture -c '${session} hyprctl globalshortcuts' | grep -q assistant", timeout=60)
+        machine.wait_until_succeeds("su - fixture -c '${session} hyprctl globalshortcuts' | grep -q 'nix-config:assistant '", timeout=60)
         machine.send_key("meta_l-c")
         machine.wait_until_succeeds("su - fixture -c '${session} hyprctl -j layers' | grep -q nix-config-assistant", timeout=10)
 

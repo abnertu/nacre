@@ -9,15 +9,31 @@ Rectangle {
 
     required property var theme
     required property Conversation conversation
+    required property Speech speech
+    // Whether another process draws the cloud.
+    required property bool overlaid
 
     // Whether the window is open.
     property bool shown: true
     property real now: Date.now()
-    // Another sign can take the place of the one that the assistant works.
-    property bool showsWork: true
     property string link: ""
     property alias draft: field.text
     readonly property alias view: list
+    // The open turn answers a spoken question.
+    property bool spoken: false
+    // What the cloud shows: "listens", "thinks" or "".
+    readonly property string voice: {
+        if (speech.phase === "listens")
+            return "listens";
+
+        return speech.phase === "writes" || spoken && conversation.busy && conversation.approval === null ? "thinks" : "";
+    }
+    // The cloud takes the place of the sign that the assistant works.
+    readonly property bool showsWork: voice === ""
+    // Whether the field holds nothing, also no text that the input method composes.
+    readonly property bool blank: field.text.trim() === "" && field.preeditText === ""
+    // The place of the cloud from the top of the panel.
+    readonly property real cloudTop: status.y + cloud.y
 
     signal closed
     signal linkActivated(string url)
@@ -32,7 +48,28 @@ Rectangle {
 
         const text = field.text;
         field.clear();
+        speech.notice = "";
         conversation.ask(text);
+    }
+
+    // A text that the user does not expect to leave at once waits in the field.
+    function take(text, end) {
+        if (shown && end === "release" && !conversation.busy && blank) {
+            field.clear();
+            spoken = true;
+            conversation.ask(text);
+
+            return;
+        }
+
+        // Chinese takes no space between two sentences.
+        const space = /[!-~]$/.test(field.text) || (/\S$/.test(field.text) && /^[!-~]/.test(text)) ? " " : "";
+        field.insert(field.length, space + text);
+        // A move of the cursor would end the work of the input method.
+        if (field.preeditText === "")
+            field.cursorPosition = field.length;
+
+        speech.notice = Texts.say(end === "limit" ? "limitReached" : "inField");
     }
 
     function scroll(part) {
@@ -53,7 +90,9 @@ Rectangle {
 
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape) {
-            if (conversation.busy && !conversation.cancels)
+            if (speech.phase !== "")
+                speech.drop();
+            else if (conversation.busy && !conversation.cancels)
                 conversation.cancel();
             else
                 closed();
@@ -67,8 +106,26 @@ Rectangle {
         }
     }
 
+    onShownChanged: {
+        if (!shown)
+            speech.closed();
+    }
+
+    Connections {
+        target: panel.speech
+
+        function onWritten(text, end) {
+            panel.take(text, end);
+        }
+    }
+
     Connections {
         target: panel.conversation
+
+        function onBusyChanged() {
+            if (!panel.conversation.busy)
+                panel.spoken = false;
+        }
 
         function onReturned(text) {
             if (field.text === "")
@@ -199,6 +256,27 @@ Rectangle {
             }
         }
 
+        Cloud {
+            id: cloud
+
+            width: parent.width
+            theme: panel.theme
+            voice: panel.voice
+            loudness: panel.speech.loudness
+            microphone: panel.speech.microphone
+            overlaid: panel.overlaid
+        }
+
+        Text {
+            width: parent.width
+            visible: text !== ""
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            font.pixelSize: 12
+            color: panel.theme.colors.secondary
+            text: panel.speech.notice
+        }
+
         Rectangle {
             width: parent.width
             height: Math.min(140, field.height) + 20
@@ -260,7 +338,18 @@ Rectangle {
             elide: Text.ElideMiddle
             font.pixelSize: 11
             color: panel.theme.colors.on_surface_variant
-            text: panel.link || Texts.say(panel.conversation.busy && !panel.conversation.cancels ? "cancelKey" : "keys")
+            text: {
+                if (panel.link !== "")
+                    return panel.link;
+
+                if (panel.voice === "listens" && panel.blank && !panel.conversation.busy)
+                    return Texts.say("releaseSends");
+
+                if (panel.speech.phase !== "")
+                    return Texts.say("escapeDrops");
+
+                return Texts.say(panel.conversation.busy && !panel.conversation.cancels ? "cancelKey" : "keys");
+            }
         }
     }
 }

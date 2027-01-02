@@ -281,7 +281,7 @@ local layer_rules = {
   },
   {
     name = "assistant",
-    match = { namespace = "^nix-config-assistant$" },
+    match = { namespace = "^nix-config-assistant(-cloud)?$" },
     no_anim = true,
   },
 }

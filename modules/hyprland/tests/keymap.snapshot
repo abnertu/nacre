@@ -2,6 +2,7 @@ SUPER + D	application launcher	dsp.exec_raw{"vicinae 'vicinae://toggle'"}	{}
 SUPER + B	open default browser	dsp.exec_raw{"xdg-open \"https://\""}	{}
 SUPER + A	desktop overview	dsp.global{"nix-config:overview"}	{}
 SUPER + C	assistant	dsp.global{"nix-config:assistant"}	{}
+SUPER + V	talk to the assistant	dsp.global{"nix-config:assistant-talk"}	{}
 SUPER + Return	open terminal	dsp.exec_raw{"ghostty"}	{}
 SUPER + E	file manager	dsp.exec_raw{"thunar"}	{}
 SUPER + slash	cheat sheet	dsp.exec_raw{"lua '/config/hypr/lua/bin/hypr.lua' key-hints"}	{}

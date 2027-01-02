@@ -12,6 +12,7 @@ return {
     { key = " B", description = "Browser", command = "(xdg default)" },
     { key = " A", description = "Desktop overview", command = "" },
     { key = " C", description = "Assistant", command = "" },
+    { key = " V", description = "Talk to the assistant", command = "(hold)" },
     { key = " D", description = "Application launcher", command = "(vicinae)" },
     { key = " E", description = "File manager", command = "" },
     { key = " N", description = "Obsidian", command = "" },

@@ -16,6 +16,13 @@
       example = "zh-TW";
       description = "Language of the panel and of the tooltip of its bar widget. Replies, names of tools and errors of the assistant itself stay as it sends them.";
     };
-    voice.input.enable = lib.mkEnableOption "speech for the assistant: hold SUPER + V, speak, and release it to send the text";
+    voice = {
+      input.enable = lib.mkEnableOption "speech for the assistant: hold SUPER + V, speak, and release it to send the text";
+      gpu = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Whether the graphics card draws the cloud that moves while the assistant listens and thinks, in a second process that lives only as long as the cloud shows. Without it, the panel draws a simpler cloud on the processor.";
+      };
+    };
   };
 }

@@ -132,6 +132,48 @@ desktop.assistant.enable = true;
 - A reply shows no image and no HTML. A link opens with a click, and only for `http` and `https`. The last line of the panel shows the address while the pointer is on the link.
 - After a lost connection, the panel shows an error for the open turn and does not send the question again. Completed actions stay. The next question connects again and starts a new conversation.
 
+### Speech
+
+With speech on, hold SUPER + V, speak, and release the key. Your words show in the panel and go to Premura as a question. Speech is off by default.
+
+```nix
+desktop.assistant.voice.input.enable = true;
+```
+
+No speech model is part of Forma yet. Until then, the key opens the panel and shows `Speech has no model yet`, and the microphone stays closed.
+
+- The press opens the microphone, and the release closes it. The panel shows `Microphone on` in that time.
+- Without a release, the microphone closes after 28 seconds. If the speech program hangs, it closes after 31 seconds.
+- A lock of the session closes the microphone and drops your words. Words that you released before the lock still go to Premura. While the session is locked, the microphone stays closed. Hyprland tells the program of each lock. Without that answer, the microphone stays closed too.
+- A closed panel opens at the press. It stays open after the release.
+- Hold the key for more than 0.3 seconds. A shorter press sends nothing.
+- Escape drops your words. So does a panel that closes while you speak.
+- Your words go into the text field, and Enter sends them, in these cases: the field holds a text, the input method composes one, the panel is closed, a turn is open, or you did not end the recording yourself.
+- During a turn, or while a request waits for your approval, the key opens no microphone. A request that comes while you speak closes it. Speech never approves a request.
+
+A cloud moves with your voice, and slowly while the assistant thinks. It takes the place of the moving sign in that turn. The graphics card draws it in a second process, which ends with the cloud. That process needs about 150 MiB of memory and 22 MiB of graphics memory. To draw a simpler cloud on the processor, set `desktop.assistant.voice.gpu = false;`.
+
+The speech program runs on this machine, on the processor:
+
+- `assistant-speech.socket` starts it at the press. It ends five minutes after the last use and then holds no memory.
+- It has no network, and it can write no file. The sound stays in its memory, outside swap and core dumps. Its log holds times and error codes, but not your words.
+- Premura stores your words as it stores a typed question.
+- It writes Chinese in Traditional characters.
+- It takes about 750 MiB in the Nix store, without a model.
+- Each program of your account can connect to the socket and record, as it can with `pw-record`.
+
+Noctalia shows each open microphone in its privacy widget, also for other programs. Forma does not place the widget. Add it in the settings of Noctalia, or in the [snapshot](#noctalia-preferences), and put `privacy` in a list of the bar:
+
+```toml
+[widget.privacy]
+type = "privacy"
+hide_inactive = true
+```
+
+`journalctl --user -u assistant-speech.service` shows the errors of speech. To remove speech, set the option to `false`. SUPER + V then does nothing.
+
+### Bar button
+
 To open the panel from the bar, add the widget `forma/assistant:button` in the settings of Noctalia, or in the [snapshot](#noctalia-preferences). Forma does not place it.
 
 ```toml
@@ -143,7 +185,7 @@ The button shows a dot, in the primary color of the theme, while a request for a
 
 To remove the panel, first take this widget out of the snapshot, because `forma noctalia deploy` refuses a widget without its plugin. Then set `desktop.assistant.enable = false;`. SUPER + C then does nothing.
 
-Limits:
+### Limits
 
 - Premura identifies the account, not the panel. Each program of your account can connect to the socket, ask questions and approve tools.
 - The panel cuts a reply at 50000 characters and says so.
