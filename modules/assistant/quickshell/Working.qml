@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Shapes
 import "Reply.js" as Reply
+import "Texts.js" as Texts
 
 Item {
     id: working
@@ -18,7 +19,7 @@ Item {
     property string tool: ""
     property bool replied: false
     readonly property bool active: shown && conversation.busy && conversation.approval === null && !replied
-    readonly property string status: conversation.cancels ? "Cancels" : tool === "" ? "Thinks" : Reply.toolName(tool)
+    readonly property string status: conversation.cancels ? Texts.say("cancels") : tool === "" ? Texts.say("thinks") : Texts.language === "en" ? Reply.toolName(tool) : Reply.visible(tool)
     // Milliseconds since the motion began. Each part of the sign follows it.
     property real beat: 0
     readonly property int gap: 12

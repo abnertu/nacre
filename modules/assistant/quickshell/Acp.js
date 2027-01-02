@@ -8,8 +8,6 @@ var LINE_LIMIT = 1048576;
 var START_LIMIT = 10000;
 var CANCEL_LIMIT = 10000;
 
-var UNREADABLE = "The assistant sent a message that the panel cannot read.";
-
 var STATUSES = ["pending", "in_progress", "completed", "failed"];
 
 // A JSON string, or a number.
@@ -64,6 +62,7 @@ function check(valid) {
 // - connect() and disconnect(). The owner reports with connected() and lost().
 // - write(line).
 // - wait(milliseconds): call expired() after that time. 0 stops the wait.
+// - say(key): the text of an error in the language of the person.
 // - event(name, data): what changed for the person.
 function client(host) {
   // closed, starting or ready
@@ -144,7 +143,7 @@ function client(host) {
       setAwaitsInput(result._meta?.["premura/awaitsInput"] === true && !turn.cancelled);
       finish(result.stopReason);
     });
-    if (!turn.sent) finish("error", "The question is too long.");
+    if (!turn.sent) finish("error", host.say("tooLong"));
   }
 
   function begin() {
@@ -155,7 +154,7 @@ function client(host) {
     };
     request("initialize", params, (error, result) => {
       if (error) fail(String(error.message));
-      else if (result.protocolVersion !== 1) fail("The assistant speaks another version of ACP.");
+      else if (result.protocolVersion !== 1) fail(host.say("otherVersion"));
       else request("session/new", { cwd: "/", mcpServers: [] }, open);
     });
   }
@@ -311,7 +310,7 @@ function client(host) {
           dispatch(text);
         } catch (error) {
           host.event("log", { text: String(error) });
-          fail(UNREADABLE);
+          fail(host.say("unreadable"));
         }
       }
     },
@@ -324,17 +323,11 @@ function client(host) {
       setAwaitsInput(false);
       if (!turn) return;
 
-      finish(
-        "error",
-        started
-          ? "The connection to the assistant was lost. Completed actions stay."
-          : "The assistant does not answer, or it refuses this account.",
-      );
+      finish("error", host.say(started ? "lost" : "refused"));
     },
     expired() {
-      if (phase === "starting") fail("The assistant does not answer.");
-      else if (turn?.cancelled)
-        fail("The assistant did not confirm the cancel. Completed actions stay.");
+      if (phase === "starting") fail(host.say("noAnswer"));
+      else if (turn?.cancelled) fail(host.say("cancelUnconfirmed"));
     },
   };
 }

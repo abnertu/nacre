@@ -249,6 +249,14 @@ Whether to enable the panel of the assistant that SUPER + C opens, and its Nocta
 - Default: `false`
 - Example: `true`
 
+### `desktop.assistant.language`
+
+Language of the panel and of the tooltip of its bar widget. Replies, names of tools and errors of the assistant itself stay as it sends them.
+
+- Type: `one of "en", "zh-TW"`
+- Default: `"en"`
+- Example: `"zh-TW"`
+
 ### `desktop.assistant.socket`
 
 Unix socket of the assistant, which speaks a subset of ACP v1. The module of Premura sets it. The panel needs a value.

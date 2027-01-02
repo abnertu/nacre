@@ -1,14 +1,15 @@
 -- Toggle the panel of the assistant, as the key does, and show its state while
 -- it is closed. Mark.qml of the panel writes the state and then sends a message.
-local paths = require("./paths.luau")
+-- Nix writes this module: a program, and the texts in the language of the panel.
+local settings = require("./settings.luau")
 
 local STATE = `{noctalia.getenv("XDG_RUNTIME_DIR")}/nix-config-assistant/state`
-local NORMAL = { tooltip = "tooltip" }
+local NORMAL = { tooltip = "button" }
 -- The look for each word of the state: the tooltip, the color of a dot, and
 -- whether the sparkles move.
 local LOOKS = {
-  waits = { tooltip = "waits", dot = "primary" },
-  works = { tooltip = "works", moves = true },
+  waits = { tooltip = "buttonWaits", dot = "primary" },
+  works = { tooltip = "buttonWorks", moves = true },
 }
 local DOT_SIZE = 6
 -- Nobody sends a message when the panel crashes. So a mark looks at the file
@@ -66,7 +67,7 @@ function update()
   shown = look
   step = 0
   draw(look)
-  barWidget.setTooltip(noctalia.tr(look.tooltip))
+  barWidget.setTooltip(settings.texts[look.tooltip])
   noctalia.setUpdateInterval(
     if look.moves then STEP_INTERVAL elseif look.dot then MARKED_INTERVAL else NORMAL_INTERVAL
   )
@@ -76,5 +77,5 @@ onIpc = update
 update()
 
 function onClick()
-  noctalia.runAsync({ paths.hyprctl, "dispatch", 'hl.dsp.global("nix-config:assistant")' })
+  noctalia.runAsync({ settings.hyprctl, "dispatch", 'hl.dsp.global("nix-config:assistant")' })
 end

@@ -1,6 +1,7 @@
 // The request to run one tool, with all of its arguments.
 import QtQuick
 import "Reply.js" as Reply
+import "Texts.js" as Texts
 
 Rectangle {
     id: approval
@@ -93,7 +94,9 @@ Rectangle {
             font.pixelSize: 15
             font.bold: true
             color: approval.theme.colors.on_surface
-            text: approval.request ? `Run ${Reply.visible(approval.request.title)}?` : ""
+            text: approval.request ? Texts.say("run", {
+                tool: Reply.visible(approval.request.title)
+            }) : ""
         }
 
         Flickable {
@@ -134,7 +137,7 @@ Rectangle {
             ActionButton {
                 theme: approval.theme
                 ready: approval.settled && approval.read
-                text: "Allow once"
+                text: Texts.say("allow")
                 onPressed: approval.decided("allow_once")
             }
 
@@ -142,7 +145,7 @@ Rectangle {
                 theme: approval.theme
                 tone: "error"
                 ready: approval.settled
-                text: "Reject"
+                text: Texts.say("reject")
                 onPressed: approval.decided("reject_once")
             }
 
@@ -152,7 +155,9 @@ Rectangle {
                 textFormat: Text.PlainText
                 font.pixelSize: 12
                 color: approval.theme.colors.on_surface_variant
-                text: `${Math.floor(approval.seconds / 60)}:${String(approval.seconds % 60).padStart(2, "0")} left`
+                text: Texts.say("timeLeft", {
+                    time: `${Math.floor(approval.seconds / 60)}:${String(approval.seconds % 60).padStart(2, "0")}`
+                })
             }
 
             Text {
@@ -161,7 +166,7 @@ Rectangle {
                 textFormat: Text.PlainText
                 font.pixelSize: 12
                 color: approval.theme.colors.on_surface
-                text: "Scroll to the end of the arguments to allow  ·  Page Down"
+                text: Texts.say("readFirst")
             }
         }
     }

@@ -10,6 +10,7 @@
   assistant = pkgs.runCommand "assistant-tests" { nativeBuildInputs = [ pkgs.nodejs ]; } ''
     node ${./tests/test_acp.js} ${./quickshell/Acp.js}
     node ${./tests/test_reply.js} ${./quickshell/Reply.js}
+    node ${./tests/test_texts.js} ${./texts.json}
     touch "$out"
   '';
   assistant-panel = pythonTest "assistant-panel" {
@@ -21,6 +22,7 @@
         inherit pkgs;
         bin = "/run/fixture/bin";
         socket = "/run/fixture/acp.sock";
+        language = "en";
       };
     };
   };
@@ -34,7 +36,7 @@
     cp -r ${./plugin/assistant} assistant
     chmod u+w assistant
     # The home writes this module.
-    echo 'return {}' > assistant/paths.luau
+    echo 'return {}' > assistant/settings.luau
     noctalia plugins lint assistant
     touch "$out"
   '';

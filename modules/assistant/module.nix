@@ -10,5 +10,11 @@
       example = "/run/premura/acp.sock";
       description = "Unix socket of the assistant, which speaks a subset of ACP v1. The module of Premura sets it. The panel needs a value.";
     };
+    language = lib.mkOption {
+      type = lib.types.enum (builtins.attrNames (lib.importJSON ./texts.json));
+      default = "en";
+      example = "zh-TW";
+      description = "Language of the panel and of the tooltip of its bar widget. Replies, names of tools and errors of the assistant itself stay as it sends them.";
+    };
   };
 }

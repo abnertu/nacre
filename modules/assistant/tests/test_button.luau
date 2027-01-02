@@ -51,7 +51,7 @@ function test(update, on_ipc)
 end
 
 require = function()
-  return {}
+  return { texts = { button = "a", buttonWaits = "b", buttonWorks = "c" } }
 end
 local function props(value)
   return value
@@ -82,8 +82,5 @@ noctalia = {
   setUpdateInterval = function(milliseconds)
     table.insert(looks, table.clone(look))
     looks[#looks].interval = milliseconds
-  end,
-  tr = function(key)
-    return key
   end,
 }

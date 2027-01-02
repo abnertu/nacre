@@ -81,14 +81,17 @@ class SessionTests(unittest.TestCase):
     def test_plugins_follow_their_options(self):
         enabled = UNITS / "../../noctalia/nix-config-plugins.toml"
         self.assertEqual(enabled.exists(), INPUTS["plugins"])
-        for name in ("assistant", "taskbar"):
+        for name, written in (
+            ("assistant", "settings.luau"),
+            ("taskbar", "paths.luau"),
+        ):
             plugin = UNITS / "../../../.local/share/noctalia/plugins" / name
             self.assertEqual(plugin.exists(), INPUTS["plugins"])
             if INPUTS["plugins"]:
                 # Home Manager makes each link again at every activation. Noctalia
                 # sees that for a link to a file, not for a link to a directory.
                 self.assertTrue(plugin.is_symlink())
-                self.assertTrue((plugin / "paths.luau").exists())
+                self.assertTrue((plugin / written).exists())
 
         if INPUTS["plugins"]:
             # Noctalia takes the last list of its files, not all of them.

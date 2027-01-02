@@ -25,6 +25,7 @@ function start() {
     wait: (milliseconds) => {
       peer.limit = milliseconds;
     },
+    say: (key) => key,
     event: (name, data) => peer.events.push({ name, ...data }),
   });
   peer.line = (line) => peer.client.receive(new Uint8Array(Buffer.from(`${line}\n`)));
@@ -99,7 +100,7 @@ const tests = {
     peer.client.lost();
     assert.equal(peer.of("finished").length, 1);
     assert.equal(peer.of("finished")[0].state, "error");
-    assert.match(peer.of("finished")[0].text, /lost/);
+    assert.equal(peer.of("finished")[0].text, "lost");
 
     peer.client.ask("again");
     greet(peer);

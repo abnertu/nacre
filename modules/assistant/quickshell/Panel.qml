@@ -2,6 +2,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import "Texts.js" as Texts
 
 Rectangle {
     id: panel
@@ -149,7 +150,7 @@ Rectangle {
         textFormat: Text.PlainText
         font.pixelSize: 15
         color: panel.theme.colors.on_surface_variant
-        text: "Ask the assistant"
+        text: Texts.say("empty")
     }
 
     Column {
@@ -183,14 +184,14 @@ Rectangle {
                 textFormat: Text.PlainText
                 font.pixelSize: 12
                 color: panel.theme.colors.secondary
-                text: "Your next text answers this question."
+                text: Texts.say("answers")
             }
 
             ActionButton {
                 theme: panel.theme
                 tone: "secondary"
                 implicitHeight: 26
-                text: "Drop it"
+                text: Texts.say("dropQuestion")
                 onPressed: {
                     panel.conversation.cancel();
                     panel.focusField();
@@ -259,7 +260,7 @@ Rectangle {
             elide: Text.ElideMiddle
             font.pixelSize: 11
             color: panel.theme.colors.on_surface_variant
-            text: panel.link || (panel.conversation.busy && !panel.conversation.cancels ? "Escape cancels" : "Enter sends  ·  Shift + Enter makes a line  ·  Escape closes")
+            text: panel.link || Texts.say(panel.conversation.busy && !panel.conversation.cancels ? "cancelKey" : "keys")
         }
     }
 }

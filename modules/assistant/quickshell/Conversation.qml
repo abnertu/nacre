@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "Acp.js" as Acp
+import "Texts.js" as Texts
 
 Scope {
     id: conversation
@@ -80,7 +81,9 @@ Scope {
             messages.setProperty(index, "text", shown + text.slice(0, room));
 
         if (text.length >= room)
-            add("note", "", `The panel cut this reply at ${replyLimit} characters`, "");
+            add("note", "", Texts.say("cut", {
+                count: replyLimit
+            }), "");
     }
 
     // The entry of this turn with the key, or -1.
@@ -105,7 +108,7 @@ Scope {
                 messages.insert(messages.count - 1, {
                     kind: "note",
                     key: "",
-                    text: "New conversation",
+                    text: Texts.say("newConversation"),
                     state: ""
                 });
 
@@ -160,9 +163,9 @@ Scope {
         if (data.state === "error")
             add("error", "", data.text, "");
         else if (data.state === "cancelled")
-            add("note", "", decision === "reject_once" ? "Rejected" : "Cancelled", "");
+            add("note", "", Texts.say(decision === "reject_once" ? "rejected" : "cancelled"), "");
         else if (data.state === "max_turn_requests")
-            add("note", "", "Stopped at a limit", "");
+            add("note", "", Texts.say("stoppedAtLimit"), "");
 
         if (!data.sent)
             returned(data.question);
@@ -185,6 +188,7 @@ Scope {
             if (milliseconds > 0)
                 limit.start();
         },
+        say: Texts.say,
         event: take
     })
 

@@ -112,6 +112,8 @@ desktop.assistant.enable = true;
 
 `desktop.assistant.socket` names the Unix socket of Premura. The Premura module for Forma sets it when its transport `local` is on. Without a socket, the configuration does not evaluate.
 
+`desktop.assistant.language` sets the language of the panel and of the tooltip in the bar: `"en"` or `"zh-TW"`. Texts that Premura sends, such as replies, names of tools and its errors, stay as they are. This guide names the English texts.
+
 | Key | Result |
 | --- | --- |
 | Enter | Sends the question. During a turn, the text stays in the field |

@@ -2,6 +2,7 @@
 // rich text.
 import QtQuick
 import "Reply.js" as Reply
+import "Texts.js" as Texts
 
 Column {
     id: message
@@ -13,13 +14,6 @@ Column {
     required property var theme
 
     readonly property bool isQuestion: kind === "question"
-    readonly property var marks: ({
-            pending: "waits",
-            in_progress: "runs",
-            completed: "done",
-            failed: "failed",
-            stopped: "stopped"
-        })
     readonly property var blocks: kind === "reply" ? Reply.blocks(text, String(theme.colors.primary)) : [
         {
             code: false,
@@ -43,7 +37,10 @@ Column {
         horizontalAlignment: message.kind === "note" ? Text.AlignHCenter : Text.AlignLeft
         font.pixelSize: 12
         color: message.kind === "error" || message.model.state === "failed" ? message.theme.colors.error : message.theme.colors.on_surface_variant
-        text: message.kind === "tool" ? `${Reply.visible(message.text)}  ·  ${message.marks[message.model.state] ?? message.model.state}` : message.text
+        text: message.kind !== "tool" ? message.text : Texts.say("tool", {
+            tool: Reply.visible(message.text),
+            state: message.model.state === "" ? "" : Texts.say(message.model.state)
+        })
     }
 
     Repeater {
