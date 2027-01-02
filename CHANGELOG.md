@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.40.0 (2027-01-02)
+
+### Features
+
+- **desktop**: Add the scene helper of the taskbar
+- **desktop**: Add the taskbar and workspaces widgets
+- **desktop**: Add the taskbar and workspaces plugin of Noctalia
+- **desktop**: Add a panel for questions to an assistant
+
+### Fixes
+
+- **hyprland**: Keep the resize edges with a moved RemoteApp window
+- **winboat**: Start each app in the running Windows session
+- **session-lock**: Show the notice of a skipped lock after 30 seconds
+
+### Refactoring
+
+- **desktop**: Collect the plugins of Noctalia in one list
+- **desktop**: Move the theme of the overview to a shared place
+
+### Documentation
+
+- **winboat**: Name the question of Windows before a desktop connection
+
 ## 0.39.0 (2027-01-01)
 
 ### Features
