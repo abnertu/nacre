@@ -137,7 +137,7 @@ To open the panel from the bar, add the widget `forma/assistant:button` in the s
 type = "forma/assistant:button"
 ```
 
-The button shows a dot, in the primary color of the theme, while a request for approval waits behind a closed panel. Open the panel to answer. The button returns to normal when the panel opens, or when the request ends. If the panel crashes, this takes up to three seconds. Forma sends no notification for a request.
+The button shows a dot, in the primary color of the theme, while a request for approval waits behind a closed panel. Open the panel to answer. The sparkles of the button move while Premura works behind a closed panel. The button returns to normal when the panel opens, or when the turn ends. If the panel crashes, this takes up to three seconds. Forma sends no notification for a request or for a reply.
 
 To remove the panel, first take this widget out of the snapshot, because `forma noctalia deploy` refuses a widget without its plugin. Then set `desktop.assistant.enable = false;`. SUPER + C then does nothing.
 

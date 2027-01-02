@@ -31,6 +31,23 @@ function test(update, on_ipc)
   assert(looks[3].interval <= 5000, "a mark never looks again")
   update()
   assert(#looks[4].content == 1, "the mark outlives the panel")
+
+  state = "works"
+  on_ipc("changed", "")
+  assert(looks[#looks].interval <= 200, "the motion has too few steps")
+  local still = idle.content[1]
+  local first = look.content[1].rotation
+  update()
+  assert(look.content[1].rotation ~= first, "the sparkles stand still")
+  assert(#look.content == 1, "a dot without a request")
+  state = nil
+  update()
+  local last = look.content[1]
+  assert(
+    last.rotation == still.rotation and last.opacity == still.opacity,
+    "the motion leaves a trace"
+  )
+  assert(looks[#looks].interval == idle.interval, "the motion goes on")
 end
 
 require = function()

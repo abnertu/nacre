@@ -200,14 +200,14 @@ class PanelTests(unittest.TestCase):
         self.assertEqual(self.decisions(server), ["no", "yes", "yes", "no"])
         self.assertEqual(shown["messages"][-1][:2], ["note", "Rejected"])
 
-    def test_the_bar_button_learns_of_a_request_behind_a_closed_panel(self):
+    def test_the_bar_button_learns_the_state_behind_a_closed_panel(self):
         # Opening the panel ends the first mark, and a lost connection the second.
-        # A request in the open panel makes none.
+        # A request in the open panel makes none. The last turn has no request.
         self.serve()
-        self.ask("delete Reopen", "delete Report", "delete Vanish")
+        self.ask("delete Reopen", "delete Report", "delete Vanish", "work, closed")
         self.assertEqual(
-            (self.root / "states").read_text().split(),
-            ["[idle]", "[waits]", "[idle]", "[waits]", "[idle]"],
+            re.findall(r"\w+", (self.root / "states").read_text()),
+            ["idle", "waits", "idle", "waits", "idle", "works", "idle"],
         )
 
     def signs(self):
