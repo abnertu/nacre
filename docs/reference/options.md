@@ -265,6 +265,14 @@ Unix socket of the assistant, which speaks a subset of ACP v1. The module of Pre
 - Default: `null`
 - Example: `"/run/premura/acp.sock"`
 
+### `desktop.assistant.voice.input.enable`
+
+Whether to enable speech for the assistant: hold SUPER + V, speak, and release it to send the text.
+
+- Type: `boolean`
+- Default: `false`
+- Example: `true`
+
 ### `desktop.enable`
 
 Whether to enable the graphical home composition.

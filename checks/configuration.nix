@@ -1037,6 +1037,14 @@ assert
   etcFailed { desktop.assistant.socket = null; } == [
     "desktop.assistant.enable needs desktop.assistant.socket, which the module of Premura sets"
   ];
+# Speech without a panel would leave a socket that opens the microphone.
+assert
+  etcFailed {
+    desktop.assistant = {
+      enable = false;
+      voice.input.enable = true;
+    };
+  } == [ "desktop.assistant.voice.input.enable needs desktop.assistant.enable" ];
 # modules/cifra: one provider of the secrets, which only the session lock opens.
 assert cifraFailed "fixture" { } == [ ];
 assert

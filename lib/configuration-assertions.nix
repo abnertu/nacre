@@ -379,6 +379,10 @@ in
         message = "desktop.assistant.enable needs desktop.assistant.socket, which the module of Premura sets";
       }
       {
+        assertion = !config.desktop.assistant.voice.input.enable || config.desktop.assistant.enable;
+        message = "desktop.assistant.voice.input.enable needs desktop.assistant.enable";
+      }
+      {
         assertion = !cifra.active || !config.services.gnomeKeyring.enable;
         message = "services.cifra.enable needs services.gnomeKeyring.enable = false";
       }

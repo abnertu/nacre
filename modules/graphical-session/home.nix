@@ -3,6 +3,8 @@
 {
   config,
   lib,
+  pkgs,
+  inputs,
   formaConfig,
   ...
 }:
@@ -51,6 +53,7 @@ let
     RestartSec = "2s";
     TimeoutStopSec = "5s";
   };
+  speech = formaConfig.desktop.assistant.enable && formaConfig.desktop.assistant.voice.input.enable;
 in
 {
   imports = [ ../noctalia/session.nix ];
@@ -59,6 +62,19 @@ in
     # Start new units, restart changed ones and stop removed ones; unchanged
     # units keep running.
     startServices = baseline "sd-switch";
+
+    sockets.assistant-speech = when speech {
+      Unit = {
+        Description = "Socket of the speech of the assistant";
+        PartOf = [ "graphical-session.target" ];
+      };
+      Socket = {
+        ListenStream = "%t/nix-config/assistant-speech.sock";
+        SocketMode = "0600";
+        RemoveOnStop = true;
+      };
+      Install.WantedBy = [ "graphical-session.target" ];
+    };
 
     services = {
       hyprpolkitagent = when formaConfig.desktop.hyprpolkitagent.enable {
@@ -145,6 +161,37 @@ in
           Slice = "session-graphical.slice";
         };
         Install.WantedBy = [ "graphical-session.target" ];
+      };
+
+      # The socket starts it at the press of the key, and it ends by itself.
+      assistant-speech = when speech {
+        Unit = {
+          Description = "Speech of the assistant";
+          PartOf = [ "assistant-speech.socket" ];
+        };
+        Service = {
+          ExecStart = import ../assistant/speech.nix {
+            pkgs = inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system};
+            bin = systemBin;
+          };
+          Slice = "session-graphical.slice";
+          TimeoutStopSec = "5s";
+          # systemd ignores SIGPIPE by default. Then `pw-record` goes on with an
+          # open microphone when its reader is gone.
+          IgnoreSIGPIPE = false;
+          # Speech stays on the machine and in the memory: no network, no place
+          # for a file, no swap and no core dump. PrivateTmp alone leaves four
+          # directories open for writing.
+          RestrictAddressFamilies = "AF_UNIX";
+          ProtectSystem = "strict";
+          ProtectHome = "read-only";
+          PrivateTmp = true;
+          # A path that does not exist, as in a container, is no error.
+          ReadOnlyPaths = "-/tmp -/var/tmp -/dev/shm -/dev/mqueue";
+          MemoryMax = "3G";
+          MemorySwapMax = 0;
+          LimitCORE = 0;
+        };
       };
 
       polychromatic-tray = when formaConfig.hardware.openrazer.active {

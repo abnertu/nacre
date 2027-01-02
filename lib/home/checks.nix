@@ -35,6 +35,7 @@ let
         desktop.assistant = {
           enable = full;
           socket = if full then "/run/fixture/acp.sock" else null;
+          voice.input.enable = full;
         };
         users.users.${username} = fixtures.login {
           homeDirectory = if full then "/home/tester" else "/home/team/second";
@@ -120,6 +121,7 @@ in
       inherit pkgs pythonTest;
       inherit (inputs.nixpkgs-unstable.legacyPackages.${pkgs.stdenv.hostPlatform.system})
         noctalia
+        python3
         quickshell
         ;
     })
@@ -127,6 +129,7 @@ in
     assistant-button
     assistant-panel
     assistant-plugin
+    assistant-speech
     ;
   herdr-focus = import ../../modules/herdr/checks.nix { inherit pkgs pythonTest; };
   noctalia-config = import ../../modules/noctalia/preferences/checks.nix {

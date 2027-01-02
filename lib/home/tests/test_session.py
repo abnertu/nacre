@@ -75,6 +75,8 @@ class SessionTests(unittest.TestCase):
         for path in (
             UNITS / "quickshell-assistant.service",
             UNITS / "../../quickshell/assistant/shell.qml",
+            UNITS / "assistant-speech.socket",
+            UNITS / "assistant-speech.service",
         ):
             self.assertEqual(path.exists(), INPUTS["plugins"])
 

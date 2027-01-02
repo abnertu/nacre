@@ -16,5 +16,6 @@
       example = "zh-TW";
       description = "Language of the panel and of the tooltip of its bar widget. Replies, names of tools and errors of the assistant itself stay as it sends them.";
     };
+    voice.input.enable = lib.mkEnableOption "speech for the assistant: hold SUPER + V, speak, and release it to send the text";
   };
 }

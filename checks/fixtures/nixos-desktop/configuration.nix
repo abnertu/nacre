@@ -12,6 +12,7 @@
   desktop.assistant = {
     enable = true;
     socket = "/run/fixture/acp.sock";
+    voice.input.enable = true;
   };
   users.users.fixture.homeModules = [ ./home.nix ];
   # A font and a fcitx5 addon that no Forma inventory or catalog entry names.

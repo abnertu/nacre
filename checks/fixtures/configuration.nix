@@ -1,5 +1,5 @@
 # Independent source fixture: do not import the operator's configuration entry.
-{ lib, ... }:
+{ config, lib, ... }:
 {
   networking.hostname.name = lib.mkDefault "fixture";
   # Opt in to every feature so checks can switch each one off.
@@ -23,6 +23,8 @@
   desktop.assistant = {
     enable = lib.mkDefault true;
     socket = lib.mkDefault "/run/fixture/acp.sock";
+    # A check that switches the panel off leaves the other options as they are.
+    voice.input.enable = lib.mkDefault config.desktop.assistant.enable;
   };
   # A machine-provided adapter, as machine flakes add through arch.extensions.
   arch.extensions.fixture = {
