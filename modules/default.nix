@@ -86,6 +86,12 @@
   power-profiles.module = ./power-profiles/module.nix;
   powerpanel.module = ./powerpanel/module.nix;
   ssh.module = ./ssh/module.nix;
+  quickshell.home = [
+    {
+      switch = "graphical-session";
+      module = ./quickshell/home.nix;
+    }
+  ];
   session-lock = {
     module = ./session-lock/module.nix;
     home = [ { always = ./session-lock/home.nix; } ];

@@ -36,7 +36,7 @@ rec {
 
   # The variables that the linters read.
   linterEnv = {
-    # What the overview configuration imports.
+    # What the Quickshell configurations import.
     QML_IMPORT_PATH = lib.makeSearchPath "lib/qt-6/qml" [
       pkgs.qt6.qtdeclarative
       pkgs.quickshell

@@ -227,8 +227,8 @@ LANGUAGES = (
     ),
     Language(
         "QML configuration",
-        ("modules/overview/quickshell/*.qml",),
-        # modules/overview/.qmllint.ini holds the categories.
+        ("modules/*quickshell/*.qml",),
+        # modules/.qmllint.ini holds the categories.
         linters=(on_files("qmllint", "-E"),),
     ),
     Language(
@@ -298,7 +298,7 @@ WITHOUT_TOOL = (
     # The configuration of luacheck, in Lua without the suffix.
     "modules/hyprland/.luacheckrc",
     # JSON with comments, without the suffix.
-    "modules/taskbar/.luaurc",
+    "modules/.luaurc",
     # The configuration of applications, in formats of their own.
     ".editorconfig",
     ".gitattributes",

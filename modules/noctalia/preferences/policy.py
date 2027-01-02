@@ -97,7 +97,7 @@ def select(data: Settings) -> tuple[Settings, list[str]]:
     return selected, sorted(excluded | (set(data) - set(selected)))
 
 
-# The templates of `modules/session-lock/home.nix` and `modules/overview/home.nix`.
+# The templates of `modules/session-lock/home.nix` and `modules/quickshell/home.nix`.
 DECLARED_TEMPLATES = ("nix-config-session-lock", "nix-config-overview")
 
 

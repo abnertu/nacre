@@ -19,5 +19,8 @@ pkgs.runCommand "quickshell-configuration"
     mkdir "$out"
     cp -r ${./quickshell} "$out/overview"
     chmod u+w "$out/overview"
+    # In the repository, a link to the file that the assistant uses too.
+    rm "$out/overview/Theme.qml"
+    cp ${../quickshell/Theme.qml} "$out/overview/Theme.qml"
     cp "$settingsPath" "$out/overview/settings.json"
   ''
