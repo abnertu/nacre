@@ -44,7 +44,7 @@ session="exec $bin/uwsm start -- hyprland.desktop"
 if [[ $passwordless == false ]]; then
   if [[ $skipped == true ]]; then
     echo "session-start: the skip file starts this session unlocked" >&2
-    "$bin/systemd-run" --user --quiet --on-active=30s "$bin/notify-send" \
+    "$bin/systemd-run" --user --quiet --on-active=30s --timer-property=AccuracySec=1s "$bin/notify-send" \
       -u critical "Session lock skipped" \
       "The skip file started this session unlocked. The next session is locked."
   else
