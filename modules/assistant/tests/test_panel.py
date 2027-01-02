@@ -13,6 +13,7 @@ import socketserver
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -51,6 +52,11 @@ class Assistant(socketserver.StreamRequestHandler):
                         return
 
                     self.answer(text)
+                    if text == "delete Vanish":
+                        time.sleep(2)
+
+                        return
+
                 case None:
                     outcome = message["result"]["outcome"]
                     self.server.decisions.append(outcome)  # type: ignore[attr-defined]
@@ -110,6 +116,14 @@ class PanelTests(unittest.TestCase):
         configuration = self.root / "panel"
         shutil.copytree(INPUTS["configuration"], configuration)
         configuration.chmod(0o755)
+        # It logs the state that the bar button finds after each message.
+        noctalia = self.root / "bin/noctalia"
+        noctalia.parent.mkdir()
+        noctalia.write_text(
+            '#!/bin/sh\n[ "$2" != plugin ] || '
+            'echo "[$(cat "$XDG_RUNTIME_DIR/nix-config-assistant/state")]" >> "$HOME/states"\n'
+        )
+        noctalia.chmod(0o755)
         (configuration / "shell.qml").unlink()
         shutil.copy(INPUTS["harness"], configuration / "shell.qml")
 
@@ -130,10 +144,11 @@ class PanelTests(unittest.TestCase):
         """Ask in the panel and return its messages. A warning of QML fails."""
         runtime = self.root / "runtime"
         runtime.mkdir(mode=0o700)
+        (runtime / "nix-config-assistant").mkdir()
         result = subprocess.run(
             ["quickshell", "--no-color", "-p", str(self.root / "panel/shell.qml")],
             env={
-                "PATH": os.environ["PATH"],
+                "PATH": f"{self.root / 'bin'}:{os.environ['PATH']}",
                 "HOME": str(self.root),
                 "XDG_RUNTIME_DIR": str(runtime),
                 "QT_QPA_PLATFORM": "offscreen",
@@ -172,6 +187,16 @@ class PanelTests(unittest.TestCase):
         shown = self.ask("delete Reopen", "delete Report", "two Reopen")
         self.assertEqual(self.decisions(server), ["no", "yes", "yes", "no"])
         self.assertEqual(shown["messages"][-1][:2], ["note", "Rejected"])
+
+    def test_the_bar_button_learns_of_a_request_behind_a_closed_panel(self):
+        # Opening the panel ends the first mark, and a lost connection the second.
+        # A request in the open panel makes none.
+        self.serve()
+        self.ask("delete Reopen", "delete Report", "delete Vanish")
+        self.assertEqual(
+            (self.root / "states").read_text().split(),
+            ["[idle]", "[waits]", "[idle]", "[waits]", "[idle]"],
+        )
 
     def test_long_arguments_need_a_look_at_their_end(self):
         server = self.serve()

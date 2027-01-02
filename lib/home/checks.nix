@@ -124,6 +124,7 @@ in
         ;
     })
     assistant
+    assistant-button
     assistant-panel
     assistant-plugin
     ;

@@ -24,6 +24,12 @@
       };
     };
   };
+  assistant-button = pkgs.runCommand "assistant-button" { nativeBuildInputs = [ pkgs.luau ]; } ''
+    cat ${./tests/test_button.luau} ${./plugin/assistant/button.luau} > button.luau
+    echo 'test(update, onIpc)' >> button.luau
+    luau button.luau
+    touch "$out"
+  '';
   assistant-plugin = pkgs.runCommand "assistant-plugin-lint" { nativeBuildInputs = [ noctalia ]; } ''
     cp -r ${./plugin/assistant} assistant
     chmod u+w assistant

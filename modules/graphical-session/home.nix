@@ -137,6 +137,8 @@ in
           ];
           ExecStartPre = "${bin "mkdir"} -p %S/nix-config";
           ExecStart = "${bin "quickshell"} -c assistant";
+          # The state for the bar button. systemd removes it with the process.
+          RuntimeDirectory = "nix-config-assistant";
           # The panel needs about 110 MiB. A fault in it must not take the memory
           # of the session.
           MemoryMax = "512M";

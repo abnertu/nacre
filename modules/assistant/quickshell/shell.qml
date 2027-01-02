@@ -61,6 +61,12 @@ ShellRoot {
         path: shell.configuration.socket ?? ""
     }
 
+    Mark {
+        conversation: conversation
+        shown: shell.open
+        noctalia: style.noctalia
+    }
+
     GlobalShortcut { // qmllint disable unresolved-type
         appid: "nix-config"
         name: "assistant"

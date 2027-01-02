@@ -46,11 +46,13 @@ ShellRoot {
         if (task === "Report")
             steps = [allow];
         else if (task === "Reopen")
-            steps = [() => {
-                    panel.shown = false;
+            steps = [() => panel.shown = false, () => {
                     panel.shown = true;
                     allow();
                 }, () => click("Reject")];
+        else if (task === "Vanish")
+            // The server closes the connection soon after.
+            steps = [() => panel.shown = false];
         else
             // The arguments do not fit. The focus is on Allow.
             steps = [() => {
@@ -147,6 +149,12 @@ ShellRoot {
             theme: style
             conversation: conversation
         }
+    }
+
+    Mark {
+        conversation: conversation
+        shown: panel.shown
+        noctalia: "noctalia"
     }
 
     Timer {
